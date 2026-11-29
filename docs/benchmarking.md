@@ -113,7 +113,7 @@ Each configuration is one sample, so small differences are noise.
 
 ### Replay of past reviews
 
-Past reviews were rebuilt from reviewer transcripts, checked against the recorded checksums of the locked tests, and reviewed again by the reviewer subagent. All replays ran the real `loopwright-reviewer` subagent on Opus 5.5. The locked test files matched their recorded checksums and the test counts matched the original runs. Costs are per run at list prices.
+Past reviews were rebuilt from reviewer transcripts, checked against the recorded checksums of the locked tests, and reviewed again by the reviewer subagent. All replays ran the real `loopwright-reviewer` subagent on Opus 5.5, except the Sonnet runs under "Change review on Sonnet". The locked test files matched their recorded checksums and the test counts matched the original runs. Costs are per run at list prices.
 
 **Reviewer effort.** Five past failed reviews, reviewed again at the original effort and one step lower.
 
@@ -143,6 +143,25 @@ About half the cost in total. Where the fix was only partial, both change review
 
 In the session history, of 12 later-round findings that could be placed in a tracked file, 10 were in files the fix round had changed.
 
+**Change review on Sonnet.** The same five "after the fix" states, change-reviewed on Sonnet 5.5 and on Opus 5.5, both at `high`, with today's reviewer procedure and the same prompt. One run per model and state.
+
+| State after its fix | Sonnet | Opus |
+|---|---|---|
+| Usage report and benchmark doc | $0.17, fail | $0.48, fail |
+| Per-worktree layout | $0.09, pass | $0.19, pass |
+| Pulled locked tests | $0.13, pass | $0.42, pass |
+| Shared code standards | $0.08, pass | $0.20, pass |
+| Scout effort flag | $0.07, pass | $0.17, pass |
+
+Sonnet cost $0.54 in total, 37% of Opus at $1.46. The four passing states match the earlier Opus runs. The usage-report state is the only one with anything left to find, and each model caught a different real gap over three runs. All three Sonnet runs used today's reviewer procedure; two of the three Opus runs are the 2026-11-27 change-review replays in the table above, which used an older copy of the procedure, and one used today's:
+
+| Gap | Sonnet | Opus |
+|---|---|---|
+| Fixed run folders in `docs/benchmarking.md` mixing repeat benchmarks | 0/3 | 3/3 |
+| Stage call with a quoted variable in `scripts/usage-report.mjs` | 3/3 | 0/3 blocking |
+
+At `xhigh`, three Sonnet runs on that state cost $0.49 to $0.56, more than Opus at `high` ($0.48), and the benchmarking gap stayed at 0/3. Higher effort removed the saving without closing the blind spot. Change reviews therefore stay on the reviewer's configured model.
+
 **Tried and dropped.** Telling the reviewer to judge impact before investigating a candidate cost 4% more over eight runs, with no change in findings.
 
-**Limits.** Five states, one or two runs per setting, all from this repo. None of the five was a fix task, so the fix-task rules of the change review are designed, not measured. The replay reviewers saw today's `CLAUDE.md` and today's reviewer procedure, which hold rules learned after the original reviews.
+**Limits.** Five states, one or two runs per setting, all from this repo. The Sonnet comparison is one run per model on four states, and only the usage-report state had anything to find. None of the five was a fix task, so the fix-task rules of the change review are designed, not measured. The replay reviewers saw today's `CLAUDE.md` and today's reviewer procedure, which hold rules learned after the original reviews.
