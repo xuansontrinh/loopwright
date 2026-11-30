@@ -1,5 +1,5 @@
 import { readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { makeRepo, runLw } from './helpers.js';
 import { layoutTask, startedTask, withoutProgress } from './task-file-fixtures.js';
@@ -59,7 +59,7 @@ describe.each(Object.entries(layouts))('lw.mjs on a task file in the %s', (name,
     writeFileSync(join(repo, '.loopwright/tasks/t.md'), make({ worktree: '/nowhere/else (branch other)' }));
     const r = runLw(repo, ['start', 'tasks/t.md']);
     expect(r.code).toBe(1);
-    expect(r.stderr).toContain('belongs to the worktree /nowhere/else');
+    expect(r.stderr).toContain(`belongs to the worktree ${resolve('/nowhere/else')}`);
   });
 
   it('start accepts a task whose worktree line names this worktree', () => {
