@@ -42,15 +42,15 @@ describe('lw.mjs park', () => {
     const text = readFileSync(join(tasksDir(repo), name), 'utf8');
     const lines = text.split('\n');
     expect(lines[0]).toMatch(/^# /);
-    expect(text).toMatch(/^kind: feature$/m);
-    expect(text).toMatch(/^status: proposed$/m);
-    expect(text).toMatch(/^stage: plan$/m);
-    expect(text).toMatch(/^plan: draft$/m);
+    expect(text).toMatch(/^🏷️ kind: feature$/m);
+    expect(text).toMatch(/^🚦 status: proposed$/m);
+    expect(text).toMatch(/^📍 stage: plan$/m);
+    expect(text).toMatch(/^📋 plan: draft$/m);
     expect(text).toContain(`found while: ${A}`);
-    expect(text).not.toMatch(/^blocks:/m);
-    const order = ['kind:', 'status:', 'stage:', 'plan:'].map((k) => text.indexOf(`\n${k}`));
+    expect(text).not.toMatch(/blocks:/m);
+    const order = ['kind:', 'status:', 'stage:', 'plan:'].map((k) => text.indexOf(` ${k}`));
     expect([...order].sort((a, b) => a - b)).toEqual(order);
-    expect(text).toMatch(/^## Goal\s*\n+## Evidence\s*\n*$/m);
+    expect(text).toMatch(/^## 🎯 Goal\s*\n+## 📎 Evidence\s*\n*$/m);
   });
 
   it('--kind fix and --blocks change the header and the printed result', () => {
@@ -60,7 +60,7 @@ describe('lw.mjs park', () => {
     const out = JSON.parse(r.stdout);
     expect(out.blocks).toBe(true);
     const text = readFileSync(join(repo, '.loopwright', out.stub), 'utf8');
-    expect(text).toMatch(/^kind: fix$/m);
+    expect(text).toMatch(/^🏷️ kind: fix$/m);
     expect(text).toContain(`blocks: ${A}`);
     expect(text).toContain(`found while: ${A}`);
   });
@@ -83,9 +83,9 @@ describe('lw.mjs park', () => {
     const { repo, e } = activeRepo('# A\n\nstatus: active\n\n## Goal\nx\n');
     const out = JSON.parse(runLw(repo, ['park', 'Later'], undefined, e).stdout);
     const text = readFileSync(join(repo, '.loopwright', A), 'utf8');
-    expect(text.indexOf('## Goal')).toBeLessThan(text.indexOf('## Follow-ups'));
-    expect(text.split('## Follow-ups')[1]).toContain(`- Later — ${out.stub}`);
-    expect(text.match(/## Follow-ups/g)).toHaveLength(1);
+    expect(text.indexOf('## Goal')).toBeLessThan(text.indexOf('## 📌 Follow-ups'));
+    expect(text.split('## 📌 Follow-ups')[1]).toContain(`- Later — ${out.stub}`);
+    expect(text.match(/Follow-ups/g)).toHaveLength(1);
   });
 
   it('leaves the worktree state file byte-identical', () => {
@@ -107,7 +107,7 @@ describe('lw.mjs park', () => {
     expect(out.foundWhile).toBeNull();
     expect(out.blocks).toBe(false);
     const text = readFileSync(join(repo, '.loopwright', out.stub), 'utf8');
-    expect(text).toMatch(/^status: proposed$/m);
+    expect(text).toMatch(/^🚦 status: proposed$/m);
     expect(text).not.toMatch(/found while/);
     expect(listTasks(repo)).toEqual([out.stub.replace('tasks/', '')]);
   });

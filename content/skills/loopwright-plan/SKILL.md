@@ -40,7 +40,7 @@ First step, before any question or message: if `node "{{LW_HOME}}/hooks/lw.mjs" 
 
 ## Parked stubs
 
-Invoked without a goal (and no active task) → run `grep -l "^status: proposed" <lw>/tasks/*.md` and list the stubs `/loopwright-park` left, one line each (title, `kind`, `found while`, `blocks`). Offer: start one, drop one, or a new task. Drop → set `status: dropped` in the stub; never delete it. Start → treat the stub as an imported spec: run `start tasks/<stub>.md`, and fill that same file in place (status `active`, the Plan template's header lines and sections) instead of creating a second file. Keep its `kind`, `found while` and `blocks` lines. Unlike an imported spec, its goal is confirmed before the scout (section 1); its `## Evidence` is a lead for the scout, not a verified fact.
+Invoked without a goal (and no active task) → run `grep -lE "^([^ ]+ )?status: proposed" <lw>/tasks/*.md` and list the stubs `/loopwright-park` left, one line each (title, `kind`, `found while`, `blocks`). Offer: start one, drop one, or a new task. Drop → set `status: dropped` in the stub; never delete it. Start → treat the stub as an imported spec: run `start tasks/<stub>.md`, and fill that same file in place (status `active`, the Plan template's progress list, settings and sections) instead of creating a second file. Keep its `kind`, `found while` and `blocks` lines. Unlike an imported spec, its goal is confirmed before the scout (section 1); its `## Evidence` is a lead for the scout, not a verified fact.
 
 ## 1. Input
 
@@ -70,7 +70,7 @@ For each high-impact item, most impactful first: ask ONE question, wait for the 
 - Write every question for a reader who does not know the code, following the rules file: first say in one plain sentence what the feature does for its users and what will change.
 - Claude Code: use `AskUserQuestion` with 2–4 options, your recommendation first and marked "(recommended)".
 - Codex: numbered plain-text options, recommendation first. The first time, add: "Tip: `/plan` mode offers structured prompts."
-Record the answer as `D<n> [asked] <decision> — rejected: <option, why>`. An answer that raises a new high-impact question goes into the ledger and is asked the same way.
+Record the answer as `- D<n> 🙋 [asked] <decision>` with `  - rejected: <option, why>` on an indented line under it. An answer that raises a new high-impact question goes into the ledger and is asked the same way.
 
 ## 5. Low-impact batch
 
@@ -106,52 +106,75 @@ On "confirm and continue in a fresh context", after the `plan: confirmed` step a
 - Evidence intake: the scout runs first (section 2) and fills in what the repo can answer. Then ask for the missing evidence in one message, listing only the `## Bug report` items the scout could not fill in. Write the answers to `## Bug report`; "I don't know" is a valid answer and is recorded as such.
 - The root-cause hypothesis goes in `## Root cause` and in the ledger as a high-impact assumption, shown to the user, who may correct it.
 - Acceptance criteria keep the line shape with a leading tag:
-  - `AC<n> [repro] <input or steps> → actual <symptom>, expected <behavior> — interface: <module, export> — test: <file>`: at least one.
-  - `AC<n> [regression] <nearby behavior that must not change> — interface: <module, export> — test: <file>`: optional.
+  - `AC<n> [repro] <input or steps> → actual <symptom>, expected <behavior>`, then `interface: <module, export>` and `test: <file>` on indented sub-lines: at least one.
+  - `AC<n> [regression] <nearby behavior that must not change>`, with the same two sub-lines: optional.
 - The proposal states that Test always runs for fixes, whatever the tier. Tier is still about size.
 - If the scout reports the same defect pattern elsewhere (siblings), ask one question, recommendation first: include them in this fix (one `[repro]` criterion each), or list them under `## Follow-ups`.
 
 ## Task file
 
 Path: `<lw>/tasks/<YYYY-MM-DD>-<readable-title>.md` — today's date and a short title from the goal. Keep meaningful casing (`2026-11-08-add-CLAUDE-to-project.md`); spaces become `-`; replace only filesystem-unsafe characters (`/ \ : * ? " < > |`). If the name exists, append `-2`, `-3`, … before `.md`.
-One line per entry; target ≤ ~150 lines. Template:
+One line per entry (a decision's rejected options, a criterion's interface and test go on indented sub-lines); target ≤ ~250 lines. Template:
 
-```markdown
+````markdown
 # <title>
 
-kind: <feature|fix>
-status: active
-stage: plan
-plan: draft
-tier: <small|standard|large>
-profile: <lean|balanced|thorough|deep>
-two-pass: <on|off>
-fix-round cap: <n>
-checks: `<lint>` · `<typecheck>` · `<test>`
-worktree: <path> (branch <branch>)
-base commit: <sha>
+<!-- loopwright progress: written by the state tool, edits are overwritten -->
+▶️ **Now: Plan**
 
-## Goal
-<one paragraph: what and why>
+- ▶️ **Plan**
+- ⬜ Test
+- ⬜ Build
+- ⬜ Review
+- ⬜ Done
+<!-- /loopwright progress -->
 
-## Decisions
-- D1 [asked] <decision> — rejected: <option, why>
-- D2 [batch-confirmed] <decision>
-- D3 [overridden] <user's version> (was: <your assumption>)
-
-## Assumptions
-- A1 [confirmed] <fact about repo or environment> — <evidence>
-
-## Acceptance criteria
-- AC1 <observable behavior> — interface: <module path, export> — test: <file>
-
-## Slices
-- S1 [todo] <slice> — AC1, AC2
-
-## Review log
-
-## Open questions
-- <question> — <who answers, when>
+```yaml
+🏷️ kind: <feature|fix>
+🚦 status: active
+📍 stage: plan
+📋 plan: draft
+📐 tier: <small|standard|large>
+🎚️ profile: <lean|balanced|thorough|deep>
+👀 two-pass: <on|off>
+🔧 fix-round cap: <n>
+🔬 checks: `<lint>` · `<typecheck>` · `<test>`
+🌿 worktree: <path> (branch <branch>)
+⚓ base commit: <sha>
 ```
 
+## 🎯 Goal
+
+<one paragraph: what and why>
+
+## ⚖️ Decisions
+
+- D1 🙋 [asked] <decision>
+  - rejected: <option, why>
+- D2 ☑️ [batch-confirmed] <decision>
+- D3 ✏️ [overridden] <user's version> (was: <your assumption>)
+
+## 🔎 Assumptions
+
+- A1 ☑️ [confirmed] <fact about repo or environment> — <evidence>
+
+## 🧪 Acceptance criteria
+
+- AC1 <observable behavior>
+  - interface: <module path, export>
+  - test: <file>
+
+## 🧩 Slices
+
+- S1 ⬜ [todo] <slice> — AC1, AC2
+
+## 🔁 Review log
+
+## ❓ Open questions
+
+- <question> — <who answers, when>
+````
+
+Copy the icons and the blank line after each heading from the template; `lw.mjs` repairs a missing or wrong icon on settings lines, known headings and tagged lines at each of its task-file writes, so a slip costs nothing. Fix tasks add `## 🐞 Bug report`, `## 🌱 Root cause`, `## 📌 Follow-ups` and `## 📎 Evidence`; a slice mark `[tested]` or `[passed]` carries 🧪 or ✅ in place of ⬜.
+The progress list between the two markers is written by the state tool (`lw.mjs`) and never edited by hand: write it once with the file as in the template (Plan running), because `start` runs before the file exists; from then on `lw.mjs` rewrites it at `stage`, `reopen`, `verdict`, `await-user`, `resume` and `done`, and overwrites any edit inside the markers.
 Omit `## Slices` unless the tier is large. Keep `## Goal` and the `- D<n>` line shape: the context-reinjection hook reads them.

@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { makeRepo, runLw } from './helpers.js';
+import { withoutProgress } from './task-file-fixtures.js';
 
 const TASK = 'tasks/t.md';
 
@@ -50,7 +51,7 @@ describe('lw.mjs stage writes the task header', () => {
     expect(JSON.parse(r.stdout)).toEqual({ stage: 'build', header: false });
     expect(r.stderr).toContain('task file header not updated');
     expect(status(repo).stage).toBe('build');
-    expect(readFileSync(file, 'utf8')).toBe('# T\n\nstatus: active\n\n## Goal\n\nx\n');
+    expect(withoutProgress(readFileSync(file, 'utf8'))).toBe('# T\n\nstatus: active\n\n## Goal\n\nx\n');
   });
 
   it('does not take a body stage line for the header line', () => {

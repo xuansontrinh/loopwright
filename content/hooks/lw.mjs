@@ -7,7 +7,9 @@ import { execFileSync } from 'node:child_process';
 import { isatty } from 'node:tty';
 import { fileURLToPath } from 'node:url';
 import {
+  ICON_PREFIX,
   PROFILES,
+  TASK_FILE_ICONS,
   fingerprint,
   gitTopLevel,
   loopwrightDir,
@@ -17,6 +19,7 @@ import {
   readState,
   realpathLoose,
   repoRelative,
+  settingValue,
   sha256File,
   statePath,
   workingTree,
@@ -92,7 +95,7 @@ function effortFor(role, badProfile = fail, flagged) {
     const dir = !name && loopwrightDir(cwd);
     const state = dir && readState(dir, worktreeId(cwd));
     if (state?.task && existsSync(join(dir, state.task))) {
-      name = /^profile:\s*(\S+)\s*$/m.exec(readFileSync(join(dir, state.task), 'utf8').split(/^## /m)[0])?.[1];
+      name = settingValue(readFileSync(join(dir, state.task), 'utf8').split(/^## /m)[0], 'profile');
       if (name === 'pending') name = undefined;
     }
   } catch {
@@ -125,10 +128,10 @@ function setHeader(taskPath, key, value) {
     const text = readFileSync(taskPath, 'utf8');
     const at = text.search(/^## /m);
     const split = at === -1 ? text.length : at;
-    const line = new RegExp(`^${key}:[^\\r\\n]*`, 'm');
+    const line = new RegExp(`^(${ICON_PREFIX})${key}:[^\\r\\n]*`, 'm');
     const head = text.slice(0, split);
     if (!line.test(head)) return `no "${key}:" line`;
-    writeFileSync(taskPath, head.replace(line, () => `${key}: ${value}`) + text.slice(split));
+    writeFileSync(taskPath, head.replace(line, (_, icon) => `${icon}${key}: ${value}`) + text.slice(split));
     return null;
   } catch (err) {
     return err.code === 'ENOENT' ? 'task file missing' : `cannot write "${key}:" (${err.code ?? err.message})`;
@@ -142,6 +145,94 @@ function headerResult(misses) {
   return missed.length === 0;
 }
 
+const PROGRESS_OPEN = '<!-- loopwright progress: written by the state tool, edits are overwritten -->';
+const PROGRESS_CLOSE = '<!-- /loopwright progress -->';
+// Markers only count at a line start, so a decision that quotes them in running text is never taken for the block.
+const PROGRESS_BLOCK = /^<!-- loopwright progress[^\r\n]*-->[\s\S]*?^<!-- \/loopwright progress -->/m;
+
+/** The progress list for the recorded state: a Now line, then one line per stage. Facts come from what the tool recorded. */
+function progressLines(state, text, finished) {
+  const { finished: done, running, paused, notStarted, skipped } = TASK_FILE_ICONS.progress;
+  const head = text.split(/^## /m)[0];
+  const names = STAGES.map((s) => s[0].toUpperCase() + s.slice(1));
+  const cur = finished ? STAGES.length : STAGES.indexOf(state.stage);
+  const frozen = state.lockedTests?.length ?? 0;
+  const verdict = state.verdict;
+  const cap = Number(settingValue(head, 'fix-round cap')) || 0;
+  const facts = [
+    settingValue(head, 'plan') === 'confirmed' ? 'confirmed' : null,
+    frozen ? `${frozen} test file${frozen === 1 ? '' : 's'} frozen` : cur === 1 ? 'no test files frozen yet' : null,
+    cur === 2 && verdict && !verdict.pass ? `repair round ${verdict.round}${cap ? ` of ${cap}` : ''}` : null,
+    verdict ? `last result: round ${verdict.round} ${verdict.pass ? 'passed' : 'failed'}` : null,
+    null,
+  ];
+  const smallFeature = settingValue(head, 'tier') === 'small' && settingValue(head, 'kind') !== 'fix';
+  const stages = names.map((name, i) => {
+    const skip = i === 1 && smallFeature;
+    const mark = skip ? skipped : i < cur ? done : i === cur ? running : notStarted;
+    const fact = skip ? 'skipped (small task)' : mark === notStarted ? null : facts[i];
+    return `- ${mark} ${i === cur ? `**${name}**` : name}${fact ? ` — ${fact}` : ''}`;
+  });
+  const now =
+    cur >= STAGES.length
+      ? `${done} **All stages finished**`
+      : state.awaitingUser
+        ? `${paused} **Now: ${names[cur]}** — paused, waiting for you (${state.awaitingUser})`
+        : `${running} **Now: ${names[cur]}**`;
+  const slices = [...text.matchAll(new RegExp(`^- S\\d+ ${ICON_PREFIX}\\[(todo|tested|passed)\\]`, 'gm'))];
+  const parts =
+    settingValue(head, 'tier') === 'large' && slices.length
+      ? [
+          `${TASK_FILE_ICONS.headings.Slices} Parts: ${slices.filter((m) => m[1] === 'passed').length} of ${slices.length} passed`,
+        ]
+      : [];
+  return [now, ...parts, '', ...stages];
+}
+
+/** Settings lines, known headings and tagged lines with a missing or wrong icon get the one from TASK_FILE_ICONS. Text is never reflowed. */
+function repairIcons(text) {
+  const { settings, headings, tags } = TASK_FILE_ICONS;
+  const at = text.search(/^## /m);
+  const split = at === -1 ? text.length : at;
+  return (
+    text
+      .slice(0, split)
+      .replace(new RegExp(`^${ICON_PREFIX}([a-z][a-z -]*):`, 'gm'), (all, key) =>
+        Object.hasOwn(settings, key) ? `${settings[key]} ${key}:` : all,
+      ) +
+    text
+      .slice(split)
+      .replace(new RegExp(`^## ${ICON_PREFIX}(.+?)(?=[ \\t]*$)`, 'gm'), (all, name) =>
+        Object.hasOwn(headings, name) ? `## ${headings[name]} ${name}` : all,
+      )
+      .replace(new RegExp(`^(- [ADS]\\d+) ${ICON_PREFIX}\\[([a-z-]+)\\]`, 'gm'), (all, id, tag) =>
+        Object.hasOwn(tags, tag) ? `${id} ${tags[tag]} [${tag}]` : all,
+      )
+  );
+}
+
+/**
+ * Rewrite the task file's progress list between its markers (inserted under the title when missing), and repair icons
+ * in a file with the fenced settings block. A failure is a warning only: state is already saved.
+ */
+function refreshTaskFile(taskPath, state, finished = false) {
+  try {
+    const text = readFileSync(taskPath, 'utf8');
+    const eol = text.includes('\r\n') ? '\r\n' : '\n';
+    const block = [PROGRESS_OPEN, ...progressLines(state, text, finished), PROGRESS_CLOSE].join(eol);
+    const afterTitle = /^# [^\r\n]*(?:\r?\n)+/.exec(text)?.[0].length ?? 0;
+    let next = PROGRESS_BLOCK.test(text)
+      ? text.replace(PROGRESS_BLOCK, () => block)
+      : `${text.slice(0, afterTitle)}${block}${eol}${eol}${text.slice(afterTitle)}`;
+    if (/^```yaml[ \t]*$/m.test(next.split(/^## /m)[0])) next = repairIcons(next);
+    if (next !== text) writeFileSync(taskPath, next);
+  } catch (err) {
+    // A missing file is already reported by the header write.
+    if (err.code !== 'ENOENT')
+      process.stderr.write(`loopwright: task file progress list not updated (${err.code ?? err.message})\n`);
+  }
+}
+
 /** The main checkout's config.json, else the seed config. */
 const readConfig = () => {
   const main = mainLoopwrightPath(cwd);
@@ -153,20 +244,23 @@ const gitOut = (args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdi
 
 /** The worktree a task header names: `worktree: <path> (branch <name>)`. */
 function namedWorktree(header) {
-  const m = /^worktree:[ \t]*(.+?)(?:[ \t]+\(branch[ \t]+(.*?)\))?[ \t]*$/m.exec(header);
+  const m = new RegExp(`^${ICON_PREFIX}worktree:[ \\t]*(.+?)(?:[ \\t]+\\(branch[ \\t]+(.*?)\\))?[ \\t]*$`, 'm').exec(
+    header,
+  );
   return m ? { path: resolve(m[1]), branch: m[2] ?? null } : null;
 }
 
 /** Task file fields: status/stage from the header (before the first `## `), title from `# `, goal from `## Goal`. */
 function readTask(root, rel) {
   const [head, ...sections] = readFileSync(join(root, rel), 'utf8').split(/^## /m);
-  const goal = sections.find((s) => /^Goal[ \t]*\r?\n/.test(s));
+  const goalHeading = new RegExp(`^${ICON_PREFIX}Goal[ \\t]*\\r?\\n`);
+  const goal = sections.find((s) => goalHeading.test(s));
   return {
     title: /^# (.*)$/m.exec(head)?.[1].trim() ?? null,
-    status: /^status:[ \t]*(\S+)/m.exec(head)?.[1] ?? null,
-    stage: /^stage:[ \t]*(\S+)/m.exec(head)?.[1] ?? null,
+    status: settingValue(head, 'status') ?? null,
+    stage: settingValue(head, 'stage') ?? null,
     named: namedWorktree(head),
-    goal: goal ? goal.replace(/^Goal[ \t]*\r?\n/, '').trim() : '',
+    goal: goal ? goal.replace(goalHeading, '').trim() : '',
   };
 }
 
@@ -182,7 +276,11 @@ const listWorktrees = () =>
 
 /** A move copies; the source stays, marked so no listing offers it again. */
 function markMoved(file, to) {
-  writeFileSync(file, readFileSync(file, 'utf8').replace(/^status:.*$/m, `status: moved\nmoved to: ${to}`));
+  const status = new RegExp(`^(${ICON_PREFIX})status:.*$`, 'm');
+  writeFileSync(
+    file,
+    readFileSync(file, 'utf8').replace(status, (_, icon) => `${icon}status: moved\nmoved to: ${to}`),
+  );
 }
 
 const today = () => {
@@ -207,8 +305,14 @@ function writeUnique(dir, base, text) {
   }
 }
 
-/** A proposed stub in park's format; `goal` is empty for a stub parked mid-task. */
-const stubText = (header, goal = '') => `${header.join('\n')}\n\n## Goal\n${goal ? `${goal}\n` : ''}\n## Evidence\n`;
+/** A proposed stub in park's format, settings in a yaml fence with their icons; `goal` is empty for a stub parked mid-task. */
+function stubText(title, kind, goal = '', links = {}) {
+  const { settings, headings } = TASK_FILE_ICONS;
+  const lines = Object.entries({ kind, status: 'proposed', stage: 'plan', plan: 'draft', ...links }).map(
+    ([key, value]) => `${settings[key]} ${key}: ${value}`,
+  );
+  return `# ${title}\n\n\`\`\`yaml\n${lines.join('\n')}\n\`\`\`\n\n## ${headings.Goal} Goal\n\n${goal ? `${goal}\n\n` : ''}## ${headings.Evidence} Evidence\n`;
+}
 
 const refExists = (ref) => {
   try {
@@ -453,7 +557,9 @@ try {
       delete state.awaitingUser;
       note(state, 'stage', name);
       writeState(dir, id, state);
-      out({ stage: name, header: headerResult([setHeader(join(dir, state.task), 'stage', name)]) });
+      const header = headerResult([setHeader(join(dir, state.task), 'stage', name)]);
+      refreshTaskFile(join(dir, state.task), state);
+      out({ stage: name, header });
       break;
     }
     case 'reopen': {
@@ -475,7 +581,9 @@ try {
       // Both lines are attempted even if the first misses, so a partial header is still fixed.
       const set = [setHeader(file, 'stage', target)];
       if (target === 'plan') set.push(setHeader(file, 'plan', 'draft'));
-      out({ stage: target, reopened: true, header: headerResult(set) });
+      const header = headerResult(set);
+      refreshTaskFile(file, state);
+      out({ stage: target, reopened: true, header });
       break;
     }
     case 'lock': {
@@ -580,6 +688,7 @@ try {
       delete state.awaitingUser;
       note(state, 'verdict', `${result} round ${round}`);
       writeState(dir, id, state);
+      refreshTaskFile(join(dir, state.task), state);
       out(state.verdict);
       break;
     }
@@ -621,6 +730,7 @@ try {
       state.awaitingUser = reason;
       note(state, 'await-user', reason);
       writeState(dir, id, state);
+      refreshTaskFile(join(dir, state.task), state);
       out(state);
       break;
     }
@@ -629,6 +739,7 @@ try {
       note(state, 'resume', state.awaitingUser ?? '');
       delete state.awaitingUser;
       writeState(dir, id, state);
+      refreshTaskFile(join(dir, state.task), state);
       out(state);
       break;
     }
@@ -786,11 +897,7 @@ try {
         copyFileSync(source, join(dir, stub));
         markMoved(source, join(dir, stub));
       } else {
-        stub = writeUnique(
-          dir,
-          stubBase(title),
-          stubText([`# ${title}`, '', `kind: ${kind}`, 'status: proposed', 'stage: plan', 'plan: draft'], goal),
-        );
+        stub = writeUnique(dir, stubBase(title), stubText(title, kind, goal));
       }
       const hook = join('.agents', 'loopwright', 'hooks', 'lw.mjs');
       out({
@@ -923,17 +1030,19 @@ try {
       const foundWhile = active && existsSync(join(dir, active)) ? active : null;
       if (active && !foundWhile)
         process.stderr.write(`loopwright: warning: active task file ${active} is missing; follow-up not linked\n`);
-      const header = [`# ${title}`, '', `kind: ${kind}`, 'status: proposed', 'stage: plan', 'plan: draft'];
-      if (foundWhile) header.push(`found while: ${foundWhile}`);
-      if (blocks && foundWhile) header.push(`blocks: ${foundWhile}`);
-      const stub = writeUnique(dir, stubBase(title), stubText(header));
+      const links = {
+        ...(foundWhile && { 'found while': foundWhile }),
+        ...(blocks && foundWhile && { blocks: foundWhile }),
+      };
+      const stub = writeUnique(dir, stubBase(title), stubText(title, kind, '', links));
       if (foundWhile) {
         const line = `- ${title} — ${stub}${blocks ? ' [blocking]' : ''}`;
         const file = join(dir, foundWhile);
         const body = readFileSync(file, 'utf8');
-        const m = /^## Follow-ups[ \t]*$/m.exec(body);
+        const m = new RegExp(`^## ${ICON_PREFIX}Follow-ups[ \\t]*$`, 'm').exec(body);
         let next;
-        if (!m) next = body.replace(/\n*$/, '\n') + `\n## Follow-ups\n${line}\n`;
+        if (!m)
+          next = body.replace(/\n*$/, '\n') + `\n## ${TASK_FILE_ICONS.headings['Follow-ups']} Follow-ups\n\n${line}\n`;
         else {
           const start = m.index + m[0].length;
           const end = body.slice(start).search(/^## /m);
@@ -1047,6 +1156,7 @@ try {
       state.stage = 'done';
       note(state, 'done', state.task);
       writeState(dir, id, state);
+      refreshTaskFile(join(dir, state.task), state, true);
       unlinkSync(statePath(dir, id));
       out(state);
       break;

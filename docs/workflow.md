@@ -166,7 +166,24 @@ It never answers a gate itself, never treats silence as approval, and never comm
 
 ## Plain words in messages to you
 
-Every message the agent shows you follows one shared rules file, `prompts/user-messages.md` in the installed loopwright directory: say what a thing is in everyday words first, give a name or id in brackets after it, say what each option does, and keep it short. Each skill reads the file once per conversation before its first message to you, and the agent is pointed back to it after compaction. The task file stays written for the agents; only messages to you change. On Claude Code a hook also checks questions, see [Enforcement](enforcement.md#plain-words-in-messages-to-you).
+Every message the agent shows you follows one shared rules file, `prompts/user-messages.md` in the installed loopwright directory: say what a thing is in everyday words first, give a name or id in brackets after it, say what each option does, and keep it short. Each skill reads the file once per conversation before its first message to you, and the agent is pointed back to it after compaction. The task file is written for the agents but laid out for you to read, see [Reading the task file](#reading-the-task-file). On Claude Code a hook also checks questions, see [Enforcement](enforcement.md#plain-words-in-messages-to-you).
+
+## Reading the task file
+
+The task file (`.loopwright/tasks/<date>-<title>.md`) opens with a progress list under its title: the five stages (Plan, Test, Build, Review, Done), which are finished, which one is running, and what it waits for. The state tool (`lw.mjs`) writes the progress list from the state it records, so it is always current and never edited by hand; a hand edit inside it is overwritten at the next write. The settings below it sit in a code block, one per line, and each section heading starts with an icon.
+
+| Icon | Meaning |
+| --- | --- |
+| ✅ | Stage finished |
+| ▶️ | Stage running |
+| ⏸️ | Paused, waiting for you, with the reason on the first line |
+| ⬜ | Stage not started |
+| ⏭️ | Stage skipped (Test for a small feature) |
+| 🙋 | Decision you made when asked |
+| ☑️ | Decision or assumption you confirmed in a batch |
+| ✏️ | Decision where you changed the agent's suggestion |
+
+A decision's rejected options sit on an indented line under it, and a criterion's interface and test file sit on indented lines under the criterion. The agent copies the icons from its template and the state tool repairs a missing or wrong one whenever it writes the file. A task file written before this layout keeps working: it only gains the progress list at the next tool write.
 
 ## What the hooks do along the way
 

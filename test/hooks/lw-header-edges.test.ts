@@ -2,6 +2,7 @@ import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { makeRepo, runLw } from './helpers.js';
+import { withoutProgress } from './task-file-fixtures.js';
 
 const TASK = 'tasks/t.md';
 
@@ -38,8 +39,8 @@ describe('task header writes at the edges', () => {
     const text = '# T\n\nstatus: active\nstage: plan\ntier: large\n\n## Goal\n\nplan: confirmed\n';
     const { repo, file } = built(text);
     runLw(repo, ['reopen', 'plan', 'scope grew']);
-    expect(readFileSync(file, 'utf8')).toBe(text);
+    expect(withoutProgress(readFileSync(file, 'utf8'))).toBe(text);
     runLw(repo, ['stage', 'test']);
-    expect(readFileSync(file, 'utf8')).toBe(text.replace('stage: plan', 'stage: test'));
+    expect(withoutProgress(readFileSync(file, 'utf8'))).toBe(text.replace('stage: plan', 'stage: test'));
   });
 });
