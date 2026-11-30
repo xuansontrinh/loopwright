@@ -28,6 +28,59 @@ export const PROFILES = {
   deep: { scout: 'xhigh', tester: 'xhigh', implementer: 'xhigh', reviewer: 'xhigh' },
 };
 
+/**
+ * Icons in the task file: settings keys, section headings, tags, and progress marks. The plan skill's template uses
+ * the same ones (a test pins them equal); `lw.mjs` repairs a missing or wrong icon on the lines it knows.
+ * Some carry a variation selector (U+FE0F): compare exact code points.
+ */
+export const TASK_FILE_ICONS = {
+  settings: {
+    kind: '🏷️',
+    status: '🚦',
+    stage: '📍',
+    plan: '📋',
+    tier: '📐',
+    profile: '🎚️',
+    'two-pass': '👀',
+    'fix-round cap': '🔧',
+    checks: '🔬',
+    worktree: '🌿',
+    'base commit': '⚓',
+    'found while': '🔗',
+    blocks: '⛔',
+  },
+  headings: {
+    Goal: '🎯',
+    Decisions: '⚖️',
+    Assumptions: '🔎',
+    'Acceptance criteria': '🧪',
+    Slices: '🧩',
+    'Review log': '🔁',
+    'Open questions': '❓',
+    'Notes for Done': '🗒️',
+    'Follow-ups': '📌',
+    'Bug report': '🐞',
+    'Root cause': '🌱',
+    Evidence: '📎',
+  },
+  tags: {
+    asked: '🙋',
+    'batch-confirmed': '☑️',
+    overridden: '✏️',
+    confirmed: '☑️',
+    todo: '⬜',
+    tested: '🧪',
+    passed: '✅',
+  },
+  progress: { finished: '✅', running: '▶️', paused: '⏸️', notStarted: '⬜', skipped: '⏭️' },
+};
+
+/** Regex source for a leading icon (and its space) before a settings key, heading name or tag; the line may have none. */
+export const ICON_PREFIX = '(?:[^\\x00-\\x7F]\\S*[ \\t]+)?';
+
+/** The first word after `key:` on a settings line, with or without a leading icon; undefined when there is no such line. */
+export const settingValue = (text, key) => new RegExp(`^${ICON_PREFIX}${key}:[ \\t]*(\\S+)`, 'm').exec(text)?.[1];
+
 /** Hooks sit in `<loopwright home>/hooks`, the prompts beside them. */
 export const USER_MESSAGES_RULES = fileURLToPath(new URL('../prompts/user-messages.md', import.meta.url));
 

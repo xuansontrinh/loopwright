@@ -37,7 +37,7 @@ Before your first message to the user, read `{{LW_HOME}}/prompts/user-messages.m
      - (c) Stop the task: set `status: stopped` in the task file header and run `node "{{LW_HOME}}/hooks/lw.mjs" done` (the task file stays).
      If (a) and (b) both fail, the task stops the same way, with what was tried recorded in the task file and an honest next step for the user (for example a normal `/loopwright-flow` task to add logging around the suspected code). No repro, no fix: there is no option to continue without a repro, and Build never starts.
    - `Uncovered` or `Needs` not empty → show those items to the user, one at a time, in plain words following the rules file: what the tester could not cover or needs. The answer may change an AC or a decision: write it to the task file (`[asked]`), then dispatch the tester again.
-4. Write the test file next to each AC line (`— test: <file>`). `pulledLocks`: leave the slice markers alone. Large tier otherwise: change the slice (reopened: every slice in scope) to `S<n> [tested]`.
+4. Write the test file under each AC line as an indented `test: <file>` sub-line, next to its `interface:` sub-line. `pulledLocks`: leave the slice markers alone. Large tier otherwise: change the slice (reopened: every slice in scope) to `S<n> [tested]`.
 5. Tell the user in a few lines, in plain words following the rules file: what behavior the new tests check, that the tests are now frozen so the code writer cannot change them, and the test file paths in brackets after. Then the next stage is `/loopwright-build`.
 
 ## Rules

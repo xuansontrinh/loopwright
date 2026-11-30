@@ -3,6 +3,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
+  ICON_PREFIX,
   USER_MESSAGES_RULES,
   allow,
   exitIfHooksOff,
@@ -10,6 +11,7 @@ import {
   loopwrightDir,
   readState,
   readStdinJson,
+  settingValue,
   worktreeId,
 } from './lib.mjs';
 
@@ -21,9 +23,14 @@ const NEXT = {
   done: 'Run /loopwright-done.',
 };
 
+function headingAt(lines, name) {
+  const heading = new RegExp(`^#{1,6}\\s*${ICON_PREFIX}${name}\\b`, 'i');
+  return lines.findIndex((l) => heading.test(l.trim()));
+}
+
 function goalParagraph(text) {
   const lines = text.split(/\r?\n/);
-  const i = lines.findIndex((l) => /^#{1,6}\s*goal\b/i.test(l.trim()));
+  const i = headingAt(lines, 'goal');
   if (i === -1) return [];
   const out = [];
   for (const l of lines.slice(i + 1)) {
@@ -40,7 +47,7 @@ function goalParagraph(text) {
 // First non-empty line under `## Root cause`; one line keeps the 40-line cap for the decisions.
 function rootCauseLine(text) {
   const lines = text.split(/\r?\n/);
-  const i = lines.findIndex((l) => /^#{1,6}\s*root cause\b/i.test(l.trim()));
+  const i = headingAt(lines, 'root cause');
   if (i === -1) return null;
   for (const l of lines.slice(i + 1)) {
     if (/^#{1,6}\s/.test(l)) return null;
@@ -64,7 +71,7 @@ try {
   const file = join(dir, String(state.task));
   if (existsSync(file)) {
     const text = readFileSync(file, 'utf8');
-    const fix = /^kind:\s*fix\s*$/im.test(text);
+    const fix = settingValue(text, 'kind') === 'fix';
     if (fix) lines.push('kind: fix');
     lines.push(...goalParagraph(text));
     const root = fix ? rootCauseLine(text) : null;

@@ -35,12 +35,12 @@ describe('worktree: goal piped through stdin by a slow writer', () => {
   it('keeps a goal written after the command has started', async () => {
     const r = await createWithChunks(makeRepo(), 'slow goal', ['Add a cache to the parser.\n'], 800);
     expect(r.code, r.stderr).toBe(0);
-    expect(goalOf(r.stdout)).toMatch(/^## Goal\s*\nAdd a cache to the parser\.\s*\n/m);
+    expect(goalOf(r.stdout)).toMatch(/^## 🎯 Goal\s*\nAdd a cache to the parser\.\s*\n/m);
   });
 
   it('keeps a goal written in two parts with a pause between them', async () => {
     const r = await createWithChunks(makeRepo(), 'split goal', ['part one ', 'part two\n'], 600);
     expect(r.code, r.stderr).toBe(0);
-    expect(goalOf(r.stdout)).toMatch(/^## Goal\s*\npart one part two\s*\n/m);
+    expect(goalOf(r.stdout)).toMatch(/^## 🎯 Goal\s*\npart one part two\s*\n/m);
   });
 });

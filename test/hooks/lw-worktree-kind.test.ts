@@ -12,11 +12,11 @@ const stubOf = (repo: string, args: string[]) => {
 
 describe('worktree --kind', () => {
   it('writes kind: fix into the stub', () => {
-    expect(stubOf(makeRepo(), ['--kind', 'fix'])).toMatch(/^kind: fix$/m);
+    expect(stubOf(makeRepo(), ['--kind', 'fix'])).toMatch(/kind: fix$/m);
   });
 
   it('defaults to kind: feature', () => {
-    expect(stubOf(makeRepo(), [])).toMatch(/^kind: feature$/m);
+    expect(stubOf(makeRepo(), [])).toMatch(/kind: feature$/m);
   });
 
   it('rejects another kind with its own message and creates nothing', () => {

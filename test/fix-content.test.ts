@@ -62,8 +62,10 @@ describe('plan skill for fixes', () => {
   const plan = () => skill('plan');
 
   it('puts a kind header in the task file template and treats a missing kind as feature', () => {
-    const template = plan().split('```markdown')[1]!.split('```')[0]!;
-    expect(template).toMatch(/^kind: /m);
+    const template = plan()
+      .split(/^`{4,}markdown$/m)[1]!
+      .split(/^`{4,}$/m)[0]!;
+    expect(template).toMatch(/^\S+ kind: /m);
     expect(plan()).toMatch(/kind: fix/);
     expect(plan()).toMatch(/missing[^\n]*kind[^\n]*feature|no `?kind`?[^\n]*feature/i);
   });

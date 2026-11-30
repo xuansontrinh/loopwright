@@ -51,11 +51,11 @@ describe('worktree: creating a sibling worktree with a stub', () => {
     expect(names).toHaveLength(1);
     const text = readFileSync(join(wt, '.loopwright/tasks', names[0]), 'utf8');
     expect(text).toMatch(/^# cache the parser\s*$/m);
-    expect(text).toMatch(/^status: proposed$/m);
-    expect(text).toMatch(/^stage: plan$/m);
-    expect(text).toMatch(/^## Goal\s*\n[\s\S]*Add a cache to the parser\.\s*\nKeep it small\./m);
-    expect(text).toMatch(/^## Evidence/m);
-    expect(text).not.toMatch(/^found while:/m);
+    expect(text).toMatch(/^🚦 status: proposed$/m);
+    expect(text).toMatch(/^📍 stage: plan$/m);
+    expect(text).toMatch(/^## 🎯 Goal\s*\n[\s\S]*Add a cache to the parser\.\s*\nKeep it small\./m);
+    expect(text).toMatch(/^## 📎 Evidence/m);
+    expect(text).not.toMatch(/found while:/m);
     const stub = isAbsolute(out.stub) ? out.stub : join(wt, '.loopwright', out.stub);
     expect(real(stub)).toBe(real(join(wt, '.loopwright/tasks', names[0])));
     expect(tasksOf(repo)).toEqual([]);
@@ -190,8 +190,8 @@ describe('worktree --stub: starting an existing stub in a new worktree', () => {
     const parked = JSON.parse(runLw(other, ['park', 'Later work']).stdout).stub as string;
     const { wt } = create(other, 'later work', 'Goal.', ['--stub', parked]);
     expect(tasksOf(wt)).toHaveLength(1);
-    expect(readFileSync(join(wt, '.loopwright/tasks', tasksOf(wt)[0]), 'utf8')).toMatch(/^status: proposed$/m);
-    expect(readFileSync(join(other, '.loopwright', parked), 'utf8')).toMatch(/^status: moved\s*$/m);
+    expect(readFileSync(join(wt, '.loopwright/tasks', tasksOf(wt)[0]), 'utf8')).toMatch(/status: proposed$/m);
+    expect(readFileSync(join(other, '.loopwright', parked), 'utf8')).toMatch(/status: moved\s*$/m);
   });
 
   it('fails with a missing stub file, creating no worktree', () => {
