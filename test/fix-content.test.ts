@@ -316,7 +316,7 @@ describe('review and done skills for fixes', () => {
   it('review skill reopens plan when siblings are included and records follow-ups otherwise', () => {
     const l = linesWith(skill('review'), /sibling/i).join('\n');
     expect(l).toMatch(/reopen plan|reopen" plan|reopen <?plan/);
-    expect(l).toContain('## Follow-ups');
+    expect(l).toContain('add followup');
     expect(l).toMatch(/include|also fix/i);
   });
 

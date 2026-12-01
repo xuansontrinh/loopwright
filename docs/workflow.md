@@ -183,7 +183,7 @@ The task file (`.loopwright/tasks/<date>-<title>.md`) opens with a progress list
 | ☑️ | Decision or assumption you confirmed in a batch |
 | ✏️ | Decision where you changed the agent's suggestion |
 
-A decision's rejected options sit on an indented line under it, and a criterion's interface and test file sit on indented lines under the criterion. The agent copies the icons from its template and the state tool repairs a missing or wrong one whenever it writes the file. A task file written before this layout keeps working: it only gains the progress list at the next tool write.
+A decision's rejected options sit on an indented line under it, and a criterion's interface and test file sit on indented lines under the criterion. The state tool writes the icons and numbers itself, because the agent changes the task file only through its commands. A task file written before this layout keeps working: it only gains the progress list at the next tool write.
 
 ## What the hooks do along the way
 

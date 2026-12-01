@@ -24,8 +24,23 @@ import {
   statePath,
   workingTree,
   worktreeId,
+  writeFileAtomic,
   writeState,
 } from './lib.mjs';
+import {
+  ENTRY_NAMES,
+  SECTION_NAMES,
+  SETTING_KEYS,
+  addEntry,
+  editEntry,
+  fenced,
+  fillTask,
+  header,
+  markEntry,
+  setSetting,
+  skeleton,
+  writeSection,
+} from './task-file.mjs';
 
 const STAGES = ['plan', 'test', 'build', 'review', 'done'];
 const cwd = process.cwd();
@@ -62,6 +77,32 @@ function scaffold(dir, withConfig) {
   if (!existsSync(ignore)) writeFileSync(ignore, '*\n');
   const cfg = join(dir, 'config.json');
   if (withConfig && !existsSync(cfg)) copyFileSync(seedConfig(), cfg);
+}
+
+/** Stdin as LF text; empty when there is none. isatty, not process.stdin.isTTY: touching process.stdin makes a piped fd 0 non-blocking, so a slow writer fails readFileSync with EAGAIN. */
+const readInput = () => (isatty(0) ? '' : readFileSync(0, 'utf8')).replace(/\r\n/g, '\n');
+const inputLines = () =>
+  readInput()
+    .split('\n')
+    .map((l) => l.trimEnd())
+    .filter(Boolean);
+
+/** The task file a writer command edits: the `--file <path under .loopwright>` (a stub, another task), else the active task. */
+function writerTarget(cmd, args) {
+  const named = flag(args, '--file');
+  const dir = loopwrightPath(cwd);
+  const task = named ?? (dir && readState(dir, worktreeId(cwd))?.task);
+  if (!task) fail(`loopwright: ${cmd} needs an active task or --file`);
+  const file = resolve(dir, task);
+  if (!existsSync(file)) fail(`loopwright: ${cmd}: ${task} not found`);
+  return file;
+}
+
+/** Replace a task file with `change(text)`: read and written with its own line endings, in one rename. */
+function rewriteTask(file, change) {
+  const raw = readFileSync(file, 'utf8');
+  const next = change(raw.replace(/\r\n/g, '\n'));
+  writeFileAtomic(file, raw.includes('\r\n') ? next.replace(/\n/g, '\r\n') : next);
 }
 
 const isMainCheckout = () => gitTopLevel(cwd) === mainWorktreeRoot(cwd);
@@ -125,16 +166,14 @@ function effortFor(role, badProfile = fail, flagged) {
  */
 function setHeader(taskPath, key, value) {
   try {
-    const text = readFileSync(taskPath, 'utf8');
-    const at = text.search(/^## /m);
-    const split = at === -1 ? text.length : at;
-    const line = new RegExp(`^(${ICON_PREFIX})${key}:[^\\r\\n]*`, 'm');
-    const head = text.slice(0, split);
-    if (!line.test(head)) return `no "${key}:" line`;
-    writeFileSync(taskPath, head.replace(line, (_, icon) => `${icon}${key}: ${value}`) + text.slice(split));
+    rewriteTask(taskPath, (t) => {
+      if (!new RegExp(`^${ICON_PREFIX}${key}:`, 'm').test(header(t))) throw new Error(`no "${key}:" line`);
+      return setSetting(t, key, value);
+    });
     return null;
   } catch (err) {
-    return err.code === 'ENOENT' ? 'task file missing' : `cannot write "${key}:" (${err.code ?? err.message})`;
+    if (!err.code) return err.message;
+    return err.code === 'ENOENT' ? 'task file missing' : `cannot write "${key}:" (${err.code})`;
   }
 }
 
@@ -224,8 +263,8 @@ function refreshTaskFile(taskPath, state, finished = false) {
     let next = PROGRESS_BLOCK.test(text)
       ? text.replace(PROGRESS_BLOCK, () => block)
       : `${text.slice(0, afterTitle)}${block}${eol}${eol}${text.slice(afterTitle)}`;
-    if (/^```yaml[ \t]*$/m.test(next.split(/^## /m)[0])) next = repairIcons(next);
-    if (next !== text) writeFileSync(taskPath, next);
+    if (fenced(next)) next = repairIcons(next);
+    if (next !== text) writeFileAtomic(taskPath, next);
   } catch (err) {
     // A missing file is already reported by the header write.
     if (err.code !== 'ENOENT')
@@ -277,7 +316,7 @@ const listWorktrees = () =>
 /** A move copies; the source stays, marked so no listing offers it again. */
 function markMoved(file, to) {
   const status = new RegExp(`^(${ICON_PREFIX})status:.*$`, 'm');
-  writeFileSync(
+  writeFileAtomic(
     file,
     readFileSync(file, 'utf8').replace(status, (_, icon) => `${icon}status: moved\nmoved to: ${to}`),
   );
@@ -505,8 +544,16 @@ try {
       const base = flag(rest, '--base') ?? 'HEAD';
       const force = rest.includes('--force');
       if (force) rest.splice(rest.indexOf('--force'), 1);
+      const kind = flag(rest, '--kind') ?? 'feature';
+      const profile = flag(rest, '--profile');
       const task = rest[0];
-      if (!task) fail('loopwright: usage: start <task-rel-path> [--base <sha>] [--force]');
+      if (!task)
+        fail(
+          'loopwright: usage: start <task-rel-path> [--base <sha>] [--force] [--kind feature|fix] [--profile <name>]',
+        );
+      if (kind !== 'feature' && kind !== 'fix') fail(`loopwright: start: kind must be feature or fix, not '${kind}'`);
+      if (profile !== undefined && !Object.hasOwn(PROFILES, profile))
+        fail(`loopwright: unknown profile '${profile}' (allowed: ${Object.keys(PROFILES).join(', ')})`);
       // A task file belongs to the worktree its header names; starting it elsewhere would split its state.
       const own = loopwrightPath(cwd);
       const header = own && existsSync(join(own, task)) ? readFileSync(join(own, task), 'utf8').split(/^## /m)[0] : '';
@@ -544,8 +591,76 @@ try {
       };
       if (force) note(state, 'start', '--force');
       else note(state, 'start', task);
+      // A file that is missing (the title comes on stdin) or a proposed stub becomes a task file at Plan; any other
+      // file is left alone except for the base commit line of a forced restart.
+      const file = join(dir, task);
+      const fill = { profile, worktree: `${state.worktree} (branch ${state.branch})`, base: baseCommit };
+      const title = existsSync(file) ? '' : readInput().split('\n')[0].trim();
+      const proposed = settingValue(header, 'status') === 'proposed';
+      if (title) writeFileAtomic(file, fillTask(skeleton(title, kind), fill));
+      else if (proposed) rewriteTask(file, (t) => fillTask(t, fill));
+      else if (force) setHeader(file, 'base commit', baseCommit);
       writeState(dir, id, state);
+      if (title || proposed) refreshTaskFile(file, state);
       out(state);
+      break;
+    }
+    case 'set': {
+      const file = writerTarget('set', rest);
+      const unset = rest.includes('--unset');
+      if (unset) rest.splice(rest.indexOf('--unset'), 1);
+      const [key, value, ...more] = rest;
+      if (!SETTING_KEYS.includes(key))
+        fail(`loopwright: set: unknown setting '${key ?? ''}' (one of ${SETTING_KEYS.join(', ')})`);
+      if (unset !== (value === undefined) || more.length)
+        fail('loopwright: usage: set <key> <value> | set <key> --unset [--file <path>]');
+      rewriteTask(file, (t) => setSetting(t, key, unset ? null : value));
+      break;
+    }
+    case 'add': {
+      const file = writerTarget('add', rest);
+      const opts = Object.fromEntries(
+        ['tag', 'interface', 'test', 'scope', 'resolves'].map((name) => [name, flag(rest, `--${name}`)]),
+      );
+      for (const name of Object.keys(opts)) if (opts[name] === undefined) delete opts[name];
+      const [type, ...more] = rest;
+      if (!ENTRY_NAMES.includes(type) || more.length)
+        fail(`loopwright: add: unknown entry type '${rest.join(' ')}' (one of ${ENTRY_NAMES.join(', ')})`);
+      let id;
+      const input = inputLines();
+      rewriteTask(file, (t) => {
+        const added = addEntry(t, type, opts, input);
+        id = added.id;
+        return added.text;
+      });
+      out({ id });
+      break;
+    }
+    case 'mark': {
+      const file = writerTarget('mark', rest);
+      rewriteTask(file, (t) => markEntry(t, rest[0], rest[1]));
+      break;
+    }
+    case 'edit': {
+      const file = writerTarget('edit', rest);
+      const opts = { interface: flag(rest, '--interface'), test: flag(rest, '--test') };
+      if (opts.interface === undefined && opts.test === undefined) {
+        opts.text = inputLines()[0];
+        if (opts.text === undefined) fail('loopwright: edit needs the new text on stdin, or --interface or --test');
+      }
+      rewriteTask(file, (t) => editEntry(t, rest[0], opts));
+      break;
+    }
+    case 'section': {
+      const file = writerTarget('section', rest);
+      const set = rest.includes('--set');
+      const append = rest.includes('--append');
+      const [name] = rest.filter((a) => a !== '--set' && a !== '--append');
+      if (!SECTION_NAMES.includes(name))
+        fail(`loopwright: section: unknown section '${name ?? ''}' (one of ${SECTION_NAMES.join(', ')})`);
+      if (set === append) fail('loopwright: section needs one of --set or --append');
+      const body = readInput().replace(/^\n+/, '').trimEnd();
+      rewriteTask(file, (t) => writeSection(t, name, body, append));
       break;
     }
     case 'stage': {
@@ -866,8 +981,7 @@ try {
           fail(`loopwright: worktree: ${stubFlag} is not a proposed stub`);
       }
       let goal = '';
-      // isatty, not process.stdin.isTTY: touching process.stdin makes a piped fd 0 non-blocking, so a slow writer fails readFileSync with EAGAIN.
-      if (!source && !isatty(0)) goal = readFileSync(0, 'utf8').trim();
+      if (!source) goal = readInput().trim();
       let base = baseFlag;
       if (base !== undefined) {
         if (base.startsWith('-') || !refExists(base)) fail(`loopwright: worktree: unknown base '${base}'`);
@@ -1035,23 +1149,11 @@ try {
         ...(blocks && foundWhile && { blocks: foundWhile }),
       };
       const stub = writeUnique(dir, stubBase(title), stubText(title, kind, '', links));
-      if (foundWhile) {
-        const line = `- ${title} — ${stub}${blocks ? ' [blocking]' : ''}`;
-        const file = join(dir, foundWhile);
-        const body = readFileSync(file, 'utf8');
-        const m = new RegExp(`^## ${ICON_PREFIX}Follow-ups[ \\t]*$`, 'm').exec(body);
-        let next;
-        if (!m)
-          next = body.replace(/\n*$/, '\n') + `\n## ${TASK_FILE_ICONS.headings['Follow-ups']} Follow-ups\n\n${line}\n`;
-        else {
-          const start = m.index + m[0].length;
-          const end = body.slice(start).search(/^## /m);
-          const stop = end === -1 ? body.length : start + end;
-          const section = body.slice(start, stop).replace(/\s*$/, '');
-          next = body.slice(0, start) + section + `\n${line}\n` + (end === -1 ? '' : '\n') + body.slice(stop);
-        }
-        writeFileSync(file, next);
-      }
+      if (foundWhile)
+        rewriteTask(
+          join(dir, foundWhile),
+          (t) => addEntry(t, 'followup', {}, [`${title} — ${stub}${blocks ? ' [blocking]' : ''}`]).text,
+        );
       out({ stub, foundWhile, blocks: Boolean(blocks && foundWhile) });
       break;
     }
@@ -1163,7 +1265,7 @@ try {
     }
     default:
       fail(
-        'loopwright: usage: lw.mjs <dir|start|stage|reopen|lock|check-locks|accept-locks|keep-base|fingerprint|verdict|review-diff|await-user|resume|park|explore|status|config|brief|tasks|adopt|worktree|carry|effort|done>',
+        'loopwright: usage: lw.mjs <dir|start|set|add|mark|edit|section|stage|reopen|lock|check-locks|accept-locks|keep-base|fingerprint|verdict|review-diff|await-user|resume|park|explore|status|config|brief|tasks|adopt|worktree|carry|effort|done>',
       );
   }
 } catch (err) {

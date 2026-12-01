@@ -1,5 +1,5 @@
 import { chmodSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { makeRepo, runLw } from './helpers.js';
 
@@ -19,10 +19,11 @@ const stageOf = (repo: string) => JSON.parse(runLw(repo, ['status']).stdout).sta
 const canBlockWrites = process.platform !== 'win32' && process.getuid?.() !== 0;
 
 describe('task header write errors', () => {
-  it.skipIf(!canBlockWrites)('stage keeps exit 0 and reports header false when the file is read-only', () => {
+  it.skipIf(!canBlockWrites)('stage keeps exit 0 and reports header false when the task folder is read-only', () => {
     const { repo, file } = started('# T\n\nstatus: active\nstage: plan\n\n## Goal\n\nx\n');
-    chmodSync(file, 0o444);
+    chmodSync(dirname(file), 0o555);
     const r = runLw(repo, ['stage', 'test']);
+    chmodSync(dirname(file), 0o755);
     expect(r.code).toBe(0);
     expect(JSON.parse(r.stdout)).toEqual({ stage: 'test', header: false });
     expect(r.stderr).toContain('task file header not updated');

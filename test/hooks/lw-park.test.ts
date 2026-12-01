@@ -83,8 +83,8 @@ describe('lw.mjs park', () => {
     const { repo, e } = activeRepo('# A\n\nstatus: active\n\n## Goal\nx\n');
     const out = JSON.parse(runLw(repo, ['park', 'Later'], undefined, e).stdout);
     const text = readFileSync(join(repo, '.loopwright', A), 'utf8');
-    expect(text.indexOf('## Goal')).toBeLessThan(text.indexOf('## 📌 Follow-ups'));
-    expect(text.split('## 📌 Follow-ups')[1]).toContain(`- Later — ${out.stub}`);
+    expect(text.indexOf('## Goal')).toBeLessThan(text.indexOf('## Follow-ups'));
+    expect(text.split('## Follow-ups')[1]).toContain(`- Later — ${out.stub}`);
     expect(text.match(/Follow-ups/g)).toHaveLength(1);
   });
 

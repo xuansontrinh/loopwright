@@ -44,7 +44,7 @@ describe('change reviews in the review skill', () => {
   it('writes sibling lines for every round of a fix task', () => {
     const line = lineWith(outcome, /records its merged `siblings`/);
     expect(line).toMatch(/every round/i);
-    expect(line).toContain('- Sibling <path>:<line> — <why>');
+    expect(line).toContain('add sibling');
   });
 
   it('reads brief again after the pulled-locks reopen, so a dropped snapshot is not used', () => {

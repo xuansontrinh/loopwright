@@ -29,6 +29,24 @@ Limits:
 
 The shared standards file (`prompts/standards.md`) is enforced by prompts and review, not by a hook. Before Build, the Test stage reads the new test files; comments or doc blocks that restate a test name or an acceptance criterion send the tester back to edit and re-lock its tests. In Review, a violation of a named standards rule that the reviewer proves (the smaller version, both locations of a duplicated fact, the mechanism that was bypassed, or the hunk) is high impact and blocks the pass; one without proof is dropped.
 
+## Task file writer
+
+The skills change the task file only through `lw.mjs`, so the tool owns numbering, icons and line shape. A hand edit stays possible for recovery, and no hook blocks or warns on one. Every writer command edits the active task file, or the file named by `--file <path under .loopwright>` (a parked stub or another task); fails when it has neither; writes in the file's own layout (icons only when the settings sit in a yaml block, plain lines in an older file; CRLF kept); writes through a temp file and a rename; and records no history event, so a writer call may sit between `resume` and `reopen`. User text comes on stdin through a quoted heredoc; ids, tags and values are flags. The progress list is not refreshed by these commands; it catches up at the next `stage`, `verdict`, `await-user`, `resume` or `done`.
+
+`lw.mjs start <task>` creates a task file that does not exist, from the title on stdin, with the settings block and the empty sections. On a `status: proposed` stub it fills the file in place and keeps its title, kind, links, goal and evidence. It never rewrites an active task file, except that `--force` updates its base commit line.
+
+`lw.mjs set <key> <value>` writes a settings line with its icon; `pending` is a value, `--unset` removes the line, and an unknown key is refused.
+
+`lw.mjs add <type>` appends the next entry of its kind (one above the highest number in the file) and prints `{ "id": ... }`. The types are `decision`, `assumption` (both with `--tag`), `question`, `ac` (`--tag repro|regression`, `--interface`, `--test`), `slice`, `round` (`--scope <slice or whole>`; rounds are numbered per scope and restart after the last scope change), `finding`, `sibling`, `scope-change`, `simplify` and `followup`. The first stdin line is the entry's text and each further line a sub-line. `--resolves <question>` removes the open question the entry answers. A flag the type does not take is refused.
+
+`lw.mjs mark <id> <state>` sets a slice to `todo`, `tested` or `passed`; `lw.mjs mark simplify applied` removes the ` — apply pending` ending of the Simplify line.
+
+`lw.mjs edit <id>` replaces the text of a decision, assumption, criterion or slice from stdin, or one sub-line with `--test` or `--interface`.
+
+`lw.mjs section <name> --set|--append` replaces or extends the body of a free-text section (Goal, Bug report, Root cause, Evidence, Notes for Done, Follow-ups and the others of the template) from stdin, and adds the heading with its icon, in the template's order, when it is missing.
+
+`lw.mjs park` writes its follow-up line through the same writer, so it follows the same layout rule.
+
 ## Going back after Build began
 
 `lw.mjs reopen <plan|test> "<reason>"` sends the task back to Plan or Test. Skills run it only after you choose to go back (a deviation, an undecided review finding, or a fix you raise at Done before Close). It is refused before Build began, for any other target, or without a reason, and the reason is recorded in the status history.

@@ -1,5 +1,6 @@
 import { chmodSync, readFileSync, writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { dirname } from 'node:path';
 import { runLw } from './helpers.js';
 import {
   MARKS,
@@ -123,11 +124,12 @@ describe('progress list in a file the tool has not written to yet', () => {
 
 describe('progress list write errors', () => {
   it.skipIf(!canBlockWrites)(
-    'a read-only task file keeps exit 0 and the usual output, and the warning names the progress list',
+    'a read-only task folder keeps exit 0 and the usual output, and the warning names the progress list',
     () => {
       const { repo, file } = startedTask(layoutTask());
-      chmodSync(file, 0o444);
+      chmodSync(dirname(file), 0o555);
       const r = runLw(repo, ['stage', 'test']);
+      chmodSync(dirname(file), 0o755);
       expect(r.code).toBe(0);
       expect(Object.keys(JSON.parse(r.stdout)).sort()).toEqual(['header', 'stage']);
       expect(JSON.parse(r.stdout).stage).toBe('test');

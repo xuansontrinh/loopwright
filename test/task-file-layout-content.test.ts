@@ -149,10 +149,8 @@ describe('skills and the new layout', () => {
     );
   });
 
-  it('the plan skill says to copy the icons from the template and that the state tool repairs them', () => {
-    const plan = skill('plan');
-    expect(plan).toMatch(/copy[^\n]*icons?[^\n]*template|icons?[^\n]*copied from the template/i);
-    expect(plan).toMatch(/(state tool|lw\.mjs)[^\n]*repair|repair[^\n]*icons?/i);
+  it('the plan skill says the state tool writes the icons and numbering', () => {
+    expect(skill('plan')).toMatch(/state tool writes this layout, icons and numbering included/i);
   });
 
   it('the flow or plan skill says the state tool writes the progress list and nobody edits it by hand', () => {

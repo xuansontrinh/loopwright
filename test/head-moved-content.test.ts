@@ -40,7 +40,7 @@ describe.each([
   });
 
   it('records the answer as an asked decision', () => {
-    expect(step).toContain('D<n> [asked]');
+    expect(step).toContain("add decision --tag asked <<'LW_TEXT'");
   });
 
   it('pulled moves the base with start --force --base HEAD and sets the stage back', () => {

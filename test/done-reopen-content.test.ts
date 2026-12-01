@@ -38,10 +38,10 @@ describe('going back from Done', () => {
   });
 
   it('done skill logs a scope change before the reopen and records the go-back as an asked decision', () => {
-    const scope = done.indexOf('- Scope change:');
+    const scope = done.indexOf('add scope-change');
     expect(scope).toBeGreaterThanOrEqual(0);
     expect(scope).toBeLessThan(done.search(/lw\.mjs" reopen/));
-    expect(done).toMatch(/\[asked\][^\n]*reason|reason[^\n]*\[asked\]/i);
+    expect(done).toMatch(/add decision --tag asked[^\n]*reason|reason[^\n]*add decision --tag asked/i);
   });
 
   it('done skill offers go-back only before Close, keeps applied edits and recommends Test or Plan by what changes', () => {
