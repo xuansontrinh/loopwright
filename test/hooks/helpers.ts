@@ -63,3 +63,10 @@ export function runLw(cwd: string, args: string[], input?: string, env?: Record<
   const r = spawnSync('node', [LW, ...args], { cwd, encoding: 'utf8', input, env: isolatedEnv(env) });
   return { code: r.status, stdout: r.stdout, stderr: r.stderr };
 }
+
+/** The reason a hook blocked with, or null if it allowed: Claude Code answers on stdout with exit 0, Codex and Junie on stderr with exit 2. */
+export function blockReason(r: { code: number | null; stdout?: string; stderr: string }): string | null {
+  if (r.code === 2) return r.stderr;
+  const out = r.stdout ? JSON.parse(r.stdout) : null;
+  return out?.reason ?? out?.hookSpecificOutput?.permissionDecisionReason ?? null;
+}

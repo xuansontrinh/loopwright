@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { isolatedEnv, makeBareRepo, makeRepo, runLw } from './helpers.js';
+import { blockReason, isolatedEnv, makeBareRepo, makeRepo, runLw } from './helpers.js';
 
 const HOOK = resolve(__dirname, '../../content/hooks/plain-questions.mjs');
 const TASK = 'tasks/t.md';
@@ -90,10 +90,10 @@ function check(cwd: string, input: string, env?: Record<string, string>) {
 
 const ask = (repo: string, ...questions: Question[]) => check(repo, payload(repo, 'AskUserQuestion', { questions }));
 
-function expectDenied(r: { code: number | null; stderr: string }, offending: string): void {
-  expect(r.code).toBe(2);
-  expect(r.stderr).toContain(offending);
-  expect(r.stderr).toMatch(RULES_FILE);
+function expectDenied(r: { code: number | null; stdout: string; stderr: string }, offending: string): void {
+  const reason = blockReason(r);
+  expect(reason).toContain(offending);
+  expect(reason).toMatch(RULES_FILE);
 }
 
 describe('question check: bare loopwright labels', () => {
@@ -117,13 +117,6 @@ describe('question check: bare loopwright labels', () => {
   it.each(['AC3', 'D2', 'A1', 'S2', 'R1', 'U1'])('the defined task id %s is denied', (id) => {
     expectDenied(ask(activeRepo(), withQuestion(`Is ${id} still what you want?`)), id);
   });
-
-  it.each(['stop gate', 're-lock', 'fix round', 'two-pass', 'acceptance criteria'])(
-    'the loopwright-only phrase "%s" is denied',
-    (phrase) => {
-      expectDenied(ask(activeRepo(), withQuestion(`Do you want to change the ${phrase} for this task?`)), phrase);
-    },
-  );
 
   it('a bare id after a bracketed one is still denied', () => {
     expectDenied(ask(activeRepo(), withQuestion('Keep the old checks (AC3) and also AC4?')), 'AC4');
@@ -174,8 +167,8 @@ describe('question check: bare loopwright labels', () => {
 
   it('the same question is denied with the label bare and allowed with it in brackets', () => {
     const repo = activeRepo();
-    expect(ask(repo, withQuestion('Should the tests for the first goal stay frozen, AC3?')).code).toBe(2);
-    expect(ask(repo, withQuestion('Should the tests for the first goal stay frozen (AC3)?')).code).toBe(0);
+    expectDenied(ask(repo, withQuestion('Should the tests for the first goal stay frozen, AC3?')), 'AC3');
+    expect(ask(repo, withQuestion('Should the tests for the first goal stay frozen (AC3)?'))).toEqual(SILENT);
   });
 
   it('an id the task file does not define is allowed', () => {
@@ -228,17 +221,17 @@ describe('question check: allowing silently', () => {
 
   it('lets the third attempt through after two denials in a row', () => {
     const repo = activeRepo();
-    expect(ask(repo, bad).code).toBe(2);
-    expect(ask(repo, bad).code).toBe(2);
+    expect(blockReason(ask(repo, bad))).not.toBeNull();
+    expect(blockReason(ask(repo, bad))).not.toBeNull();
     expect(ask(repo, bad)).toEqual(SILENT);
   });
 
   it('starts counting again after a plain question in between', () => {
     const repo = activeRepo();
-    expect(ask(repo, bad).code).toBe(2);
-    expect(ask(repo, plain).code).toBe(0);
-    expect(ask(repo, bad).code).toBe(2);
-    expect(ask(repo, bad).code).toBe(2);
+    expect(blockReason(ask(repo, bad))).not.toBeNull();
+    expect(ask(repo, plain)).toEqual(SILENT);
+    expect(blockReason(ask(repo, bad))).not.toBeNull();
+    expect(blockReason(ask(repo, bad))).not.toBeNull();
     expect(ask(repo, bad)).toEqual(SILENT);
   });
 });

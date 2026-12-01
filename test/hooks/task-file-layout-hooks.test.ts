@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { isolatedEnv } from './helpers.js';
+import { blockReason, isolatedEnv } from './helpers.js';
 import { layoutTask, startedTask } from './task-file-fixtures.js';
 
 const RESTORE = resolve(__dirname, '../../content/hooks/reinject-context.mjs');
@@ -106,17 +106,16 @@ describe('question check on a task file in the new layout', () => {
   it('sends back a question that names a decision id from a line with an icon', () => {
     const { repo } = startedTask(layoutTask({ body }));
     const r = ask(repo, 'Should D1 stay as it is?');
-    expect(r.code).toBe(2);
-    expect(r.stderr).toContain('D1');
+    expect(blockReason(r)).toContain('D1');
   });
 
   it('sends back a question that names a criterion id from a line with sub-lines', () => {
     const { repo } = startedTask(layoutTask({ body }));
-    expect(ask(repo, 'Is AC1 still what you want?').code).toBe(2);
+    expect(blockReason(ask(repo, 'Is AC1 still what you want?'))).not.toBeNull();
   });
 
   it('lets a question through when its id is not defined in the file', () => {
     const { repo } = startedTask(layoutTask({ body }));
-    expect(ask(repo, 'Should D7 stay as it is?').code).toBe(0);
+    expect(blockReason(ask(repo, 'Should D7 stay as it is?'))).toBeNull();
   });
 });

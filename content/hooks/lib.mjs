@@ -262,10 +262,24 @@ export function allow() {
   process.exit(0);
 }
 
-// Claude and Codex both block via stderr reason + exit 2. The reason must be
-// non-empty: Codex ignores exit 2 with empty stderr.
-export function deny(_tool, _event, reason) {
+// Claude Code blocks through JSON on stdout, which it shows without the hook's command path
+// (https://code.claude.com/docs/en/hooks.md: PreToolUse permissionDecision, Stop decision control).
+// Codex and Junie block via stderr reason + exit 2; Codex ignores exit 2 with empty stderr, so the reason is never empty.
+export function deny(event, reason) {
   const text = String(reason ?? '').trim() || 'loopwright: blocked';
+  const i = process.argv.indexOf('--tool');
+  if (i !== -1 && process.argv[i + 1] === 'claude') {
+    process.stdout.write(
+      JSON.stringify(
+        event === 'Stop'
+          ? { decision: 'block', reason: text }
+          : {
+              hookSpecificOutput: { hookEventName: event, permissionDecision: 'deny', permissionDecisionReason: text },
+            },
+      ) + '\n',
+    );
+    process.exit(0);
+  }
   process.stderr.write(text + '\n');
   process.exit(2);
 }
