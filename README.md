@@ -67,7 +67,7 @@ flowchart TD
 - **Review**: a reviewer that starts blind runs your checks, confirms the locked tests are untouched, and reports only proven, high-impact findings. Blocking findings send the task back to Build, up to 3 rounds by default, and after a fix, later rounds check only what changed; findings it cannot confirm come to you to fix or dismiss.
 - **Done**: proposes `AGENTS.md` updates and drafts the commit and PR message. You approve each change, and then the local commit (also after each slice of a large task); loopwright never pushes.
 
-Each task's goal, decisions, criteria and review log live in `.loopwright/tasks/<date>-<title>.md`. For the large-tier slice loop, step-by-step Plan and Review charts, and every point where loopwright waits for you, see [Workflow in detail](docs/workflow.md).
+Each task's goal, decisions, criteria and review log live in `.loopwright/tasks/<date>-<HH-MM>-<title>.md`. For the large-tier slice loop, step-by-step Plan and Review charts, and every point where loopwright waits for you, see [Workflow in detail](docs/workflow.md).
 
 ### Commands
 

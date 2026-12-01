@@ -15,7 +15,7 @@ Before your first message to the user, read `{{LW_HOME}}/prompts/user-messages.m
 3. `node "{{LW_HOME}}/hooks/lw.mjs" status`. "no active task" → this worktree is free; a new goal still goes through "Goal intake" below first (a related task in another worktree is not started again here), then continue with a new task. If it prints a task, read `<lw>/<task>`:
    - `stage: plan` and reopened (`status` `history` has a `reopen` event after the last `stage build` event; that event's `reason` says why) → this is the same task returning to Plan for added scope, not a second task: keep its decisions, ACs and tests, run sections 2–6 only for what the reason adds or changes (a new slice starts `[todo]`), then section 7. Do not ask whether the plan is abandoned.
    - `stage: plan`, and the user gave a new goal unrelated to this plan → the worktree is occupied: follow "Goal intake" below, do not resume.
-   - `stage: plan` → resume this plan: the first `— pending` item under `## Open questions`, else the proposal (step 6), else the confirmation (step 7). If the user says this plan is abandoned, offer to start the new one with `start tasks/<new file>.md --force` (the old task file stays).
+   - `stage: plan` → resume this plan: the first `— pending` item under `## Open questions`, else the proposal (step 6), else the confirmation (step 7). If the user says this plan is abandoned, offer to start the new one with `start --force` and the new goal's title on stdin through a quoted heredoc, no path (the old task file stays).
    - past `plan` → the task is in progress; tell the user to continue it with `/loopwright-flow`. Do not start a second here; a new goal follows "Goal intake".
 4. `node "{{LW_HOME}}/hooks/lw.mjs" config` prints the main checkout's config; read `maxFixRounds` from it (missing key → 3).
 5. `git status --porcelain` not empty → uncommitted changes will be part of the reviewed diff. Ask the user whether to commit/stash them first or include them; record the answer once the task file exists, with `node "{{LW_HOME}}/hooks/lw.mjs" add decision --tag asked <<'LW_TEXT'`, the decision on the next line, then `LW_TEXT`.
@@ -62,9 +62,9 @@ List every assumption you would otherwise make silently, one line each: `A<n> [h
 - **low-impact**: everything else (internal naming, file placement following an existing pattern, minor edge-case choices).
 - Cover: scope in/out, behavior and edge cases, interfaces and paths, error handling, compatibility, how it is tested (no test runner in the repo → high-impact), docs to update, extending an existing mechanism (the scout's `Mechanisms` line) vs adding something new. Behavior that differs by environment, deployment or tenant is high-impact unless it extends a mechanism the scout found.
 
-Show the user the whole ledger in one compact message, as a numbered list in plain words following the rules file: each item says what is assumed and what a wrong guess would change, with its label (`A<n>`, a path) in brackets after. The same goes for the decisions whenever you show them: a plain numbered list. The task file keeps its `A<n>`, `D<n>` and `AC<n>` line shapes unchanged, because hooks read them. Then create the task file with `start`, the title on stdin through a quoted heredoc (path relative to `<lw>`; if `dir` printed `null`, this creates `.loopwright/`, so run `dir` again for `<lw>`; a fix adds `--kind fix`):
+Show the user the whole ledger in one compact message, as a numbered list in plain words following the rules file: each item says what is assumed and what a wrong guess would change, with its label (`A<n>`, a path) in brackets after. The same goes for the decisions whenever you show them: a plain numbered list. The task file keeps its `A<n>`, `D<n>` and `AC<n>` line shapes unchanged, because hooks read them. Then create the task file with `start`, the title on stdin through a quoted heredoc (no path: the state tool names the file and prints it as `task`; if `dir` printed `null`, this creates `.loopwright/`, so run `dir` again for `<lw>`; a fix adds `--kind fix`):
 ```bash
-node "{{LW_HOME}}/hooks/lw.mjs" start tasks/<file>.md --profile <chosen profile> <<'LW_TEXT'
+node "{{LW_HOME}}/hooks/lw.mjs" start --profile <chosen profile> <<'LW_TEXT'
 <title>
 LW_TEXT
 ```
@@ -119,7 +119,7 @@ On "confirm and continue in a fresh context", after the `plan: confirmed` step a
 
 ## Task file
 
-Path: `<lw>/tasks/<YYYY-MM-DD>-<readable-title>.md` — today's date and a short title from the goal. Keep meaningful casing (`2026-11-08-add-CLAUDE-to-project.md`); spaces become `-`; replace only filesystem-unsafe characters (`/ \ : * ? " < > |`). If the name exists, append `-2`, `-3`, … before `.md`.
+Path: `<lw>/tasks/<YYYY-MM-DD>-<HH-MM>-<readable-title>.md` — today's date, the local time and a short title from the goal; `start` picks it. Keep meaningful casing (`2026-11-08-14-30-add-CLAUDE-to-project.md`); spaces become `-`; replace only filesystem-unsafe characters (`/ \ : * ? " < > |`). If the name exists, append `-2`, `-3`, … before `.md`.
 One line per entry (a decision's rejected options, a criterion's interface and test go on indented sub-lines); target ≤ ~250 lines. Template:
 
 ````markdown

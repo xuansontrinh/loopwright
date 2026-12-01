@@ -12,7 +12,7 @@ const name = (words: string) => String.raw`"?${words}"?`;
 
 const WRITER_STEPS: Record<string, RegExp[]> = {
   plan: [
-    /start tasks\/<file>\.md[^\n]*<<'/,
+    /lw\.mjs" start --profile[^\n]*<<'/,
     lw('add decision'),
     lw('add assumption'),
     lw('add question'),
