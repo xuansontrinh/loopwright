@@ -476,7 +476,7 @@ const PUSH_RESTRICTING_RULES = [
 /** Why committing on the current branch is refused, or null when it is a working branch. */
 function blockedBranchReason(branch) {
   if (branch === 'HEAD') return 'a detached HEAD is not a working branch';
-  if (branch === 'main' || branch === 'master') return `${branch} is a main branch`;
+  if (branch === 'main' || branch === 'master') return `loopwright never commits on ${branch}`;
   let remoteDefault = null;
   try {
     remoteDefault = gitOut(['symbolic-ref', '--short', 'refs/remotes/origin/HEAD']).replace(/^origin\//, '');
