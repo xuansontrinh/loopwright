@@ -43,6 +43,7 @@ In this order; drop nothing from the first four:
 - Code blocks always carry a language tag (`bash`, `json`). Inline code for commands, flags, paths and keys.
 - Badges and screenshots only when they carry information; never decorative.
 - No emoji headings, no marketing adjectives.
+- Use the terms in [`GLOSSARY.md`](../GLOSSARY.md), one term for each idea; never a second word for a glossary term.
 
 ## Keeping docs correct
 

@@ -32,14 +32,7 @@ describe('plan skill task file template', () => {
     const close = lines.indexOf(PROGRESS_CLOSE);
     expect(close).toBeGreaterThan(2);
     const block = lines.slice(3, close);
-    expect(block[0]).toBe(`${MARKS.running} **Now: Plan**`);
-    expect(block[1]).toBe('');
-    const items = block.filter((l) => l.startsWith('- '));
-    expect(items).toHaveLength(5);
-    expect(items[0]).toMatch(new RegExp(`^- ${MARKS.running} \\*\\*Plan\\*\\*`));
-    ['Test', 'Build', 'Review', 'Done'].forEach((name, i) => {
-      expect(items[i + 1]).toMatch(new RegExp(`^- ${MARKS.notStarted} ${name}\\b`));
-    });
+    expect(block).toEqual([`**Now: Plan** ${MARKS.running}`, '', `Plan ${MARKS.running}  `]);
   });
 
   it('writes the settings in a yaml fence shorter than the template fence, one icon before each key', () => {

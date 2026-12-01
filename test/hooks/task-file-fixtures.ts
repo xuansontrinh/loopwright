@@ -44,7 +44,7 @@ export const TAG_ICONS: Record<string, string> = {
   passed: '✅',
 };
 
-export const MARKS = { finished: '✅', running: '▶️', paused: '⏸️', notStarted: '⬜', skipped: '⏭️' };
+export const MARKS = { finished: '✅', failed: '❌', running: '▶️', paused: '⏸️', back: '↩️' };
 
 export const PROGRESS_OPEN = '<!-- loopwright progress: written by the state tool, edits are overwritten -->';
 export const PROGRESS_CLOSE = '<!-- /loopwright progress -->';
@@ -61,13 +61,6 @@ export function progressOf(text: string): string[] {
 
 /** The file with the progress block and the blank lines after it cut out. */
 export const withoutProgress = (text: string): string => text.replace(PROGRESS_BLOCK, '');
-
-/** A progress line for a stage: `- <mark> [**]<Stage>[**] ...`. */
-export const stageLine = (lines: string[], stage: string): string => {
-  const line = lines.find((l) => new RegExp(`^- \\S+ (?:\\*\\*)?${stage}\\b`).test(l));
-  expect(line, `progress line for ${stage}`).toBeDefined();
-  return line!;
-};
 
 export const nowLine = (lines: string[]): string => {
   const line = lines.find((l) => l.includes('Now:'));

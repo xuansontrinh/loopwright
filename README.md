@@ -91,7 +91,7 @@ Run a single stage, or the whole loop with `flow`. In Codex, use `$` instead of 
 |---|---|---|---|
 | Skills install | Supported, tested | WIP: installed, not tested end-to-end | WIP: reads `.agents/skills` |
 | Subagents (scout, tester, implementer, reviewer) | Supported, tested | WIP: installed, not tested end-to-end | WIP: `.junie/agents` |
-| Hook enforcement (locked-test guard, stop gate, context reinjection, plus compaction instructions and the question check on Claude Code only) | Supported, tested | WIP: installed, not tested end-to-end | Experimental (`--experimental junie-hooks`, Early Access) |
+| Hook enforcement (locked-test guard, stop gate, context restore, plus compaction instructions and the question check on Claude Code only) | Supported, tested | WIP: installed, not tested end-to-end | Experimental (`--experimental junie-hooks`, Early Access) |
 | Plain-words rules for messages to you | Supported | WIP: installed, not tested end-to-end | WIP: reads `.agents/skills` |
 | Structured questions | `AskUserQuestion` | Plain-text fallback (numbered options) | Plain-text fallback |
 | Cross-agent review (as the reviewer) | Supported, tested | WIP: untested | Not supported |
@@ -106,7 +106,7 @@ Codex and Junie CLI support is work in progress.
 
 - [Installation](docs/installation.md): flags, files written, update, uninstall, worktrees.
 - [Configuration](docs/configuration.md): models, fix rounds, cross-agent review, effort profiles (`lean`, `balanced`, `thorough`, `deep`; set with `--profile`), experimental features.
-- [Workflow in detail](docs/workflow.md): the full flow with charts: slices, the Plan and Review steps, and where it waits for you.
+- [Workflow in detail](docs/workflow.md): the full flow with charts: slices, the Plan and Review stages, and where it waits for you.
 - [Enforcement and its limits](docs/enforcement.md): what the hooks block, and what they cannot.
 - [Dogfood checklist](docs/dogfood-checklist.md): a manual end-to-end test run.
 

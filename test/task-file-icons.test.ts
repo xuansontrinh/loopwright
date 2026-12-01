@@ -52,9 +52,4 @@ describe('plan template icons', () => {
       expect(template, tag).toMatch(new RegExp(`^- [A-Z]+\\d+ ${TAG_ICONS[tag]} \\[${tag}\\]`, 'm'));
     }
   });
-
-  it('the progress list uses the running and not-started marks from the table', () => {
-    expect(template).toContain(`- ${MARKS.running} **Plan**`);
-    expect(template).toContain(`- ${MARKS.notStarted} Done`);
-  });
 });

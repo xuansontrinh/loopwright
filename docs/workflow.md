@@ -116,7 +116,7 @@ flowchart TD
     merge --> b{"Blocking<br/>findings?"}
     b -- "yes" --> cap{"Fix rounds used<br/>= cap?"}
     cap -- "no" --> fail["Record verdict fail"] --> build(["Build fix round<br/>then Review round n+1"])
-    cap -- "yes" --> stop{{"Stop: you decide what to do<br/>with the open findings"}}
+    cap -- "yes" --> stop{{"Stop: you decide what to do<br/>with the blocking findings left"}}
     b -- "no" --> u{"Undecided<br/>findings?"}
     u -- "yes" --> ask{{"Each one asked: fix or dismiss"}}
     ask -- "any fix" --> cap
@@ -170,15 +170,16 @@ Every message the agent shows you follows one shared rules file, `prompts/user-m
 
 ## Reading the task file
 
-The task file (`.loopwright/tasks/<date>-<title>.md`) opens with a progress list under its title: the five stages (Plan, Test, Build, Review, Done), which are finished, which one is running, and what it waits for. The state tool (`lw.mjs`) writes the progress list from the state it records, so it is always current and never edited by hand; a hand edit inside it is overwritten at the next write. The settings below it sit in a code block, one per line, and each section heading starts with an icon.
+The task file (`.loopwright/tasks/<date>-<title>.md`) opens with a progress list under its title: a Now line (the stage, the slice of a large task, its fix rounds, whether it waits for you, how the previous slice ended), then a trail of every step so far, one line per slice, such as `🧩 **slice 1:** Test ✅ → Build ✅ → Review ❌ → Build ✅ → Review ✅`. A status icon follows each step: ✅ done, ❌ review failed, ▶️ running now, ⏸️ waiting for you; ↩️ before a step marks going back. The state tool (`lw.mjs`) writes the progress list from the history it records, so it is always current and never edited by hand; a hand edit inside it is overwritten at the next write. The settings below it sit in a code block, one per line, and each section heading starts with an icon.
 
 | Icon | Meaning |
 | --- | --- |
 | ✅ | Stage finished |
 | ▶️ | Stage running |
+| ❌ | Review failed |
 | ⏸️ | Paused, waiting for you, with the reason on the first line |
-| ⬜ | Stage not started |
-| ⏭️ | Stage skipped (Test for a small feature) |
+| ↩️ | Went back to an earlier step (before the step) |
+| 🧩 | Slice line in the trail (large task) |
 | 🙋 | Decision you made when asked |
 | ☑️ | Decision or assumption you confirmed in a batch |
 | ✏️ | Decision where you changed the agent's suggestion |
@@ -189,7 +190,7 @@ A decision's rejected options sit on an indented line under it, and a criterion'
 
 - **Locked-test guard**: during Build, edit tools cannot touch locked test files.
 - **Stop gate**: in Build and Review, the agent cannot finish its turn without a passing verdict that matches the current working tree, except while it waits for one of your decisions.
-- **Context reinjection**: after context compaction, the task's goal, stage, decisions and next step are printed again, plus the kind and root cause line for a fix.
+- **Context restore**: after context compaction, the task's goal, stage, decisions and next step are printed again, plus the kind and root cause line for a fix.
 - **Compaction instructions** (Claude Code only): before a compaction, tells the summary to keep the task file path, the stage, any open question, unresolved review findings and decisions not yet in the task file, and to re-read the task file afterwards.
 - **Question check** (Claude Code only): while a task is active, a question to you that names a task id or a loopwright-only phrase with no plain description before it is sent back to the agent for a rewrite; after 2 denials in a row it goes through.
 

@@ -8,7 +8,7 @@ Plan runs in this main thread. You state assumptions; the user decides. Do not e
 
 ## Setup
 
-Before your first message to the user, read `{{LW_HOME}}/prompts/user-messages.md` unless you already read it in this conversation, and write every message to the user by it.
+Before your first message to the user, read `{{LW_HOME}}/prompts/user-messages.md` and `{{LW_HOME}}/prompts/glossary.md` unless you already read them in this conversation, and write every message to the user by them, using one term for each idea.
 
 1. Run every loopwright command from the worktree root: `cd "$(git rev-parse --show-toplevel)"`.
 2. `node "{{LW_HOME}}/hooks/lw.mjs" dir` prints the `.loopwright` directory (`<lw>` below). `null` inside a git repo → no task has started here yet; `lw.mjs start` (section 3) creates `.loopwright/`, so continue with a new task. Not a git repo → tell the user loopwright must run inside a git repo, stop.
@@ -126,13 +126,9 @@ One line per entry (a decision's rejected options, a criterion's interface and t
 # <title>
 
 <!-- loopwright progress: written by the state tool, edits are overwritten -->
-▶️ **Now: Plan**
+**Now: Plan** ▶️
 
-- ▶️ **Plan**
-- ⬜ Test
-- ⬜ Build
-- ⬜ Review
-- ⬜ Done
+Plan ▶️  
 <!-- /loopwright progress -->
 
 ```yaml
@@ -182,5 +178,5 @@ One line per entry (a decision's rejected options, a criterion's interface and t
 ````
 
 The state tool writes this layout, icons and numbering included: `start` creates the file, and `set`, `add`, `mark`, `edit` and `section` change it, so no step edits the task file directly. Fix tasks add `## 🐞 Bug report`, `## 🌱 Root cause`, `## 📌 Follow-ups` and `## 📎 Evidence`; a slice mark `[tested]` or `[passed]` carries 🧪 or ✅ in place of ⬜.
-The progress list between the two markers is written by the state tool and never edited by hand: `start` writes it with Plan running, and `lw.mjs` rewrites it at `stage`, `reopen`, `verdict`, `await-user`, `resume` and `done`, and overwrites any edit inside the markers.
-Omit `## Slices` unless the tier is large. Keep `## Goal` and the `- D<n>` line shape: the context-reinjection hook reads them.
+The progress list between the two markers is written by the state tool and never edited by hand: `start` writes it with Plan running, and `lw.mjs` rewrites it at `stage`, `reopen`, `verdict`, `await-user`, `resume`, `done` and each writer command (`set`, `add`, `mark`, `edit`, `section`) on the active task, and overwrites any edit inside the markers.
+Omit `## Slices` unless the tier is large. Keep `## Goal` and the `- D<n>` line shape: the context restore hook reads them.

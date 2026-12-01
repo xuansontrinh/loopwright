@@ -4,7 +4,7 @@ Five hooks (plain Node scripts, no dependencies) are wired by default on Claude 
 
 - **Locked-test guard** (PreToolUse): during Build, blocks edit tools on locked test files.
 - **Stop gate** (Stop): in Build or Review, blocks finishing unless a passing verdict matches the current working-tree fingerprint. It blocks at most 3 times per stage, then lets the stop through with a warning, so it cannot deadlock a session. It stands down while the agent is waiting for your decision.
-- **Context reinjection** (SessionStart after compaction): re-prints goal, stage, decisions and next step from the task file.
+- **Context restore** (SessionStart after compaction): re-prints goal, stage, decisions and next step from the task file.
 - **Compaction instructions** (PreCompact, Claude Code only): while a task is active, tells compaction to keep the task file path, the stage, any open question, unresolved review findings and decisions not yet in the task file, and to re-read the task file afterwards.
 - **Question check** (PreToolUse on `AskUserQuestion`, Claude Code only): while a task is active, sends a question back for a rewrite when it names a task id or a loopwright-only phrase with no plain description before it. See [Plain words in messages to you](#plain-words-in-messages-to-you).
 
@@ -12,7 +12,7 @@ Each verdict also records the reviewed code as a git object in the repo's object
 
 ## Plain words in messages to you
 
-Every skill tells the agent to read one shared rules file, `prompts/user-messages.md` in the installed loopwright directory, once per conversation and before its first message to you. After compaction, context reinjection and the compaction instructions point the agent back to it. This part works on Claude Code, Codex and Junie.
+Every skill tells the agent to read one shared rules file, `prompts/user-messages.md` in the installed loopwright directory, once per conversation and before its first message to you. After compaction, context restore and the compaction instructions point the agent back to it. This part works on Claude Code, Codex and Junie.
 
 On Claude Code only, the question check adds a hook on `AskUserQuestion`. While a task is active it reads each question, header, and option label and description. It sends the question back to the agent, before you see it, when the text holds one of these with no plain description before it:
 
@@ -31,7 +31,7 @@ The shared standards file (`prompts/standards.md`) is enforced by prompts and re
 
 ## Task file writer
 
-The skills change the task file only through `lw.mjs`, so the tool owns numbering, icons and line shape. A hand edit stays possible for recovery, and no hook blocks or warns on one. Every writer command edits the active task file, or the file named by `--file <path under .loopwright>` (a parked stub or another task); fails when it has neither; writes in the file's own layout (icons only when the settings sit in a yaml block, plain lines in an older file; CRLF kept); writes through a temp file and a rename; and records no history event, so a writer call may sit between `resume` and `reopen`. User text comes on stdin through a quoted heredoc; ids, tags and values are flags. The progress list is not refreshed by these commands; it catches up at the next `stage`, `verdict`, `await-user`, `resume` or `done`.
+The skills change the task file only through `lw.mjs`, so the tool owns numbering, icons and line shape. A hand edit stays possible for recovery, and no hook blocks or warns on one. Every writer command edits the active task file, or the file named by `--file <path under .loopwright>` (a parked stub or another task); fails when it has neither; writes in the file's own layout (icons only when the settings sit in a yaml block, plain lines in an older file; CRLF kept); writes through a temp file and a rename; and records no history event, so a writer call may sit between `resume` and `reopen`. User text comes on stdin through a quoted heredoc; ids, tags and values are flags. They also rewrite the progress list, in the same write, when they edit the active task's file; a file named with `--file` that is not the active task keeps its list.
 
 `lw.mjs start <task>` creates a task file that does not exist, from the title on stdin, with the settings block and the empty sections. On a `status: proposed` stub it fills the file in place and keeps its title, kind, links, goal and evidence. It never rewrites an active task file, except that `--force` updates its base commit line.
 

@@ -5,15 +5,6 @@ import { contentRoot } from '../src/core/content.js';
 
 const rules = () => readFileSync(join(contentRoot(), 'prompts/user-messages.md'), 'utf8');
 
-function glossary(): string {
-  const lines = rules().split('\n');
-  const start = lines.findIndex((l) => /^#{1,6}\s*glossary\b/i.test(l));
-  if (start < 0) return '';
-  const depth = lines[start]!.match(/^#+/)![0].length;
-  const end = lines.findIndex((l, i) => i > start && /^#{1,6}\s/.test(l) && l.match(/^#+/)![0].length <= depth);
-  return lines.slice(start, end < 0 ? undefined : end).join('\n');
-}
-
 describe('user messages rules file', () => {
   it.each([
     ['puts the outcome or decision first', /(outcome|decision)[^\n]{0,30}first/i],
@@ -54,35 +45,5 @@ describe('user messages rules file', () => {
   it('shows at least 2 before and after examples', () => {
     const pairs = rules().match(/\bBefore[*_`]*:[\s\S]{0,600}?\bAfter[*_`]*:/g) ?? [];
     expect(pairs.length).toBeGreaterThanOrEqual(2);
-  });
-});
-
-describe('user messages glossary', () => {
-  it('has a glossary section', () => {
-    expect(glossary()).not.toBe('');
-  });
-
-  it.each([
-    ['task ids', /task ids?/i],
-    ['acceptance criterion', /acceptance criteri(on|a)/i],
-    ['acceptance test', /acceptance tests?/i],
-    ['lock', /(^|[^-\w])lock\b/i],
-    ['re-lock', /re-?lock/i],
-    ['tier', /\btier\b/i],
-    ['profile', /\bprofile\b/i],
-    ['slice', /\bslice\b/i],
-    ['stop gate', /stop gate/i],
-    ['fix round', /fix round/i],
-    ['two-pass review', /two-pass/i],
-    ['undecided finding', /undecided finding/i],
-    ['deviation', /deviation/i],
-    ['simplify cut', /simplify cut/i],
-    ['worktree', /worktree/i],
-    ['base commit', /base commit/i],
-  ])('explains %s in a plain-words entry', (_term, pattern) => {
-    const entry = glossary()
-      .split('\n')
-      .find((l) => l.split(/\s+/).length >= 6 && pattern.test(l.slice(0, 60)));
-    expect(entry).toBeDefined();
   });
 });
