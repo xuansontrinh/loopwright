@@ -29,7 +29,7 @@ If `CLAUDE.md` exists and has no line `@AGENTS.md`, propose adding that import l
 
 ## 2. Parked follow-ups
 
-`grep -lE "^([^ ]+ )?found while: <this task path>" <lw>/tasks/*.md` lists the stubs parked while this task ran (`status: proposed` ones are still open). For each, draft issue text (title, what and why, `path:line` evidence from its `## Evidence`) and show it to the user. It is shown only: never file it, and write no task paths or ids into it. A stub with `blocks: <this task path>` that is still `proposed` → ask one question: clear the flag (the stub no longer blocks; `node "{{LW_HOME}}/hooks/lw.mjs" set blocks --unset --file tasks/<stub>.md`) or note it in the PR.
+`grep -lE "^([^ ]+ )?found while: <this task path>" <lw>/tasks/*.md` lists the stubs parked while this task ran (`status: proposed` ones are still open). For each, draft issue text (title, what and why, `path:line` evidence from its `## Evidence`) and show it to the user, written by `{{LW_HOME}}/prompts/commit-and-pr.md`. It is shown only: never file it, and write no task paths or ids into it. A stub with `blocks: <this task path>` that is still `proposed` → ask one question: clear the flag (the stub no longer blocks; `node "{{LW_HOME}}/hooks/lw.mjs" set blocks --unset --file tasks/<stub>.md`) or note it in the PR.
 
 In a linked worktree, its `status: proposed` stubs are deleted along with the worktree. List them and offer one question: move them to the main checkout with `node "{{LW_HOME}}/hooks/lw.mjs" carry` (it copies each into the main checkout's `tasks/` and marks the source `status: moved`; it fails in the main checkout, where the stubs already are). Run it only on yes; a stub the user keeps here is lost when the worktree is removed, so say so.
 
@@ -37,11 +37,10 @@ In a linked worktree, its `status: proposed` stubs are deleted along with the wo
 
 Never write task ids (AC, D, S shorthands) into tests, code, comments, commit messages or PR drafts. Describe decisions in words.
 
-Draft both and show them to the user:
-- Commit: imperative subject ≤ 72 chars; body says why, the key decisions, and the rejected options with the reason.
-- PR: summary of intent; decisions and rejected options; notable assumptions the reviewer should know; how it was verified (check commands, acceptance tests, review rounds from the log). Do not list the diff file by file. Run `node "{{LW_HOME}}/hooks/lw.mjs" check-locks`; when `relockedAfterReopen` is non-empty, add a section listing each locked test changed after a reopen with its reason; when `accepted` is non-empty, list each accepted re-lock or restart with its reason in that section too.
-  - A `## Follow-ups` section for every kind of task, listing the parked stubs by title and any follow-ups in the task file (still no task paths or ids).
-  - Fix tasks (`kind: fix`): the PR also states the root cause in one line (from `## Root cause`), the repro test name(s) with "failed before, passes after", and the follow-ups from `## Follow-ups`.
+Draft both by `{{LW_HOME}}/prompts/commit-and-pr.md` and show them to the user. Do not list the diff file by file. Run `node "{{LW_HOME}}/hooks/lw.mjs" check-locks`. Sections built from the task record appear only when it has content:
+- Locked tests changed after a reopen: when `relockedAfterReopen` is non-empty, list each with its reason; when `accepted` is non-empty, list each accepted re-lock or restart with its reason there too.
+- `## Follow-ups`: the parked stubs by title and any follow-ups in the task file (still no task paths or ids).
+- Fix tasks (`kind: fix`): the root cause in one line (from `## Root cause`) and the repro test name(s) with "failed before, passes after", and the follow-ups from `## Follow-ups`.
 
 ## Going back
 
