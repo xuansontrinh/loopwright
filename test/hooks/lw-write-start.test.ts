@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { git, makeRepo, runLw } from './helpers.js';
-import { MARKS, nowLine, progressOf, stageLine, withoutProgress } from './task-file-fixtures.js';
+import { MARKS, nowLine, progressOf, withoutProgress } from './task-file-fixtures.js';
 import {
   HEADING_ICONS,
   SETTING_ICONS,
@@ -30,8 +30,8 @@ describe('start on a task file that does not exist', () => {
 
   it('writes the progress list with Plan running', () => {
     const lines = progressOf(started().text);
-    expect(nowLine(lines)).toContain('Plan');
-    expect(stageLine(lines, 'Plan').startsWith(`- ${MARKS.running}`)).toBe(true);
+    expect(nowLine(lines)).toBe(`**Now: Plan** ${MARKS.running}`);
+    expect(lines).toContain(`Plan ${MARKS.running}  `);
   });
 
   it('writes the settings block with the undecided lines pending', () => {

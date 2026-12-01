@@ -72,7 +72,7 @@ export const TASK_FILE_ICONS = {
     tested: '🧪',
     passed: '✅',
   },
-  progress: { finished: '✅', running: '▶️', paused: '⏸️', notStarted: '⬜', skipped: '⏭️' },
+  progress: { finished: '✅', failed: '❌', running: '▶️', paused: '⏸️', back: '↩️' },
 };
 
 /** Regex source for a leading icon (and its space) before a settings key, heading name or tag; the line may have none. */

@@ -49,8 +49,8 @@ function fail(msg) {
   process.stderr.write(msg + '\n');
   process.exit(1);
 }
-const note = (state, event, detail) => {
-  (state.history ??= []).push({ event, detail, at: new Date().toISOString() });
+const note = (state, event, detail, extra) => {
+  (state.history ??= []).push({ event, detail, ...extra, at: new Date().toISOString() });
 };
 const out = (v) => process.stdout.write(JSON.stringify(v, null, 2) + '\n');
 
@@ -189,43 +189,113 @@ const PROGRESS_CLOSE = '<!-- /loopwright progress -->';
 // Markers only count at a line start, so a decision that quotes them in running text is never taken for the block.
 const PROGRESS_BLOCK = /^<!-- loopwright progress[^\r\n]*-->[\s\S]*?^<!-- \/loopwright progress -->/m;
 
-/** The progress list for the recorded state: a Now line, then one line per stage. Facts come from what the tool recorded. */
-function progressLines(state, text, finished) {
-  const { finished: done, running, paused, notStarted, skipped } = TASK_FILE_ICONS.progress;
+const SLICE_ENTRY = new RegExp(`^- (S\\d+) ${ICON_PREFIX}\\[(todo|tested|passed)\\][ \\t]*(.*)$`, 'gm');
+const WHOLE_BRANCH = 'whole branch';
+
+/** The slice a stage works on, picked like the stage skills do: Test the first todo, Build and Review the first tested, none left open → the whole branch. */
+function currentSlice(text, stage) {
+  const slices = [...text.matchAll(SLICE_ENTRY)];
+  if (!['test', 'build', 'review'].includes(stage) || !slices.length) return undefined;
+  const open =
+    slices.find((m) => m[2] === (stage === 'test' ? 'todo' : 'tested')) ?? slices.find((m) => m[2] !== 'passed');
+  return open ? open[1] : WHOLE_BRANCH;
+}
+
+/** The slice to record on a stage or verdict event; none when the task has no Slices list. */
+const sliceFor = (dir, state, stage) =>
+  existsSync(join(dir, state.task)) ? currentSlice(readFileSync(join(dir, state.task), 'utf8'), stage) : undefined;
+
+const sliceName = (label) => (/^S\d+$/.test(label) ? `slice ${label.slice(1)}` : label);
+const capital = (s) => s[0].toUpperCase() + s.slice(1);
+
+/** Trail steps from the history since the task started. The last one stands for the current stage. */
+function trailSteps(history, state, finished) {
+  const steps = [];
+  for (const e of history) {
+    const last = steps.at(-1);
+    if (e.event === 'reopen') steps.push({ stage: e.detail, back: true });
+    else if (e.event === 'verdict' && last?.stage === 'review') last.pass = e.detail.startsWith('pass');
+    else if (e.event === 'stage' && e.detail !== 'plan') {
+      const same = last?.stage === e.detail && last.pass === undefined && (last.back || last.slice === e.slice);
+      if (!same) steps.push({ stage: e.detail, slice: e.slice });
+    }
+  }
+  const want = finished ? 'done' : state.stage;
+  if (want !== 'plan' && steps.at(-1)?.stage !== want) steps.push({ stage: want });
+  return steps;
+}
+
+/** The progress block lines: a Now line, then the step trail. Facts come from what the tool recorded in the history. */
+function progressLines(state, text) {
+  const { finished: done, failed, running, paused, back } = TASK_FILE_ICONS.progress;
   const head = text.split(/^## /m)[0];
-  const names = STAGES.map((s) => s[0].toUpperCase() + s.slice(1));
-  const cur = finished ? STAGES.length : STAGES.indexOf(state.stage);
-  const frozen = state.lockedTests?.length ?? 0;
-  const verdict = state.verdict;
-  const cap = Number(settingValue(head, 'fix-round cap')) || 0;
-  const facts = [
-    settingValue(head, 'plan') === 'confirmed' ? 'confirmed' : null,
-    frozen ? `${frozen} test file${frozen === 1 ? '' : 's'} frozen` : cur === 1 ? 'no test files frozen yet' : null,
-    cur === 2 && verdict && !verdict.pass ? `repair round ${verdict.round}${cap ? ` of ${cap}` : ''}` : null,
-    verdict ? `last result: round ${verdict.round} ${verdict.pass ? 'passed' : 'failed'}` : null,
-    null,
-  ];
-  const smallFeature = settingValue(head, 'tier') === 'small' && settingValue(head, 'kind') !== 'fix';
-  const stages = names.map((name, i) => {
-    const skip = i === 1 && smallFeature;
-    const mark = skip ? skipped : i < cur ? done : i === cur ? running : notStarted;
-    const fact = skip ? 'skipped (small task)' : mark === notStarted ? null : facts[i];
-    return `- ${mark} ${i === cur ? `**${name}**` : name}${fact ? ` — ${fact}` : ''}`;
+  const all = state.history ?? [];
+  // A forced restart of the same task keeps the trail; only a start of another task begins an empty one.
+  const starts = all.flatMap((e, i) => (e.event === 'start' ? [{ i, task: e.task ?? e.detail }] : []));
+  let first = starts.length - 1;
+  while (first > 0 && starts[first].task === starts[first - 1].task) first--;
+  const history = all.slice(first < 0 ? 0 : starts[first].i + 1);
+  const finished = history.at(-1)?.event === 'done';
+  const steps = trailSteps(history, state, finished);
+  const mark = (s, isLast) => {
+    if (s.pass === false) return failed;
+    if (!isLast || finished) return done;
+    return s.pass ? done : state.awaitingUser ? paused : running;
+  };
+  const shown = steps.map(
+    (s, i) => `${s.back ? `${back} ` : ''}${capital(s.stage)} ${mark(s, i === steps.length - 1)}`,
+  );
+  const trail = [];
+  let label;
+  steps.forEach((s, i) => {
+    label = s.slice ?? label;
+    let line = trail.find((t) => t.label === label);
+    if (!line) trail.push((line = { label, steps: [] }));
+    line.steps.push(shown[i]);
   });
-  const now =
-    cur >= STAGES.length
-      ? `${done} **All stages finished**`
-      : state.awaitingUser
-        ? `${paused} **Now: ${names[cur]}** — paused, waiting for you (${state.awaitingUser})`
-        : `${running} **Now: ${names[cur]}**`;
-  const slices = [...text.matchAll(new RegExp(`^- S\\d+ ${ICON_PREFIX}\\[(todo|tested|passed)\\]`, 'gm'))];
-  const parts =
-    settingValue(head, 'tier') === 'large' && slices.length
-      ? [
-          `${TASK_FILE_ICONS.headings.Slices} Parts: ${slices.filter((m) => m[1] === 'passed').length} of ${slices.length} passed`,
-        ]
-      : [];
-  return [now, ...parts, '', ...stages];
+  const planMark = steps.length ? done : state.awaitingUser ? paused : running;
+  const sliced = trail.some((t) => t.label);
+  const lines = sliced
+    ? [
+        `Plan ${planMark}`,
+        ...trail.map(
+          (t) =>
+            `${t.label ? `${TASK_FILE_ICONS.headings.Slices} **${sliceName(t.label)}:** ` : ''}${t.steps.join(' → ')}`,
+        ),
+      ]
+    : [[`Plan ${planMark}`, ...shown].join(' → ')];
+
+  const slices = [...text.matchAll(SLICE_ENTRY)];
+  const tail = steps.at(-1);
+  // After a passing review the Now line keeps naming that slice until the next Test starts.
+  const current = finished ? undefined : currentSlice(text, state.stage);
+  const passed =
+    current !== WHOLE_BRANCH && tail?.stage === 'review' && tail.pass && state.stage === 'review'
+      ? tail.slice
+      : undefined;
+  const live = finished ? undefined : (passed ?? current);
+  const at = slices.findIndex((m) => m[1] === live);
+  const title = at === -1 ? '' : slices[at][3].replace(/ — [^—]*$/, '');
+  const where =
+    live === WHOLE_BRANCH ? `, ${WHOLE_BRANCH}` : at === -1 ? '' : `, slice ${at + 1} of ${slices.length} (${title})`;
+  const verdicts = history.filter((e) => e.event === 'verdict');
+  const own = verdicts.filter((e) => e.slice === live);
+  const cap = Number(settingValue(head, 'fix-round cap')) || 0;
+  const prev = verdicts.findLast((e) => e.slice && e.slice !== live && e.detail.startsWith('pass'));
+  const prevRounds = prev ? verdicts.filter((e) => e.slice === prev.slice && e.detail.startsWith('fail')).length : 0;
+  const facts = [
+    state.stage === 'build' && own.at(-1)?.detail.startsWith('fail')
+      ? `fix round ${own.filter((e) => e.detail.startsWith('fail')).length}${cap ? ` of ${cap}` : ''}`
+      : null,
+    state.awaitingUser ? `waiting for you (${state.awaitingUser})` : null,
+    prev
+      ? `${sliceName(prev.slice)} passed ${prevRounds ? `after ${prevRounds} fix round${prevRounds === 1 ? '' : 's'}` : 'with no fix rounds'}`
+      : null,
+  ].filter(Boolean);
+  const now = finished
+    ? `**All stages finished** ${done}`
+    : `**Now: ${capital(state.stage)}${where}**${facts.map((f) => ` · ${f}`).join('')} ${state.awaitingUser ? paused : running}`;
+  return [now, '', ...lines.map((l) => `${l}  `)];
 }
 
 /** Settings lines, known headings and tagged lines with a missing or wrong icon get the one from TASK_FILE_ICONS. Text is never reflowed. */
@@ -250,26 +320,36 @@ function repairIcons(text) {
   );
 }
 
-/**
- * Rewrite the task file's progress list between its markers (inserted under the title when missing), and repair icons
- * in a file with the fenced settings block. A failure is a warning only: state is already saved.
- */
-function refreshTaskFile(taskPath, state, finished = false) {
+/** The task text with its progress block rewritten (inserted under the title when missing), and icons repaired in a file with the fenced settings block. */
+function withProgress(text, state) {
+  const eol = text.includes('\r\n') ? '\r\n' : '\n';
+  const block = [PROGRESS_OPEN, ...progressLines(state, text), PROGRESS_CLOSE].join(eol);
+  const afterTitle = /^# [^\r\n]*(?:\r?\n)+/.exec(text)?.[0].length ?? 0;
+  const next = PROGRESS_BLOCK.test(text)
+    ? text.replace(PROGRESS_BLOCK, () => block)
+    : `${text.slice(0, afterTitle)}${block}${eol}${eol}${text.slice(afterTitle)}`;
+  return fenced(next) ? repairIcons(next) : next;
+}
+
+/** Write the progress block into the task file. A failure is a warning only: state is already saved. */
+function refreshTaskFile(taskPath, state) {
   try {
     const text = readFileSync(taskPath, 'utf8');
-    const eol = text.includes('\r\n') ? '\r\n' : '\n';
-    const block = [PROGRESS_OPEN, ...progressLines(state, text, finished), PROGRESS_CLOSE].join(eol);
-    const afterTitle = /^# [^\r\n]*(?:\r?\n)+/.exec(text)?.[0].length ?? 0;
-    let next = PROGRESS_BLOCK.test(text)
-      ? text.replace(PROGRESS_BLOCK, () => block)
-      : `${text.slice(0, afterTitle)}${block}${eol}${eol}${text.slice(afterTitle)}`;
-    if (fenced(next)) next = repairIcons(next);
+    const next = withProgress(text, state);
     if (next !== text) writeFileAtomic(taskPath, next);
   } catch (err) {
     // A missing file is already reported by the header write.
     if (err.code !== 'ENOENT')
       process.stderr.write(`loopwright: task file progress list not updated (${err.code ?? err.message})\n`);
   }
+}
+
+/** A writer command's edit; the active task's progress block is rewritten in the same write, any other file keeps its block. */
+function editTask(file, change) {
+  const dir = loopwrightPath(cwd);
+  const state = dir && readState(dir, worktreeId(cwd));
+  const active = state?.task && resolve(dir, state.task) === file;
+  rewriteTask(file, (t) => (active ? withProgress(change(t), state) : change(t)));
 }
 
 /** The main checkout's config.json, else the seed config. */
@@ -589,8 +669,7 @@ try {
         stopBlocks: 0,
         history: Array.isArray(prior?.history) ? prior.history : [],
       };
-      if (force) note(state, 'start', '--force');
-      else note(state, 'start', task);
+      note(state, 'start', force ? '--force' : task, { task });
       // A file that is missing (the title comes on stdin) or a proposed stub becomes a task file at Plan; any other
       // file is left alone except for the base commit line of a forced restart.
       const file = join(dir, task);
@@ -614,7 +693,7 @@ try {
         fail(`loopwright: set: unknown setting '${key ?? ''}' (one of ${SETTING_KEYS.join(', ')})`);
       if (unset !== (value === undefined) || more.length)
         fail('loopwright: usage: set <key> <value> | set <key> --unset [--file <path>]');
-      rewriteTask(file, (t) => setSetting(t, key, unset ? null : value));
+      editTask(file, (t) => setSetting(t, key, unset ? null : value));
       break;
     }
     case 'add': {
@@ -628,7 +707,7 @@ try {
         fail(`loopwright: add: unknown entry type '${rest.join(' ')}' (one of ${ENTRY_NAMES.join(', ')})`);
       let id;
       const input = inputLines();
-      rewriteTask(file, (t) => {
+      editTask(file, (t) => {
         const added = addEntry(t, type, opts, input);
         id = added.id;
         return added.text;
@@ -638,7 +717,7 @@ try {
     }
     case 'mark': {
       const file = writerTarget('mark', rest);
-      rewriteTask(file, (t) => markEntry(t, rest[0], rest[1]));
+      editTask(file, (t) => markEntry(t, rest[0], rest[1]));
       break;
     }
     case 'edit': {
@@ -648,7 +727,7 @@ try {
         opts.text = inputLines()[0];
         if (opts.text === undefined) fail('loopwright: edit needs the new text on stdin, or --interface or --test');
       }
-      rewriteTask(file, (t) => editEntry(t, rest[0], opts));
+      editTask(file, (t) => editEntry(t, rest[0], opts));
       break;
     }
     case 'section': {
@@ -660,7 +739,7 @@ try {
         fail(`loopwright: section: unknown section '${name ?? ''}' (one of ${SECTION_NAMES.join(', ')})`);
       if (set === append) fail('loopwright: section needs one of --set or --append');
       const body = readInput().replace(/^\n+/, '').trimEnd();
-      rewriteTask(file, (t) => writeSection(t, name, body, append));
+      editTask(file, (t) => writeSection(t, name, body, append));
       break;
     }
     case 'stage': {
@@ -670,7 +749,7 @@ try {
       state.stage = name;
       state.stopBlocks = 0;
       delete state.awaitingUser;
-      note(state, 'stage', name);
+      note(state, 'stage', name, { slice: sliceFor(dir, state, name) });
       writeState(dir, id, state);
       const header = headerResult([setHeader(join(dir, state.task), 'stage', name)]);
       refreshTaskFile(join(dir, state.task), state);
@@ -801,7 +880,7 @@ try {
         );
       }
       delete state.awaitingUser;
-      note(state, 'verdict', `${result} round ${round}`);
+      note(state, 'verdict', `${result} round ${round}`, { slice: sliceFor(dir, state, 'review') });
       writeState(dir, id, state);
       refreshTaskFile(join(dir, state.task), state);
       out(state.verdict);
@@ -1258,7 +1337,7 @@ try {
       state.stage = 'done';
       note(state, 'done', state.task);
       writeState(dir, id, state);
-      refreshTaskFile(join(dir, state.task), state, true);
+      refreshTaskFile(join(dir, state.task), state);
       unlinkSync(statePath(dir, id));
       out(state);
       break;

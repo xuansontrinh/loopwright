@@ -100,13 +100,13 @@ describe('reviewer agent', () => {
 describe('implementer agent', () => {
   const agent = () => content('agents/implementer.md');
 
-  it('takes approved simplifications as input and applies only those', () => {
-    expect(agent()).toMatch(/approved simplifications[\s\S]{0,300}only those/i);
+  it('takes approved simplify cuts as input and applies only those', () => {
+    expect(agent()).toMatch(/approved simplify cuts[\s\S]{0,300}only those/i);
   });
 
   it('keeps behavior identical and writes no Root cause line on that run', () => {
-    expect(agent()).toMatch(/approved simplifications[\s\S]{0,600}(identical|unchanged)/i);
-    expect(agent()).toMatch(/approved simplifications[\s\S]{0,800}no `Root cause:` line/i);
+    expect(agent()).toMatch(/approved simplify cuts[\s\S]{0,600}(identical|unchanged)/i);
+    expect(agent()).toMatch(/approved simplify cuts[\s\S]{0,800}no `Root cause:` line/i);
   });
 });
 

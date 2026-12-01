@@ -16,4 +16,5 @@ Shared by the tester, implementer and reviewer. The repo's own docs on architect
 - **Comments.** Comments explain why, briefly. State each rationale in exactly one place. Never restate what the code does. Why: a comment that repeats the code or another comment goes stale first.
 - **No change-log comments.** Do not write "added", "changed from" or "now uses"; history lives in git. Why: the comment is wrong once the next change lands.
 - **Leave existing docs alone.** Edit docs and comments you did not need to change only when your change makes them false. Why: unrelated rewrites bury the real diff.
+- **One term per idea.** Use the terms in `glossary.md` (next to this file) in code comments, test names and reports; never a second word for a glossary term. Why: a second word for a thing reads as a second thing.
 - **The test name carries the behavior.** Name a test for what it checks and skip doc blocks or comments that restate the name or the criterion. Why: a restated criterion is a second copy to keep in sync.

@@ -121,8 +121,8 @@ describe('review skill Simplify: record and apply', () => {
     expect(simplify).toMatch(/approved[^\n]*verbatim/i);
   });
 
-  it('handles Deviations as Build step 4 does', () => {
-    expect(simplify).toMatch(/Deviations[^\n]*Build step 4/i);
+  it('handles Deviations as Build does', () => {
+    expect(simplify).toMatch(/Deviations[^\n]*as Build does/i);
   });
 
   it('gives the second pass both implementer reports on two-pass', () => {

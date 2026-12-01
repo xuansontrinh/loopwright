@@ -1,0 +1,37 @@
+# loopwright glossary
+
+Use one term for each idea, in every skill, agent file, prompt, doc and message to the user. A second word for the same thing reads as a second thing. Each entry gives the term, a one-line definition, and the phrases not to use for it; a test fails when a `Not:` phrase appears in the shipped files or docs. A new term goes into both copies of this file (`GLOSSARY.md` and `content/prompts/glossary.md`).
+
+- **task id** (AC3, D2, A1, S2, R1, U1): a short label in the task file for one acceptance criterion, decision, assumption, slice, review round or undecided finding; say what the item is, never the label alone.
+- **acceptance criterion** (AC): one thing the finished work must do that you can see, such as "an expired link shows a clear message".
+- **acceptance test**: an automated test, written before the code, that checks one acceptance criterion; when it passes, that behavior works.
+- **locked test**: a test file fixed with a fingerprint so the implementer cannot change it to make it pass.
+  Not: frozen, frozen test, frozen tests
+- **re-lock**: locking a test file again after it was edited, which is allowed only after you chose to go back or approved a pull.
+- **tier**: how big the task is (small, standard or large); it sets how much process the task gets.
+- **profile**: how much effort the helper agents spend (lean, balanced, thorough or deep); more effort costs more time and tokens.
+- **slice**: one separately built and checked piece of a large task.
+- **stop gate**: a check that keeps the agent from ending its turn while a build or review is unfinished.
+- **fix round**: one pass of fixing what a review found, followed by another review; each task has a limit.
+  Not: repair round, repair rounds, repair attempt, repair attempts
+- **review round**: one run of the reviewer over the change, counted from 1 in the review log.
+- **two-pass review**: the reviewer checks the change twice, once without hints and once against the implementer's own report of what it did.
+- **undecided finding**: a review concern the reviewer cannot settle alone, so you decide whether to fix it or dismiss it.
+  Not: open finding, open findings
+- **deviation**: something the implementer did differently from the plan or could not do as planned; you accept it, ask for a fix, or go back.
+- **simplify cut**: a proposed removal of code, tests or docs that the change added and does not need; you choose which to apply.
+  Not: simplification, simplifications
+- **worktree**: a separate working folder of the same repository, on its own branch, so two tasks do not mix.
+- **base commit**: the saved point in git history where the task began; the review compares the work against it.
+- **implementer**: the agent that writes the code in Build; the tester writes the tests.
+  Not: code writer
+- **stage**: one of Plan, Test, Build, Review and Done; "step" is kept for the numbered steps inside a stage.
+  Not: Plan step, Test step, Review step, Done step, Build step
+- **context restore**: what runs after compaction to print the goal, stage, decisions and next step again from the task file.
+  Not: context reinjection
+- **go back**: return to an earlier stage after Build began, by `reopen`, only on your choice.
+- **state tool**: the script (`lw.mjs`) that records the stage, history and locked tests and edits the task file; name the file only in brackets or in commands.
+- **stub**: a short task file saved for later by Park, with a goal and nothing decided.
+  Not: proposed task, proposed tasks
+- **park**: save a stub for later instead of working on it now.
+- **follow-up**: a change found while working that belongs in its own later task, not in this one.

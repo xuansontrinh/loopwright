@@ -1,6 +1,6 @@
 ---
 name: loopwright-reviewer
-description: Reads a change against its task file and standards under a procedure file the caller names (a review verdict by default, or a list of proposed simplifications) and returns that procedure's JSON output. Never edits code.
+description: Reads a change against its task file and standards under a procedure file the caller names (a review verdict by default, or a list of proposed Simplify cuts) and returns that procedure's JSON output. Never edits code.
 tools: Read, Grep, Glob, Bash
 model: opus
 ---

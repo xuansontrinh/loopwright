@@ -72,18 +72,18 @@ describe('build and test setup finish a pending Simplify apply in review', () =>
   });
 });
 
-describe('implementer on the approved-simplifications run', () => {
+describe('implementer on the approved-simplify-cuts run', () => {
   const input = section(content('agents/implementer.md'), 'Input');
 
   it('applies the approved cuts in place of Step 3', () => {
-    expect(input).toMatch(/approved simplifications[\s\S]*in place of Step 3/i);
+    expect(input).toMatch(/approved simplify cuts[\s\S]*in place of Step 3/i);
   });
 
   it('adds no unit tests', () => {
-    expect(input).toMatch(/approved simplifications[\s\S]*no unit tests/i);
+    expect(input).toMatch(/approved simplify cuts[\s\S]*no unit tests/i);
   });
 
   it('skips its own simplify pass', () => {
-    expect(input).toMatch(/approved simplifications[\s\S]*skip\w* Step 5/i);
+    expect(input).toMatch(/approved simplify cuts[\s\S]*skip\w* Step 5/i);
   });
 });
