@@ -64,12 +64,13 @@ When a stage says to spawn the `loopwright-<role>` subagent, spawn the subagent 
 ## Gates: stop and wait for the user
 
 - the goal restatement and the effort profile (one prompt) before the scout, each high-impact question, the "run this as a fix?" question for a bug-like goal, the low-impact batch, the tier/settings proposal, and the final plan confirmation;
-- the slice-boundary question after a large-tier slice review passes while a `[todo]` slice remains (continue here or in a fresh context);
+- the slice commit question after a large-tier slice review passes (commit the files added to git's index with the shown message, or not), and then the slice-boundary question while a `[todo]` slice remains (continue here or in a fresh context);
+- the commit-failed question, at a slice or at Done, when a commit fails (retry, skip, or commit it yourself);
 - tester `Uncovered`/`Needs` items and implementer `Deviations`;
 - the moved-branch question at the start of Build and Review, when the branch has new commits that are already on the upstream branch (pulled commits, or this task's own);
 - fixes: the no-repro gate (no locked repro test: provide evidence, find the faulty unit, or stop; never continue without one) and, after the final passing review (whole-branch for large), the sibling gate (include siblings in this fix or list them as follow-ups);
 - the Simplify question at the start of Review (which proposed cuts to apply; not asked when there is nothing to cut), each undecided review finding, and the fix-round cap being reached;
 - going back from Done: when the user says at a Done question that something needs fixing, the question back to Plan, back to Test, or stay in Done;
-- each AGENTS.md / docs change, and the commit message and PR draft.
+- each AGENTS.md / docs change, the commit message and PR draft, and the commit question at Done (commit with that message, or not).
 
-In Test (no-repro gate), Build, Review and Done (going back), run `node "{{LW_HOME}}/hooks/lw.mjs" await-user "<reason>"` before asking and `resume` after the answer, as those skills say; otherwise the stop gate pushes you past the gate. Never answer a gate yourself or treat silence as approval. Do not commit at any point.
+In Test (no-repro gate), Build, Review and Done (the commit questions, going back), run `node "{{LW_HOME}}/hooks/lw.mjs" await-user "<reason>"` before asking and `resume` after the answer, as those skills say; otherwise the stop gate pushes you past the gate. Never answer a gate yourself or treat silence as approval. Commit only through the commit steps in Review and Done, after the user approves; never push.

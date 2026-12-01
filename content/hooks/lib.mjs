@@ -176,29 +176,31 @@ export function sha256File(path) {
 export function fingerprint(cwd, baseCommit) {
   const h = createHash('sha256');
   const top = gitTopLevel(cwd);
-  const diffArgs = [
-    '-c',
-    'core.quotePath=false',
-    'diff',
-    '--binary',
-    '--no-color',
-    '--no-ext-diff',
-    '--no-textconv',
-    '--no-renames',
-    '--full-index',
-    '--no-relative',
-    '--src-prefix=a/',
-    '--dst-prefix=b/',
-    baseCommit,
-  ];
-  h.update(execFileSync('git', diffArgs, { cwd: top, maxBuffer: MAX_BUFFER, stdio: ['ignore', 'pipe', 'pipe'] }));
-  const out = execFileSync('git', ['-c', 'core.quotePath=false', 'ls-files', '--others', '--exclude-standard', '-z'], {
-    cwd: top,
-    maxBuffer: MAX_BUFFER,
-    stdio: ['ignore', 'pipe', 'pipe'],
-    encoding: 'utf8',
-  });
-  const files = out.split('\0').filter(Boolean).sort();
+  const run = (args) =>
+    execFileSync('git', ['-c', 'core.quotePath=false', ...args], {
+      cwd: top,
+      maxBuffer: MAX_BUFFER,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+  const diff = (...extra) =>
+    run([
+      'diff',
+      ...extra,
+      '--no-color',
+      '--no-ext-diff',
+      '--no-textconv',
+      '--no-renames',
+      '--no-relative',
+      '--src-prefix=a/',
+      '--dst-prefix=b/',
+      baseCommit,
+    ]);
+  // Files new since the base are hashed by content like untracked ones, so adding them to the index or committing
+  // them never changes the fingerprint.
+  h.update(diff('--binary', '--full-index', '--diff-filter=a'));
+  const added = diff('--name-only', '-z', '--diff-filter=A').toString().split('\0');
+  const others = run(['ls-files', '--others', '--exclude-standard', '-z']).toString().split('\0');
+  const files = [...new Set([...added, ...others])].filter(Boolean).sort();
   for (const f of files) {
     h.update(f + '\0');
     try {
