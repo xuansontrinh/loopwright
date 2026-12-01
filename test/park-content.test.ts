@@ -77,10 +77,10 @@ describe('done skill and parked follow-ups', () => {
     expect(body).toMatch(/no task paths|without task paths|task paths? (or|and) (task )?ids?/i);
   });
 
-  it('adds a PR Follow-ups section for every kind', () => {
+  it('adds a PR Follow-ups section only when there are follow-ups', () => {
     const body = done();
     expect(body).toMatch(/Follow-ups/);
-    expect(body).toMatch(/every kind|all kinds|any kind|for every task/i);
+    expect(body).toMatch(/only when (it|they) ha(s|ve) content/i);
   });
 
   it('asks one question for a stub still blocking this task: clear the flag or note it in the PR', () => {
