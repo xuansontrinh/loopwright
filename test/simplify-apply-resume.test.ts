@@ -15,7 +15,7 @@ const PENDING = 'apply pending';
 describe('review skill Simplify: record every approved cut', () => {
   const simplify = section(content('skills/loopwright-review/SKILL.md'), 'Simplify');
   const templates = simplify
-    .split('D<n> [asked] Simplify:')
+    .split('`Simplify: ')
     .slice(1)
     .map((t) => t.split(/[`\n]/)[0]!.trim());
 
@@ -26,7 +26,7 @@ describe('review skill Simplify: record every approved cut', () => {
   });
 
   it('records the approved obvious cuts on one decision line with location and change', () => {
-    expect(simplify).toMatch(/D<n> \[asked\] Simplify: apply obvious: <location> — <change>;/);
+    expect(simplify).toMatch(/`Simplify: apply obvious: <location> — <change>;/);
   });
 });
 

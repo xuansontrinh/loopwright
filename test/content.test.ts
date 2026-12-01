@@ -240,7 +240,7 @@ describe('content', () => {
         'docs/agents',
         '@AGENTS.md',
         'do not commit',
-        'status: done',
+        'set status done',
         'lw.mjs" done',
         'rejected',
       ],
@@ -301,6 +301,12 @@ describe('cross-agent rename', () => {
         .map((n) => root + 'docs/' + n),
     ];
     for (const f of targets) expect(readFileSync(f, 'utf8'), f).not.toMatch(/cross[-_ ]?model/i);
+  });
+});
+
+describe('plan skill resolves flag quoting', () => {
+  it('tells the agent to write an apostrophe in the question as the shell escape', () => {
+    expect(skill('loopwright-plan')).toContain("each apostrophe in it written as `'\\''`");
   });
 });
 

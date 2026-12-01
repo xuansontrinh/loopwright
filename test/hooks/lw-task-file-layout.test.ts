@@ -59,7 +59,7 @@ describe.each(Object.entries(layouts))('lw.mjs on a task file in the %s', (name,
     writeFileSync(join(repo, '.loopwright/tasks/t.md'), make({ worktree: '/nowhere/else (branch other)' }));
     const r = runLw(repo, ['start', 'tasks/t.md']);
     expect(r.code).toBe(1);
-    expect(r.stderr).toContain(`belongs to the worktree ${resolve('/nowhere/else')}`);
+    expect(r.stderr).toContain(`belongs to the worktree ${resolve(repo, '/nowhere/else')}`);
   });
 
   it('start accepts a task whose worktree line names this worktree', () => {

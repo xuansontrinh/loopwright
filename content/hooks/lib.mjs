@@ -149,11 +149,11 @@ export function readState(dir, id) {
   }
 }
 
-export function writeState(dir, id, state) {
-  const path = statePath(dir, id);
+/** Write `text` to `path` through a temp file and a rename, so a reader never sees half a file. */
+export function writeFileAtomic(path, text) {
   mkdirSync(dirname(path), { recursive: true });
   const tmp = `${path}.${process.pid}.tmp`;
-  writeFileSync(tmp, JSON.stringify(state, null, 2) + '\n');
+  writeFileSync(tmp, text);
   // Windows: rename fails with EPERM/EBUSY/EACCES while another process briefly holds the target.
   for (let attempt = 0; ; attempt++) {
     try {
@@ -165,6 +165,9 @@ export function writeState(dir, id, state) {
     }
   }
 }
+
+export const writeState = (dir, id, state) =>
+  writeFileAtomic(statePath(dir, id), JSON.stringify(state, null, 2) + '\n');
 
 export function sha256File(path) {
   return createHash('sha256').update(readFileSync(path)).digest('hex');

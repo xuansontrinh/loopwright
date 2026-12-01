@@ -41,15 +41,15 @@ describe('sibling gate and fix rounds in review', () => {
   });
 
   it('slice reviews record Sibling lines that the final pass collects', () => {
-    expect(lineWith(body, /records its merged `siblings`/)).toContain('- Sibling <path>:<line> — <why>');
+    expect(lineWith(body, /records its merged `siblings`/)).toContain('add sibling');
     const final = lineWith(body, /At the final pass, take/);
     expect(final).toContain('every `Sibling` line after the last `- Scope change:` line');
     expect(final).toContain('await-user');
   });
 
   it('including siblings logs a scope change and reopens plan with a fresh budget', () => {
-    const line = lineWith(body, /Include → append/);
-    expect(line).toContain('- Scope change: siblings included');
+    const line = lineWith(body, /Include → run/);
+    expect(line).toContain('add scope-change');
     expect(line).toContain('reopen plan');
     expect(line).toContain('fresh fix-round budget');
   });

@@ -59,12 +59,12 @@ describe('review skill Simplify: propose and ask', () => {
 
   it('retries invalid JSON once, then logs a skip and lets Review continue', () => {
     expect(simplify).toMatch(/invalid[\s\S]{0,200}(once|one retry)/i);
-    expect(simplify).toContain('- Simplify: skipped — invalid output');
+    expect(simplify).toContain('skipped — invalid output');
   });
 
   it('logs nothing to cut and asks no question when both lists are empty', () => {
     expect(simplify).toMatch(/both[^\n]*empty/i);
-    expect(simplify).toContain('- Simplify: nothing to cut');
+    expect(simplify).toContain('add simplify` with `nothing to cut`');
     expect(simplify).toMatch(/no question/i);
   });
 
@@ -97,12 +97,12 @@ describe('review skill Simplify: record and apply', () => {
   const simplify = section(skill('review'), 'Simplify');
 
   it('records approved trade-off cuts as asked decisions and the declined ones on one line', () => {
-    expect(simplify).toContain('D<n> [asked]');
+    expect(simplify).toContain('add decision --tag asked');
     expect(simplify).toMatch(/declined[^\n]*one (decision )?line/i);
   });
 
   it('writes the Simplify log line before applying anything', () => {
-    const line = simplify.split('\n').find((l) => l.includes('- Simplify:') && /before/i.test(l));
+    const line = simplify.split('\n').find((l) => l.includes('add simplify` with `<o>') && /before/i.test(l));
     expect(line).toMatch(/before[^\n]*appl/i);
   });
 

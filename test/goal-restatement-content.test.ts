@@ -55,8 +55,9 @@ describe('plan restates the goal before scouting', () => {
   });
 
   it('the confirmed restatement becomes the task goal and is recorded as an asked decision', () => {
-    expect(input).toMatch(/becomes the task file's `## Goal`/i);
-    expect(input).toMatch(/`\[asked\]` decision/);
+    expect(input).toMatch(/becomes its `## Goal` paragraph/i);
+    expect(input).toContain('section Goal --set');
+    expect(input).toMatch(/`asked` decision/);
   });
 
   it('the scout gets the goal text plus the confirmed restatement', () => {

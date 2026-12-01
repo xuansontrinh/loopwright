@@ -42,16 +42,16 @@ describe('safe points in the skills', () => {
   });
 
   it('writes Notes for Done before a reset and Done reads them', () => {
-    expect(planConfirm).toContain('## Notes for Done');
-    expect(reviewAfterPass).toContain('## Notes for Done');
+    expect(planConfirm).toContain('section "Notes for Done" --append');
+    expect(reviewAfterPass).toContain('section "Notes for Done" --append');
     expect(done).toContain('## Notes for Done');
     expect(done.split('## 1. Knowledge')[1]!.split('## 2.')[0]).toContain('## Notes for Done');
   });
 
   it('writes the notes before the stage is advanced', () => {
     for (const s of [planConfirm, reviewAfterPass]) {
-      expect(s.indexOf('## Notes for Done')).toBeGreaterThan(-1);
-      expect(s.indexOf('## Notes for Done')).toBeLessThan(s.indexOf('lw.mjs" stage test'));
+      expect(s.indexOf('section "Notes for Done"')).toBeGreaterThan(-1);
+      expect(s.indexOf('section "Notes for Done"')).toBeLessThan(s.indexOf('lw.mjs" stage test'));
     }
   });
 
