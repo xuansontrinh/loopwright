@@ -50,7 +50,7 @@ Global install writes the equivalents to `~/.agents/skills`, `~/.claude/skills` 
 
 - `AGENTS.md` and `CLAUDE.md`: `init` never edits them. The Done stage may propose edits, applied only with your approval (if `CLAUDE.md` lacks `@AGENTS.md` it proposes the import rather than duplicating content).
 - Your `.gitignore`: `.loopwright/` ignores itself.
-- Your commits: the agent drafts messages but does not commit.
+- Your remote: the agent makes a local commit only after you approve it, and never pushes.
 - Anything under `.loopwright/tasks/` on update or uninstall.
 
 ## Worktrees

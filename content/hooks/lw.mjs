@@ -3,7 +3,7 @@
 import { copyFileSync, existsSync, readFileSync, readdirSync, mkdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { isatty } from 'node:tty';
 import { fileURLToPath } from 'node:url';
 import {
@@ -861,6 +861,29 @@ try {
       out({ fingerprint: fingerprint(cwd, state.baseCommit) });
       break;
     }
+    case 'commit': {
+      const names = (...args) => gitOut(['-c', 'core.quotePath=false', 'diff', '--name-only', ...args]);
+      if (rest.includes('--prepare')) {
+        gitOut(['add', '-A']);
+        process.stdout.write(names('--cached') + '\n');
+        break;
+      }
+      const message = readInput().trim();
+      if (!message) fail('loopwright: commit requires the message on stdin');
+      if (!names('--cached')) fail('loopwright: commit has nothing in the index to commit; run commit --prepare first');
+      const { dir, id, state } = requireState();
+      const before = workingTree(cwd);
+      const r = spawnSync('git', ['commit', '-F', '-'], { cwd, encoding: 'utf8', input: message });
+      if (r.status !== 0) fail(`loopwright: git commit failed\n${r.stdout}${r.stderr}`.trimEnd());
+      // A hook that rewrote a file changed content after the review, so the files it touched are named.
+      const rewritten = names(before, workingTree(cwd));
+      const commit = gitOut(['rev-parse', 'HEAD']).slice(0, 7);
+      note(state, 'commit', commit);
+      writeState(dir, id, state);
+      process.stdout.write(`committed ${commit}\n`);
+      if (rewritten) process.stdout.write(`hooks rewrote files after the review:\n${rewritten}\n`);
+      break;
+    }
     case 'verdict': {
       const result = rest.shift();
       if (result !== 'pass' && result !== 'fail') fail('loopwright: usage: verdict <pass|fail> --round <n>');
@@ -1344,7 +1367,7 @@ try {
     }
     default:
       fail(
-        'loopwright: usage: lw.mjs <dir|start|set|add|mark|edit|section|stage|reopen|lock|check-locks|accept-locks|keep-base|fingerprint|verdict|review-diff|await-user|resume|park|explore|status|config|brief|tasks|adopt|worktree|carry|effort|done>',
+        'loopwright: usage: lw.mjs <dir|start|set|add|mark|edit|section|stage|reopen|lock|check-locks|accept-locks|keep-base|fingerprint|commit|verdict|review-diff|await-user|resume|park|explore|status|config|brief|tasks|adopt|worktree|carry|effort|done>',
       );
   }
 } catch (err) {

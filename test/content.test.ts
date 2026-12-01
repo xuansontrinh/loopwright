@@ -235,15 +235,7 @@ describe('content', () => {
         '-o ',
         'sandbox',
       ],
-      'loopwright-done': [
-        'AGENTS.md',
-        'docs/agents',
-        '@AGENTS.md',
-        'do not commit',
-        'set status done',
-        'lw.mjs" done',
-        'rejected',
-      ],
+      'loopwright-done': ['AGENTS.md', 'docs/agents', '@AGENTS.md', 'set status done', 'lw.mjs" done', 'rejected'],
     };
     it('cross-agent claude allowlist permits only read-only lw.mjs subcommands, quoted and unquoted', () => {
       const b = skill('loopwright-review');

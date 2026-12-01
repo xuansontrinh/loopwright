@@ -1,10 +1,10 @@
 ---
 name: loopwright-done
-description: Use after a loopwright task passes review, to propose AGENTS.md knowledge updates, draft the commit message and PR description, and close the task without committing.
+description: Use after a loopwright task passes review, to propose AGENTS.md knowledge updates, draft the commit message and PR description, make a local commit the user approves, and close the task.
 ---
 # loopwright done
 
-Done runs in this main thread; do not spawn the subagents here. You propose; the user approves each change. You do not commit.
+Done runs in this main thread; do not spawn the subagents here. You propose; the user approves each change and the commit.
 
 ## Setup
 
@@ -51,10 +51,18 @@ When the user says at any question above that something needs fixing, and before
   Then run `node "{{LW_HOME}}/hooks/lw.mjs" reopen <plan|test> "<reason>"` (it sets the header `stage:` line, and `plan: draft` for plan; if it prints `"header": false`, run `set stage <plan|test>` and, for plan, `set plan draft`), directly after `resume` with no other state-changing `lw.mjs` call between (the writer calls above only edit the task file), and only after the user chooses it. Then continue with `/loopwright-plan` or `/loopwright-test`.
 - Applied AGENTS.md/docs edits and carried stubs are kept, not reverted; tell the user they enter the next review's diff.
 
-## 4. Close
+## 4. Commit
+
+Offer a local commit with the message drafted in step 3, in every tier. In a large task it also holds the fixes of the whole-branch review. Run `node "{{LW_HOME}}/hooks/lw.mjs" await-user "commit the work"`, then `node "{{LW_HOME}}/hooks/lw.mjs" commit --prepare` (it runs `git add` for the task's changes and lists the files). Tell the user in plain words following the rules file which files are added to the commit and that `git restore --staged <file>` leaves one out, show the message, and ask one question: commit these files with this message, or not. After the answer run `node "{{LW_HOME}}/hooks/lw.mjs" resume`.
+- Approved → run `node "{{LW_HOME}}/hooks/lw.mjs" commit <<'LW_COMMIT'` with the message on the next lines, then `LW_COMMIT`. It commits exactly what is in git's index and never pushes; tell the user the commit id it prints.
+- Declined → nothing is committed; the files stay in git's index.
+- It fails (a git hook or signing rejected the commit) → show git's error and run `await-user "commit failed"`, then ask: retry, skip (the changes stay added and the task goes on) or commit it yourself; run `resume` after the answer. Never skip hooks.
+- The output names files a hook rewrote → tell the user which; their content changed after the review, so Review runs again (run `/loopwright-review`) before Close, then come back here.
+
+## 5. Close
 
 1. `node "{{LW_HOME}}/hooks/lw.mjs" set status done`.
 2. `node "{{LW_HOME}}/hooks/lw.mjs" done` (removes this worktree's machine state; the task file stays).
-3. Tell the user the work is ready to commit, including any approved AGENTS.md/docs changes.
+3. Tell the user what was committed, or that nothing was and the changes wait in git's index, including any approved AGENTS.md/docs changes.
 
-Do not commit, push, or create the PR. Never delete the task file.
+Never push, and never create the PR: the PR description stays a draft for the user. Never delete the task file.

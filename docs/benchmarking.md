@@ -47,7 +47,7 @@ Give the same answer at the same gate in both runs.
 | Undecided review finding | Fix it |
 | Fix-round cap reached | Stop the run and note it; do not compare it |
 | Done: `AGENTS.md` or docs proposals | Decline each |
-| Done: commit message and PR draft | Accept; do not commit |
+| Done: commit message and PR draft, and the commit question | Accept the draft; decline the commit |
 
 Run the task to Done. A run that stops early or answers a gate differently is not comparable.
 

@@ -156,13 +156,14 @@ Start a new session this way rather than typing `/model` inside the old one: `/m
 - Tester `Uncovered` or `Needs` items, and implementer `Deviations`.
 - The Simplify question at the start of Review: which proposed cuts to apply. It is not asked when there is nothing to cut.
 - Each undecided review finding, and the fix-round cap being reached.
-- On a large task, the slice boundary question after a slice review passes while another slice remains.
+- On a large task, the slice commit question after each slice review passes (commit the files added to git's index with the shown message, or not), then the slice boundary question while another slice remains.
+- A commit that fails, at a slice or at Done: git's error is shown and you choose retry, skip (the changes stay added to git's index and the task goes on) or commit it yourself.
 - New upstream commits found before Plan and Build (Build asks only when they touch the task's files or feature).
 - A moved branch: at the start of Build and Review, new commits since the task's base commit that are already on the upstream branch (once per HEAD): whether they are pulled commits, left out of the review, or this task's own.
 - Going back from Done: when you say at a Done question that something needs fixing, it asks whether to go back to Plan, go back to Test, or stay in Done.
-- Each `AGENTS.md` or docs change, and the commit message and PR draft.
+- Each `AGENTS.md` or docs change, the commit message and PR draft, and the commit question at Done: commit with that message, or not.
 
-It never answers a gate itself, never treats silence as approval, and never commits.
+It never answers a gate itself, never treats silence as approval, commits only what you approve, and never pushes.
 
 ## Plain words in messages to you
 
