@@ -47,8 +47,7 @@ try {
   });
   writeState(dir, id, state);
   deny(
-    '',
-    '',
+    'Stop',
     'loopwright: no passing review for the current code. Run /loopwright-review (or finish the fix loop) before stopping.',
   );
 } catch (err) {

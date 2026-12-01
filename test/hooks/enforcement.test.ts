@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readdirSync, realpathSync, symlinkSync, writeFi
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { git, isolatedEnv, loadFixture, makeRepo, runLw } from './helpers.js';
+import { blockReason, git, isolatedEnv, loadFixture, makeRepo, runLw } from './helpers.js';
 
 const HOOKS = resolve(__dirname, '../../content/hooks');
 const FIX = resolve(__dirname, '../fixtures/hooks');
@@ -48,8 +48,7 @@ describe.each(TOOLS)('guard-locked-tests (%s)', (tool) => {
   it('guard denies edit of locked test during build', () => {
     const repo = setup('build');
     const r = run('guard-locked-tests.mjs', tool, payload(tool, 'pretooluse', repo), repo);
-    expect(r.code).toBe(2);
-    expect(r.stderr).toContain(
+    expect(blockReason(r)).toContain(
       'loopwright: test/t.test.ts is a locked acceptance test. Ask the user before changing it.',
     );
   });
@@ -58,6 +57,7 @@ describe.each(TOOLS)('guard-locked-tests (%s)', (tool) => {
     const repo = setup('review');
     const r = run('guard-locked-tests.mjs', tool, payload(tool, 'pretooluse', repo), repo);
     expect(r.code).toBe(0);
+    expect(blockReason(r)).toBeNull();
   });
 
   it('guard allows non-locked path', () => {
@@ -66,7 +66,7 @@ describe.each(TOOLS)('guard-locked-tests (%s)', (tool) => {
       if (tool === 'claude') p.tool_input.file_path = join(repo, 'src/other.ts');
       else p.tool_input.command = p.tool_input.command.replace('test/t.test.ts', 'src/other.ts');
     });
-    expect(run('guard-locked-tests.mjs', tool, input, repo).code).toBe(0);
+    expect(blockReason(run('guard-locked-tests.mjs', tool, input, repo))).toBeNull();
   });
 });
 
@@ -85,30 +85,29 @@ describe.each(TOOLS)('stop-gate (%s)', (tool) => {
     const repo = setup('build');
     const input = payload(tool, 'stop', repo);
     const r = run('stop-gate.mjs', tool, input, repo);
-    expect(r.code).toBe(2);
-    expect(r.stderr).toContain(
+    expect(blockReason(r)).toContain(
       'loopwright: no passing review for the current code. Run /loopwright-review (or finish the fix loop) before stopping.',
     );
     const s = JSON.parse(runLw(repo, ['status']).stdout);
     expect(s.stopBlocks).toBe(1);
     expect(s.history.at(-1)).toMatchObject({ event: 'stop-blocked', detail: '1' });
     runLw(repo, ['verdict', 'pass', '--round', '1']);
-    expect(run('stop-gate.mjs', tool, input, repo).code).toBe(0);
+    expect(blockReason(run('stop-gate.mjs', tool, input, repo))).toBeNull();
   });
 
   it('stop-gate blocks when code changed after pass', () => {
     const repo = setup('review');
     runLw(repo, ['verdict', 'pass', '--round', '1']);
     writeFileSync(join(repo, 'a.txt'), 'changed\n');
-    expect(run('stop-gate.mjs', tool, payload(tool, 'stop', repo), repo).code).toBe(2);
+    expect(blockReason(run('stop-gate.mjs', tool, payload(tool, 'stop', repo), repo))).not.toBeNull();
   });
 
   it('stop-gate allows after 3 blocks with warning', () => {
     const repo = setup('build');
     const input = payload(tool, 'stop', repo);
-    for (let i = 0; i < 3; i++) expect(run('stop-gate.mjs', tool, input, repo).code).toBe(2);
+    for (let i = 0; i < 3; i++) expect(blockReason(run('stop-gate.mjs', tool, input, repo))).not.toBeNull();
     const r = run('stop-gate.mjs', tool, input, repo);
-    expect(r.code).toBe(0);
+    expect(blockReason(r)).toBeNull();
     expect(r.stderr).toContain('loopwright: stop-gate limit reached; review gate NOT satisfied.');
   });
 
@@ -117,7 +116,7 @@ describe.each(TOOLS)('stop-gate (%s)', (tool) => {
     const dir = join(repo, '.loopwright/state');
     const f = JSON.parse(runLw(repo, ['status']).stdout) && readdirSync(dir)[0];
     writeFileSync(join(dir, f), '{not json');
-    expect(run('stop-gate.mjs', tool, payload(tool, 'stop', repo), repo).code).toBe(0);
+    expect(blockReason(run('stop-gate.mjs', tool, payload(tool, 'stop', repo), repo))).toBeNull();
   });
 
   it('stop-gate allows silently while awaiting the user, and blocks again after resume', () => {
@@ -126,10 +125,11 @@ describe.each(TOOLS)('stop-gate (%s)', (tool) => {
     const input = payload(tool, 'stop', repo);
     const r = run('stop-gate.mjs', tool, input, repo);
     expect(r.code).toBe(0);
+    expect(r.stdout).toBe('');
     expect(r.stderr).toBe('');
     expect(JSON.parse(runLw(repo, ['status']).stdout).stopBlocks).toBe(0);
     runLw(repo, ['resume']);
-    expect(run('stop-gate.mjs', tool, input, repo).code).toBe(2);
+    expect(blockReason(run('stop-gate.mjs', tool, input, repo))).not.toBeNull();
   });
 
   // Shape captured from a real Claude Code 2.1.319 Stop payload while a backgrounded subagent ran.
@@ -154,38 +154,43 @@ describe.each(TOOLS)('stop-gate (%s)', (tool) => {
       repo,
     );
     expect(r.code).toBe(0);
+    expect(r.stdout).toBe('');
     expect(r.stderr).toBe('');
     expect(JSON.parse(runLw(repo, ['status']).stdout).stopBlocks).toBe(0);
     expect(
-      run(
-        'stop-gate.mjs',
-        tool,
-        payload(tool, 'stop', repo, (p) => {
-          p.background_tasks = [];
-        }),
-        repo,
-      ).code,
-    ).toBe(2);
+      blockReason(
+        run(
+          'stop-gate.mjs',
+          tool,
+          payload(tool, 'stop', repo, (p) => {
+            p.background_tasks = [];
+          }),
+          repo,
+        ),
+      ),
+    ).not.toBeNull();
   });
 
   it('stop-gate ignores background tasks that are no longer running', () => {
     const repo = setup('build');
     const done = [{ ...running[0], status: 'completed' }];
     expect(
-      run(
-        'stop-gate.mjs',
-        tool,
-        payload(tool, 'stop', repo, (p) => {
-          p.background_tasks = done;
-        }),
-        repo,
-      ).code,
-    ).toBe(2);
+      blockReason(
+        run(
+          'stop-gate.mjs',
+          tool,
+          payload(tool, 'stop', repo, (p) => {
+            p.background_tasks = done;
+          }),
+          repo,
+        ),
+      ),
+    ).not.toBeNull();
   });
 
   it('stop-gate allows in plan stage', () => {
     const repo = setup('test', false);
-    expect(run('stop-gate.mjs', tool, payload(tool, 'stop', repo), repo).code).toBe(0);
+    expect(blockReason(run('stop-gate.mjs', tool, payload(tool, 'stop', repo), repo))).toBeNull();
   });
 });
 
@@ -263,7 +268,7 @@ describe('symlink handling', () => {
     const input = payload('claude', 'pretooluse', repo, (p) => {
       p.tool_input.file_path = join(repo, 'tlink/t.test.ts');
     });
-    expect(run('guard-locked-tests.mjs', 'claude', input, repo).code).toBe(2);
+    expect(blockReason(run('guard-locked-tests.mjs', 'claude', input, repo))).not.toBeNull();
   });
 
   it('guard denies when payload cwd is a symlink to the repo (logical absolute path)', () => {
@@ -273,8 +278,7 @@ describe('symlink handling', () => {
     for (const tool of TOOLS) {
       const input = JSON.stringify(JSON.parse(payload(tool, 'pretooluse', link)));
       const r = run('guard-locked-tests.mjs', tool, input, repo);
-      expect(r.code).toBe(2);
-      expect(r.stderr).toContain('loopwright: test/t.test.ts is a locked');
+      expect(blockReason(r)).toContain('loopwright: test/t.test.ts is a locked');
     }
   });
 
@@ -307,7 +311,7 @@ describe.each(TOOLS)('LOOPWRIGHT_HOOKS=off (%s)', (tool) => {
     }
     expect(runLw(repo, ['status']).stdout).toBe(before);
     // Sanity: without the env var the stop gate blocks.
-    expect(run('stop-gate.mjs', tool, payload(tool, 'stop', repo), repo).code).toBe(2);
+    expect(blockReason(run('stop-gate.mjs', tool, payload(tool, 'stop', repo), repo))).not.toBeNull();
   });
 
   it('lw.mjs itself still works with LOOPWRIGHT_HOOKS=off (the reviewer runs check-locks)', () => {

@@ -68,7 +68,7 @@ try {
       if (locked.size === 0) continue;
       const rel = repoRelative(top, abs);
       if (locked.has(rel))
-        deny('', '', `loopwright: ${rel} is a locked acceptance test. Ask the user before changing it.`);
+        deny('PreToolUse', `loopwright: ${rel} is a locked acceptance test. Ask the user before changing it.`);
     }
   }
   allow();

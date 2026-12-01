@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { isolatedEnv, loadFixture, makeRepo, runLw } from './helpers.js';
+import { blockReason, isolatedEnv, loadFixture, makeRepo, runLw } from './helpers.js';
 
 const TASK = 'tasks/2026-11-08-x.md';
 const GUARD = resolve(__dirname, '../../content/hooks/guard-locked-tests.mjs');
@@ -189,7 +189,7 @@ describe('guard-locked-tests after reopen', () => {
       encoding: 'utf8',
       env: isolatedEnv(),
     });
-    return { code: r.status, stderr: r.stderr };
+    return { code: r.status, stdout: r.stdout, stderr: r.stderr };
   }
 
   it('blocks edits to locked tests again once the flow returns to Build', () => {
@@ -200,17 +200,16 @@ describe('guard-locked-tests after reopen', () => {
     writeFileSync(join(repo, 'test/t.test.ts'), 'x');
     expect(runLw(repo, ['lock', 'test/t.test.ts']).code).toBe(0);
     runLw(repo, ['stage', 'build']);
-    expect(guard(repo).code).toBe(2);
+    expect(blockReason(guard(repo))).not.toBeNull();
 
     expect(runLw(repo, ['reopen', 'test', 'cover sibling']).code).toBe(0);
-    expect(guard(repo).code).toBe(0); // the tester may edit in stage test
+    expect(blockReason(guard(repo))).toBeNull(); // the tester may edit in stage test
     writeFileSync(join(repo, 'test/t.test.ts'), 'y');
     expect(runLw(repo, ['lock', 'test/t.test.ts']).code).toBe(0);
 
     runLw(repo, ['stage', 'build']);
     const r = guard(repo);
-    expect(r.code).toBe(2);
-    expect(r.stderr).toContain('test/t.test.ts is a locked acceptance test');
+    expect(blockReason(r)).toContain('test/t.test.ts is a locked acceptance test');
   });
 
   it('blocks edits in Build after reopen plan, test and Build again', () => {
@@ -224,6 +223,6 @@ describe('guard-locked-tests after reopen', () => {
     expect(runLw(repo, ['reopen', 'plan', 'scope changed']).code).toBe(0);
     runLw(repo, ['stage', 'test']);
     runLw(repo, ['stage', 'build']);
-    expect(guard(repo).code).toBe(2);
+    expect(blockReason(guard(repo))).not.toBeNull();
   });
 });

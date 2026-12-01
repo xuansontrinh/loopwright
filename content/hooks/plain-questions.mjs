@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// PreToolUse hook (Claude Code only): send an AskUserQuestion back for a rewrite when it holds a bare loopwright label.
-// https://code.claude.com/docs/en/hooks.md (PreToolUse): tool_input.questions[] has question, header, options[].label and .description; exit 2 sends stderr to Claude.
+// PreToolUse hook (Claude Code only): send an AskUserQuestion back for a rewrite when it holds a bare task id.
+// https://code.claude.com/docs/en/hooks.md (PreToolUse): tool_input.questions[] has question, header, options[].label and .description.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
@@ -18,9 +18,6 @@ import {
 
 // Two denials in a row, then the question goes through, so a stubborn one never loops.
 const CAP = 2;
-// Words only loopwright uses; common words with a loopwright meaning (tier, slice, lock) are left to the rules file.
-// The closing \b keeps everyday words out ("fix rounding", "two passwords", "stop gateway").
-const PHRASES = /\b(?:stop[- ]gates?|re-?lock(?:s|ed|ing)?|fix[- ]rounds?|two[- ]pass|acceptance criteri(?:a|on))\b/gi;
 // Text after a plain description: in brackets, parentheses or backticks.
 const LABELLED = /\([^)]*\)|\[[^\]]*\]|`[^`]*`/g;
 
@@ -51,7 +48,7 @@ try {
   for (const text of texts) {
     if (typeof text !== 'string') continue;
     const bare = text.replace(LABELLED, ' ');
-    const terms = [...new Set([...(ids ? bare.matchAll(ids) : []), ...bare.matchAll(PHRASES)].map((m) => m[0]))];
+    const terms = [...new Set([...(ids ? bare.matchAll(ids) : [])].map((m) => m[0]))];
     if (terms.length) found.push(`- "${text}": ${terms.join(', ')}`);
   }
 
@@ -66,12 +63,11 @@ try {
   state.questionBlocks = blocks + 1;
   writeState(dir, id, state);
   deny(
-    '',
-    '',
+    'PreToolUse',
     [
-      'loopwright: this question has loopwright labels the user has not met, so it was not shown:',
+      'loopwright: this question was not shown because it names task ids the user has never seen:',
       ...found,
-      `Say each one in everyday words first and put the label in brackets after it, as in ${USER_MESSAGES_RULES}. Then ask again.`,
+      `Rewrite it so each id is described in plain words first and the id is only a bracketed pointer, as in ${USER_MESSAGES_RULES}. Then ask again.`,
     ].join('\n'),
   );
 } catch (err) {

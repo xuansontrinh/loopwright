@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { git, isolatedEnv, loadFixture, makeRepo, runLw } from './helpers.js';
+import { blockReason, git, isolatedEnv, loadFixture, makeRepo, runLw } from './helpers.js';
 
 const HOOKS = resolve(__dirname, '../../content/hooks');
 const FIX = resolve(__dirname, '../fixtures/hooks');
@@ -16,7 +16,7 @@ function guard(repo: string, target: string) {
     encoding: 'utf8',
     env: isolatedEnv(),
   });
-  return { code: r.status, stderr: r.stderr };
+  return { code: r.status, stdout: r.stdout, stderr: r.stderr };
 }
 
 /** A repo whose task is in build with pkg/t.test.ts locked, where pkg is its own git repo. */
@@ -38,13 +38,12 @@ describe('guard-locked-tests in the session worktree', () => {
     const repo = setup();
     for (const target of ['pkg/t.test.ts', join(repo, 'pkg/t.test.ts')]) {
       const r = guard(repo, target);
-      expect(r.code).toBe(2);
-      expect(r.stderr).toContain('locked acceptance test');
+      expect(blockReason(r)).toContain('locked acceptance test');
     }
   });
 
   it('allows an unlocked file in the nested git repo', () => {
     const repo = setup();
-    expect(guard(repo, 'pkg/other.ts').code).toBe(0);
+    expect(blockReason(guard(repo, 'pkg/other.ts'))).toBeNull();
   });
 });

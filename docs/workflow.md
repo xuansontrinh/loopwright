@@ -192,6 +192,6 @@ A decision's rejected options sit on an indented line under it, and a criterion'
 - **Stop gate**: in Build and Review, the agent cannot finish its turn without a passing verdict that matches the current working tree, except while it waits for one of your decisions.
 - **Context restore**: after context compaction, the task's goal, stage, decisions and next step are printed again, plus the kind and root cause line for a fix.
 - **Compaction instructions** (Claude Code only): before a compaction, tells the summary to keep the task file path, the stage, any open question, unresolved review findings and decisions not yet in the task file, and to re-read the task file afterwards.
-- **Question check** (Claude Code only): while a task is active, a question to you that names a task id or a loopwright-only phrase with no plain description before it is sent back to the agent for a rewrite; after 2 denials in a row it goes through.
+- **Question check** (Claude Code only): while a task is active, a question to you that names a task id with no plain description before it is sent back to the agent for a rewrite; after 2 denials in a row it goes through.
 
 Details and limits: [Enforcement](enforcement.md).

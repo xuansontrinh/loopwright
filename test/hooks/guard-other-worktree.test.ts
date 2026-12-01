@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { git, isolatedEnv, loadFixture, makeRepo, runLw } from './helpers.js';
+import { blockReason, git, isolatedEnv, loadFixture, makeRepo, runLw } from './helpers.js';
 
 const HOOKS = resolve(__dirname, '../../content/hooks');
 const FIX = resolve(__dirname, '../fixtures/hooks');
@@ -43,26 +43,25 @@ function runGuard(tool: string, input: string, sessionDir: string) {
     encoding: 'utf8',
     env: isolatedEnv(),
   });
-  return { code: r.status, stderr: r.stderr };
+  return { code: r.status, stdout: r.stdout, stderr: r.stderr };
 }
 
 describe.each(TOOLS)('guard-locked-tests across worktrees (%s)', (tool) => {
   it('denies an edit by absolute path to a test locked in another worktree', () => {
     const { repo, wt } = setup();
     const r = runGuard(tool, payload(tool, repo, join(wt, 'test/t.test.ts')), repo);
-    expect(r.code).toBe(2);
-    expect(r.stderr).toContain('locked acceptance test');
+    expect(blockReason(r)).toContain('locked acceptance test');
   });
 
   it('allows an edit to an unlocked file in the other worktree', () => {
     const { repo, wt } = setup();
     const r = runGuard(tool, payload(tool, repo, join(wt, 'src/other.ts')), repo);
-    expect(r.code).toBe(0);
+    expect(blockReason(r)).toBeNull();
   });
 
   it('allows a same-named file in the main checkout, which locks nothing', () => {
     const { repo } = setup();
     const r = runGuard(tool, payload(tool, repo, join(repo, 'test/t.test.ts')), repo);
-    expect(r.code).toBe(0);
+    expect(blockReason(r)).toBeNull();
   });
 });

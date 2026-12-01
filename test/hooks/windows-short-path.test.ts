@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
-import { git, isolatedEnv, runLw, scaffoldLoopwright } from './helpers.js';
+import { blockReason, git, isolatedEnv, runLw, scaffoldLoopwright } from './helpers.js';
 
 const GUARD = resolve(__dirname, '../../content/hooks/guard-locked-tests.mjs');
 
@@ -38,7 +38,6 @@ describe.skipIf(process.platform !== 'win32')('short-form temp paths', () => {
       encoding: 'utf8',
       env: isolatedEnv(),
     });
-    expect(r.status).toBe(2);
-    expect(r.stderr).toContain('locked acceptance test');
+    expect(blockReason({ code: r.status, stdout: r.stdout, stderr: r.stderr })).toContain('locked acceptance test');
   });
 });
