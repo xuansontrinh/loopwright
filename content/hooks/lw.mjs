@@ -402,14 +402,18 @@ function markMoved(file, to) {
   );
 }
 
+const p2 = (n) => String(n).padStart(2, '0');
+
 const today = () => {
   const d = new Date();
-  const p2 = (n) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
 };
 
-/** File name (no extension) for a stub: date plus the title with spaces and path characters dashed. */
-const stubBase = (title) => `${today()}-${title.replace(/\s+/g, '-').replace(/[\\/:*?"<>|]/g, '-')}`;
+/** File name (no extension) for a new task file or stub: local date and time, then the title with spaces and path characters dashed. */
+const stubBase = (title) => {
+  const d = new Date();
+  return `${today()}-${p2(d.getHours())}-${p2(d.getMinutes())}-${title.replace(/\s+/g, '-').replace(/[\\/:*?"<>|]/g, '-')}`;
+};
 
 /** Write `tasks/<base>.md`, adding `-2`, `-3`... on a name collision; returns the path relative to `dir`. */
 function writeUnique(dir, base, text) {
@@ -626,17 +630,17 @@ try {
       if (force) rest.splice(rest.indexOf('--force'), 1);
       const kind = flag(rest, '--kind') ?? 'feature';
       const profile = flag(rest, '--profile');
-      const task = rest[0];
-      if (!task)
-        fail(
-          'loopwright: usage: start <task-rel-path> [--base <sha>] [--force] [--kind feature|fix] [--profile <name>]',
-        );
+      let task = rest[0];
+      // Without a path the title comes on stdin and the state tool names the file.
+      const titled = task ? '' : readInput().split('\n')[0].trim();
+      if (!task && !titled) fail('loopwright: start: give a task path, or a title on stdin');
       if (kind !== 'feature' && kind !== 'fix') fail(`loopwright: start: kind must be feature or fix, not '${kind}'`);
       if (profile !== undefined && !Object.hasOwn(PROFILES, profile))
         fail(`loopwright: unknown profile '${profile}' (allowed: ${Object.keys(PROFILES).join(', ')})`);
       // A task file belongs to the worktree its header names; starting it elsewhere would split its state.
       const own = loopwrightPath(cwd);
-      const header = own && existsSync(join(own, task)) ? readFileSync(join(own, task), 'utf8').split(/^## /m)[0] : '';
+      const header =
+        own && task && existsSync(join(own, task)) ? readFileSync(join(own, task), 'utf8').split(/^## /m)[0] : '';
       const named = namedWorktree(header)?.path;
       if (named && realpathLoose(named) !== realpathLoose(gitTopLevel(cwd)))
         fail(`loopwright: ${task} belongs to the worktree ${named}; start it there`);
@@ -644,6 +648,10 @@ try {
       const prior = readState(dir, id);
       if (!force && prior) fail('loopwright: task already active (run lw.mjs done first, or start --force)');
       const baseCommit = gitOut(['rev-parse', base]);
+      const worktree = gitTopLevel(cwd);
+      const branch = gitOut(['rev-parse', '--abbrev-ref', 'HEAD']);
+      const fill = { profile, worktree: `${worktree} (branch ${branch})`, base: baseCommit };
+      if (!task) task = writeUnique(dir, stubBase(titled), fillTask(skeleton(titled, kind), fill));
       const baseMoved = prior?.baseCommit !== baseCommit;
       // Locked tests out of step with their lock now that the base moves, that the commits it moves over touched:
       // the pull's files, fixed here so a later edit of a test that matched its lock is never taken for a pull.
@@ -660,8 +668,8 @@ try {
         pulledSnapshot: pulledSnapshot?.length ? pulledSnapshot : undefined,
         baseMovedAt: baseMoved ? (prior?.history?.length ?? 0) : prior.baseMovedAt,
         answeredHead: prior?.answeredHead,
-        worktree: gitTopLevel(cwd),
-        branch: gitOut(['rev-parse', '--abbrev-ref', 'HEAD']),
+        worktree,
+        branch,
         // A forced restart keeps the audit trail and the lock records, so a locked test edited
         // during Build cannot be re-baselined unnoticed.
         lockedTests: Array.isArray(prior?.lockedTests) ? prior.lockedTests : [],
@@ -673,14 +681,13 @@ try {
       // A file that is missing (the title comes on stdin) or a proposed stub becomes a task file at Plan; any other
       // file is left alone except for the base commit line of a forced restart.
       const file = join(dir, task);
-      const fill = { profile, worktree: `${state.worktree} (branch ${state.branch})`, base: baseCommit };
       const title = existsSync(file) ? '' : readInput().split('\n')[0].trim();
       const proposed = settingValue(header, 'status') === 'proposed';
       if (title) writeFileAtomic(file, fillTask(skeleton(title, kind), fill));
       else if (proposed) rewriteTask(file, (t) => fillTask(t, fill));
       else if (force) setHeader(file, 'base commit', baseCommit);
       writeState(dir, id, state);
-      if (title || proposed) refreshTaskFile(file, state);
+      if (title || proposed || titled) refreshTaskFile(file, state);
       out(state);
       break;
     }

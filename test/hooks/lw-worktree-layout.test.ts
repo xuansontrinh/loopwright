@@ -132,7 +132,7 @@ describe('per-worktree layout: park and explore write under the current worktree
     const r = runLw(wt, ['park', 'Cache the thing']);
     expect(r.code, r.stderr).toBe(0);
     const out = JSON.parse(r.stdout);
-    expect(out.stub).toBe(`tasks/${localDate()}-Cache-the-thing.md`);
+    expect(out.stub.replace(/-\d{2}-\d{2}(?=-Cache)/, '')).toBe(`tasks/${localDate()}-Cache-the-thing.md`);
     const text = readFileSync(join(wt, '.loopwright', out.stub), 'utf8');
     expect(text).toContain('status: proposed');
     expect(files(join(repo, '.loopwright/tasks'))).toEqual([]);

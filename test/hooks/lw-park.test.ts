@@ -14,6 +14,8 @@ const localDate = () => {
   const p = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 };
+// The file name carries the local time after the date; tests compare the rest.
+const withoutTime = (stub: string) => stub.replace(/^(tasks\/\d{4}-\d{2}-\d{2})-\d{2}-\d{2}-/, '$1-');
 const tasksDir = (repo: string) => join(repo, '.loopwright/tasks');
 const listTasks = (repo: string) => (existsSync(tasksDir(repo)) ? readdirSync(tasksDir(repo)).sort() : []);
 const stateFiles = (repo: string) => {
@@ -35,8 +37,8 @@ describe('lw.mjs park', () => {
     const r = runLw(repo, ['park', 'Cache the thing'], undefined, e);
     expect(r.code, r.stderr).toBe(0);
     const out = JSON.parse(r.stdout);
-    const name = `${localDate()}-Cache-the-thing.md`;
-    expect(out.stub).toBe(`tasks/${name}`);
+    const name = out.stub.replace(/^tasks\//, '');
+    expect(withoutTime(out.stub)).toBe(`tasks/${localDate()}-Cache-the-thing.md`);
     expect(out.foundWhile).toBe(A);
     expect(out.blocks).toBe(false);
     const text = readFileSync(join(tasksDir(repo), name), 'utf8');
@@ -124,11 +126,11 @@ describe('lw.mjs park', () => {
     const { repo, e } = activeRepo();
     const out = JSON.parse(runLw(repo, ['park', 'Fix A/B: why? "x" <y>|z*\\w'], undefined, e).stdout);
     const name = out.stub.replace(/^tasks\//, '');
-    expect(name.startsWith(`${localDate()}-Fix-`)).toBe(true);
+    expect(withoutTime(out.stub).startsWith(`tasks/${localDate()}-Fix-`)).toBe(true);
     expect(name).not.toMatch(/[\\/:*?"<>|]/);
     expect(name).not.toContain(' ');
     const ok = JSON.parse(runLw(repo, ['park', 'Keep CamelCase_and.dots (ok)'], undefined, e).stdout);
-    expect(ok.stub).toBe(`tasks/${localDate()}-Keep-CamelCase_and.dots-(ok).md`);
+    expect(withoutTime(ok.stub)).toBe(`tasks/${localDate()}-Keep-CamelCase_and.dots-(ok).md`);
   });
 
   it('a repeated title gets -2 and leaves the first file untouched', () => {
@@ -138,11 +140,11 @@ describe('lw.mjs park', () => {
     writeFileSync(firstPath, readFileSync(firstPath, 'utf8') + '\nhand edit\n');
     const snapshot = readFileSync(firstPath, 'utf8');
     const second = JSON.parse(runLw(repo, ['park', 'Same'], undefined, e).stdout);
-    expect(first.stub).toBe(`tasks/${localDate()}-Same.md`);
-    expect(second.stub).toBe(`tasks/${localDate()}-Same-2.md`);
+    expect(withoutTime(first.stub)).toBe(`tasks/${localDate()}-Same.md`);
+    expect(withoutTime(second.stub)).toBe(`tasks/${localDate()}-Same-2.md`);
     expect(readFileSync(firstPath, 'utf8')).toBe(snapshot);
     const third = JSON.parse(runLw(repo, ['park', 'Same'], undefined, e).stdout);
-    expect(third.stub).toBe(`tasks/${localDate()}-Same-3.md`);
+    expect(withoutTime(third.stub)).toBe(`tasks/${localDate()}-Same-3.md`);
   });
 
   it.each([
