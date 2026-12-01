@@ -65,6 +65,7 @@ When a stage says to spawn the `loopwright-<role>` subagent, spawn the subagent 
 
 - the goal restatement and the effort profile (one prompt) before the scout, each high-impact question, the "run this as a fix?" question for a bug-like goal, the low-impact batch, the tier/settings proposal, and the final plan confirmation;
 - the slice commit question after a large-tier slice review passes (commit the files added to git's index with the shown message, or not), and then the slice-boundary question while a `[todo]` slice remains (continue here or in a fresh context);
+- the new-branch question, when a commit is refused on a blocked branch (create a working branch and commit there, or skip the commit);
 - the commit-failed question, at a slice or at Done, when a commit fails (retry, skip, or commit it yourself);
 - tester `Uncovered`/`Needs` items and implementer `Deviations`;
 - the moved-branch question at the start of Build and Review, when the branch has new commits that are already on the upstream branch (pulled commits, or this task's own);

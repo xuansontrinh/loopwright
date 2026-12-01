@@ -8,6 +8,7 @@ export interface LoopwrightConfig {
   crossAgentReview: 'off' | 'codex' | 'claude';
   simplify: boolean;
   docsDir: string;
+  protectedBranches: string[];
   models: {
     claude: Record<Role, string> & { effort?: Partial<Record<Role, string>> };
     codex: Record<Role, string> & { effort?: Partial<Record<Role, string>> };
@@ -21,6 +22,7 @@ export const DEFAULT_CONFIG: LoopwrightConfig = {
   crossAgentReview: 'off',
   simplify: true,
   docsDir: 'docs/agents',
+  protectedBranches: [],
   models: {
     claude: {
       scout: 'opus',
