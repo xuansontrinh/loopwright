@@ -157,6 +157,7 @@ Start a new session this way rather than typing `/model` inside the old one: `/m
 - The Simplify question at the start of Review: which proposed cuts to apply. It is not asked when there is nothing to cut.
 - Each undecided review finding, and the fix-round cap being reached.
 - On a large task, the slice commit question after each slice review passes (commit the files added to git's index with the shown message, or not), then the slice boundary question while another slice remains.
+- A commit refused because the branch is not a working branch, at a slice or at Done: you choose a new branch (a suggested name you may change) or skip the commit.
 - A commit that fails, at a slice or at Done: git's error is shown and you choose retry, skip (the changes stay added to git's index and the task goes on) or commit it yourself.
 - New upstream commits found before Plan and Build (Build asks only when they touch the task's files or feature).
 - A moved branch: at the start of Build and Review, new commits since the task's base commit that are already on the upstream branch (once per HEAD): whether they are pulled commits, left out of the review, or this task's own.

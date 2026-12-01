@@ -24,6 +24,8 @@ Limits:
 
 ## Code standards
 
+`lw.mjs commit --prepare` and `commit` refuse to commit unless the branch is a working branch, before anything is added to git's index; see [Where commits are made](configuration.md#where-commits-are-made). A refused commit offers a new working branch (`lw.mjs branch`) or skipping the commit.
+
 Commit messages, PR descriptions and follow-up issue text follow `prompts/commit-and-pr.md`, which the Done and Review skills point to; like the standards, it is enforced by prompts, not by a hook.
 
 The shared standards file (`prompts/standards.md`) is enforced by prompts and review, not by a hook. Before Build, the Test stage reads the new test files; comments or doc blocks that restate a test name or an acceptance criterion send the tester back to edit and re-lock its tests. In Review, a violation of a named standards rule that the reviewer proves (the smaller version, both locations of a duplicated fact, the mechanism that was bypassed, or the hunk) is high impact and blocks the pass; one without proof is dropped.

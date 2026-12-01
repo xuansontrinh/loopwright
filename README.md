@@ -33,7 +33,7 @@ Then open Claude Code in the repo and run:
 /loopwright-flow  add rate limiting to the login endpoint
 ```
 
-The agent scouts your repo, asks you about its high-impact assumptions, and then walks the task through Test, Build, Review and Done, stopping wherever you need to decide. loopwright commits only after you approve, and never pushes.
+The agent scouts your repo, asks you about its high-impact assumptions, and then walks the task through Test, Build, Review and Done, stopping wherever you need to decide. loopwright commits only after you approve, only on a [working branch](docs/configuration.md#where-commits-are-made), and never pushes.
 
 `init` writes skills, subagents, hooks and a local `.loopwright/` folder. Commit the result to share it with your team, or use `npx loopwright init --global` to install into your home directory instead. See [Installation](docs/installation.md) for flags and the exact files written.
 

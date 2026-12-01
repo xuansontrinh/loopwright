@@ -10,6 +10,7 @@ Global installs read `~/.config/loopwright/config.json` if you create it (it is 
   "crossAgentReview": "off",
   "simplify": true,
   "docsDir": "docs/agents",
+  "protectedBranches": [],
   "models": {
     "claude": { "scout": "opus", "tester": "sonnet", "implementer": "sonnet", "reviewer": "opus" },
     "codex":  { "scout": "inherit", "tester": "inherit", "implementer": "inherit", "reviewer": "inherit" },
@@ -22,8 +23,19 @@ Global installs read `~/.config/loopwright/config.json` if you create it (it is 
 - `maxFixRounds`: default fix-round cap; Plan may propose a lower one per task.
 - `crossAgentReview`: `"off"`, `"codex"` or `"claude"`. When set, the review also runs the same reviewer prompt headlessly through the other CLI (`codex exec` or `claude -p`) and both verdicts must pass. A missing or failing CLI is skipped with a note in the review log; it never blocks.
 - `simplify`: `true` or `false`. When `true`, a standard or large task, and every fix, gets a Simplify step at the start of Review: you are asked which proposed cuts to apply. `false` skips it. A missing key counts as `true`.
+- `protectedBranches`: branch names, such as `release` or `develop`, where loopwright never commits (default `[]`; a missing key counts as `[]`). See [Where commits are made](#where-commits-are-made).
 - `docsDir`: where Done puts longer standards docs linked from `AGENTS.md`.
 - `models`: per tool and role; tool-native aliases or full IDs, or `inherit` (the session model). Effort is not configured here: it comes only from the profile (see below). Old `models.<tool>.effort` and `models.crossAgentReviewer.effort` keys are ignored, with no validation and no error. Editing generated agent files directly counts as a user modification and is kept on update.
+
+## Where commits are made
+
+loopwright commits locally only on a working branch, at the end of a slice of a large task and at Done. `lw.mjs commit --prepare` and `lw.mjs commit` refuse on a blocked branch, before anything is added to git's index, and name the branch, the reason and a suggested branch name. A branch is blocked when it is:
+
+- a detached HEAD;
+- `main` or `master`;
+- the remote's default branch, read from `refs/remotes/origin/HEAD` (not checked when there is no remote or no `origin/HEAD`);
+- named in `protectedBranches`;
+- protected on GitHub: the `gh` CLI reports a branch protection rule or an active ruleset rule that stops direct changes to it (pull request, update, required status checks, required deployments or merge queue). Rules that only block deletion, force pushes or unsigned commits do not count. Each `gh` request has a limit of about 10 seconds. A missing or signed-out `gh`, no network, or a remote that is not on GitHub skips this check, and the other rules decide.
 
 ## Effort profiles
 

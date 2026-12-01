@@ -3,6 +3,7 @@
   "crossAgentReview": "off",
   "simplify": true,
   "docsDir": "docs/agents",
+  "protectedBranches": [],
   "models": {
     "claude": {
       "scout": "opus",

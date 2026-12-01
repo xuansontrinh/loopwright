@@ -437,6 +437,13 @@ function stubText(title, kind, goal = '', links = {}) {
   return `# ${title}\n\n\`\`\`yaml\n${lines.join('\n')}\n\`\`\`\n\n## ${headings.Goal} Goal\n\n${goal ? `${goal}\n\n` : ''}## ${headings.Evidence} Evidence\n`;
 }
 
+/** The branch name a title suggests: lower-case words joined by dashes. */
+const titleSlug = (title) =>
+  title
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, '-')
+    .replace(/^-+|-+$/g, '') || 'task';
+
 const refExists = (ref) => {
   try {
     gitOut(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]);
@@ -445,6 +452,71 @@ const refExists = (ref) => {
     return false;
   }
 };
+
+/** Run gh with a time limit; null when it is missing, fails or times out, so GitHub never blocks a commit. */
+function ghJson(path) {
+  const r = spawnSync('gh', ['api', path], { cwd, encoding: 'utf8', timeout: 10_000 });
+  if (r.status !== 0) return null;
+  try {
+    return JSON.parse(r.stdout);
+  } catch {
+    return null;
+  }
+}
+
+// https://docs.github.com/en/rest/repos/rules#get-rules-for-a-branch: rule types that stop direct changes to a branch.
+const PUSH_RESTRICTING_RULES = [
+  'pull_request',
+  'update',
+  'required_status_checks',
+  'required_deployments',
+  'merge_queue',
+];
+
+/** Why committing on the current branch is refused, or null when it is a working branch. */
+function blockedBranchReason(branch) {
+  if (branch === 'HEAD') return 'a detached HEAD is not a working branch';
+  if (branch === 'main' || branch === 'master') return `loopwright never commits on ${branch}`;
+  let remoteDefault = null;
+  try {
+    remoteDefault = gitOut(['symbolic-ref', '--short', 'refs/remotes/origin/HEAD']).replace(/^origin\//, '');
+  } catch {
+    // No remote or no origin/HEAD: only the built-in names and the config list apply.
+  }
+  if (branch === remoteDefault) return `${branch} is the default branch`;
+  if ((readConfig().protectedBranches ?? []).includes(branch))
+    return `${branch} is in protectedBranches in config.json`;
+  let url = '';
+  try {
+    url = gitOut(['remote', 'get-url', 'origin']);
+  } catch {
+    return null;
+  }
+  const repo = /github\.com[:/]([^/]+\/[^/]+?)(?:\.git)?\/?$/.exec(url)?.[1];
+  if (!repo) return null;
+  const ref = encodeURIComponent(branch);
+  // `protected` is also true for a ruleset of any rule type; `protection.enabled` is false when only rulesets protect it.
+  const info = ghJson(`repos/${repo}/branches/${ref}`);
+  if (
+    (info?.protected === true && info.protection?.enabled !== false) ||
+    ghJson(`repos/${repo}/rules/branches/${ref}`)?.some((rule) => PUSH_RESTRICTING_RULES.includes(rule.type))
+  )
+    return `${branch} is protected on GitHub`;
+  return null;
+}
+
+/** Fails with the reason when the current branch is blocked for commits; call before anything touches git's index. */
+function requireWorkingBranch() {
+  const branch = gitOut(['rev-parse', '--abbrev-ref', 'HEAD']);
+  const reason = blockedBranchReason(branch);
+  if (!reason) return;
+  const dir = loopwrightDir(cwd);
+  const state = dir && readState(dir, worktreeId(cwd));
+  const title = state?.task ? readTask(dir, state.task).title : null;
+  fail(
+    `loopwright: commit refused: ${reason}. Create a working branch with lw.mjs branch (suggested name: ${titleSlug(title ?? '')}), or skip the commit.`,
+  );
+}
 
 /**
  * Re-locks and restarts that the history flags for the user's attention, and the ones an `accept-locks` took out.
@@ -869,6 +941,7 @@ try {
       break;
     }
     case 'commit': {
+      requireWorkingBranch();
       const names = (...args) => gitOut(['-c', 'core.quotePath=false', 'diff', '--name-only', ...args]);
       if (rest.includes('--prepare')) {
         gitOut(['add', '-A']);
@@ -889,6 +962,18 @@ try {
       writeState(dir, id, state);
       process.stdout.write(`committed ${commit}\n`);
       if (rewritten) process.stdout.write(`hooks rewrote files after the review:\n${rewritten}\n`);
+      break;
+    }
+    case 'branch': {
+      const { dir, id, state } = requireState();
+      const name = rest[0] ?? titleSlug(readTask(dir, state.task).title ?? '');
+      if (refExists(`refs/heads/${name}`)) fail(`loopwright: branch: ${name} already exists; give another name`);
+      gitOut(['switch', '-c', name]);
+      state.branch = name;
+      note(state, 'branch', name);
+      writeState(dir, id, state);
+      headerResult([setHeader(join(dir, state.task), 'worktree', `${gitTopLevel(cwd)} (branch ${name})`)]);
+      process.stdout.write(`switched to ${name}\n`);
       break;
     }
     case 'verdict': {
@@ -1099,11 +1184,7 @@ try {
         base = ['origin/HEAD', 'main', 'master'].find(refExists) ?? 'HEAD';
       }
       const main = mainWorktreeRoot(cwd);
-      const slug =
-        title
-          .toLowerCase()
-          .replace(/[^\p{L}\p{N}]+/gu, '-')
-          .replace(/^-+|-+$/g, '') || 'task';
+      const slug = titleSlug(title);
       let name;
       let folder;
       for (let n = 1; ; n++) {
@@ -1374,7 +1455,7 @@ try {
     }
     default:
       fail(
-        'loopwright: usage: lw.mjs <dir|start|set|add|mark|edit|section|stage|reopen|lock|check-locks|accept-locks|keep-base|fingerprint|commit|verdict|review-diff|await-user|resume|park|explore|status|config|brief|tasks|adopt|worktree|carry|effort|done>',
+        'loopwright: usage: lw.mjs <dir|start|set|add|mark|edit|section|stage|reopen|lock|check-locks|accept-locks|keep-base|fingerprint|commit|branch|verdict|review-diff|await-user|resume|park|explore|status|config|brief|tasks|adopt|worktree|carry|effort|done>',
       );
   }
 } catch (err) {

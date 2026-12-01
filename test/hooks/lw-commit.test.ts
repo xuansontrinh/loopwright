@@ -11,6 +11,7 @@ function taskRepo(): string {
   const repo = makeRepo();
   git(repo, ['config', 'user.name', 'Test']);
   git(repo, ['config', 'user.email', 't@example.com']);
+  git(repo, ['switch', '-q', '-c', 'work']);
   runLw(repo, ['start', TASK]);
   return repo;
 }
