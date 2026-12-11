@@ -19,7 +19,7 @@ export interface LoopwrightConfig {
 
 export const DEFAULT_CONFIG: LoopwrightConfig = {
   maxFixRounds: 3,
-  crossAgentReview: 'off',
+  crossAgentReview: 'codex',
   simplify: true,
   docsDir: 'docs/agents',
   protectedBranches: [],
@@ -37,7 +37,7 @@ export const DEFAULT_CONFIG: LoopwrightConfig = {
       implementer: 'sonnet',
       reviewer: 'gpt',
     },
-    crossAgentReviewer: { claude: 'opus', codex: 'inherit' },
+    crossAgentReviewer: { claude: 'opus', codex: 'gpt-6.2-astra' },
   },
 };
 

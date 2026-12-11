@@ -45,6 +45,9 @@ Releases: `main` is PR-only. Release = merged PR bumping `package.json` `version
 - Content phrase assertions live in `test/content.test.ts` and `test/agents.test.ts`. Change them with any `content/` wording change.
 - Rules shared by the tester, implementer and reviewer live once in `content/prompts/standards.md`; agent files and skills point to it and never copy a rule. Its test phrases live in `test/standards-content.test.ts`.
 - Commits and PRs made in this repo follow `content/prompts/commit-and-pr.md`: short, plain, no task ids.
+- Work found along the way that does not belong in the task becomes a GitHub issue in this repo (`gh issue create`, text on stdin through a quoted heredoc, written by `content/prompts/commit-and-pr.md`), not a `/loopwright-park` stub: a stub lives only in one checkout's ignored `.loopwright/` and nobody else sees it. This rule is for loopwright itself only; `content/` keeps Park for every other repo.
+- Fake output of an external CLI in tests (such as `codex doctor --json` or `codex debug models`) is copied from a real run, never written from docs or memory: guessed shapes passed every test while the real CLI crashed the code.
+- Run one full `npm test` at a time: two suites at once (parallel reviewers, a second worktree) make the 5-second test timeouts fail and look like real failures.
 - Which branches loopwright commits on is decided only by the state tool's commit check and described only in `docs/configuration.md` ("Where commits are made"); the Review and Done skills point to `content/prompts/blocked-branch.md`, and no skill or other doc lists branch names.
 - Hook tests that run `lw.mjs commit` switch to a working branch first: `makeRepo()` creates a repo on main, where commits are refused.
 - Files under `content/` ship to every user's repo: never write "this repo" in them to mean loopwright; write "loopwright itself".

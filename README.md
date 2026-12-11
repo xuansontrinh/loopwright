@@ -94,6 +94,7 @@ Run a single stage, or the whole loop with `flow`. In Codex, use `$` instead of 
 | Hook enforcement (locked-test guard, stop gate, context restore, plus compaction instructions and the question check on Claude Code only) | Supported, tested | WIP: installed, not tested end-to-end | Experimental (`--experimental junie-hooks`, Early Access) |
 | Plain-words rules for messages to you | Supported | WIP: installed, not tested end-to-end | WIP: reads `.agents/skills` |
 | Structured questions | `AskUserQuestion` | Plain-text fallback (numbered options) | Plain-text fallback |
+| Codex as the reviewer instead of the Claude reviewer (falls back to Claude; see `crossAgentReview`) | Supported; untested on Windows, where a failure falls back to the Claude reviewer | Not applicable | Not supported |
 | Cross-agent review (as the reviewer) | Supported, tested | WIP: untested | Not supported |
 | Global install | Supported, tested | WIP: installed, not tested end-to-end | WIP: `~/.junie/agents` |
 

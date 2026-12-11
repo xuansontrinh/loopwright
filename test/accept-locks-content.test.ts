@@ -40,6 +40,7 @@ describe('review skill accepts re-locks and restarts', () => {
     const dismissal = lines(review, 'accept-locks', /dismiss/i, /reason/i);
     expect(dismissal.length).toBeGreaterThan(0);
     expect(dismissal.some((l) => /re-lock|restart/i.test(l))).toBe(true);
+    expect(dismissal.some((l) => /unlock/i.test(l))).toBe(true);
   });
 
   it('still asks about other undecided findings', () => {

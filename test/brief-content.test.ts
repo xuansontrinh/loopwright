@@ -14,7 +14,8 @@ const setupOf = (name: string) => skill(name).split('## Setup')[1]!.split('\n## 
 describe('stage skills read their state with one brief call', () => {
   it.each(['test', 'build', 'review', 'done'])('%s setup calls brief once and not dir, status or config', (stage) => {
     const setup = setupOf(stage);
-    expect(setup.split('lw.mjs" brief').length - 1).toBe(1);
+    // Review gives one brief line per tool: Claude Code passes --tool claude, Codex and Junie do not.
+    expect(setup.split('lw.mjs" brief').length - 1).toBe(stage === 'review' ? 2 : 1);
     expect(setup).not.toMatch(/lw\.mjs" (dir|status|config)\b/);
   });
 

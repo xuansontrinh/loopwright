@@ -84,7 +84,12 @@ export const settingValue = (text, key) => new RegExp(`^${ICON_PREFIX}${key}:[ \
 /** Hooks sit in `<loopwright home>/hooks`, the prompts beside them. */
 export const USER_MESSAGES_RULES = fileURLToPath(new URL('../prompts/user-messages.md', import.meta.url));
 
-const MAX_BUFFER = 1024 * 1024 * 1024;
+/** The `await-user` reason the Review skill gives while Codex runs: a wait for a background task, not for the user. */
+export const CODEX_REVIEW_WAIT = 'codex review running';
+export const CODEX_REVIEW_WAIT_NOTE =
+  'A background Codex review (lw.mjs codex-review) is running: no user answer is pending. Resume when its completion notice arrives (run lw.mjs resume).';
+
+export const MAX_BUFFER = 1024 * 1024 * 1024;
 
 function git(cwd, args) {
   return execFileSync('git', args, { cwd, stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8' }).trim();
@@ -216,22 +221,35 @@ export function fingerprint(cwd, baseCommit) {
   return h.digest('hex');
 }
 
+/** A folder as one entry of GIT_ALTERNATE_OBJECT_DIRECTORIES, a path list split at ':' (';' on Windows) unless an entry is double-quoted. */
+export const alternateObjects = (folder) => JSON.stringify(folder);
+
 /** Tree id of the working tree as it is now: the files in the user's index (force-added ignored files too) plus
  * untracked files that are not ignored, the same set the fingerprint covers. Built in a temporary index seeded from a
- * copy of the user's index (or HEAD when there is none), so the user's index and working tree are never written. */
-export function workingTree(cwd) {
+ * copy of the user's index (or HEAD when there is none), so the user's index and working tree are never written.
+ * With `objects` (a writable folder), new objects go there and the repository's own are only read, for a caller whose
+ * sandbox keeps `.git/objects` read-only; the tree id is then valid only with `objects` as an alternate. */
+export function workingTree(cwd, objects) {
   const top = gitTopLevel(cwd);
   // A linked worktree's index lives under .git/worktrees/<name>/; git prints the path relative to `top`.
   const userIndex = resolve(top, git(top, ['rev-parse', '--git-path', 'index']));
   const tmp = mkdtempSync(join(tmpdir(), 'lw-index-'));
   const index = join(tmp, 'index');
+  const objectEnv = objects
+    ? {
+        GIT_OBJECT_DIRECTORY: objects,
+        GIT_ALTERNATE_OBJECT_DIRECTORIES: alternateObjects(
+          resolve(top, git(top, ['rev-parse', '--git-path', 'objects'])),
+        ),
+      }
+    : {};
   const run = (args) =>
     execFileSync('git', args, {
       cwd: top,
       encoding: 'utf8',
       maxBuffer: MAX_BUFFER,
       stdio: ['ignore', 'pipe', 'pipe'],
-      env: { ...process.env, GIT_INDEX_FILE: index },
+      env: { ...process.env, ...objectEnv, GIT_INDEX_FILE: index },
     }).trim();
   try {
     if (existsSync(userIndex)) {

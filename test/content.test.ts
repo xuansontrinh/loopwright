@@ -219,7 +219,7 @@ describe('content', () => {
         '{{LW_HOME}}/prompts/reviewer.md',
         '{{LW_HOME}}/schemas/verdict.json',
         'structured_output',
-        'LOOPWRIGHT_HOOKS=off codex exec --sandbox read-only --output-schema',
+        'lw.mjs" codex-review',
         'LOOPWRIGHT_HOOKS=off claude -p',
         '--effort',
         '--json-schema',
@@ -232,7 +232,6 @@ describe('content', () => {
         '--allowedTools',
         '--disallowedTools',
         ' -- "$PROMPT"',
-        '-o ',
         'sandbox',
       ],
       'loopwright-done': ['AGENTS.md', 'docs/agents', '@AGENTS.md', 'set status done', 'lw.mjs" done', 'rejected'],
@@ -277,7 +276,7 @@ describe('cross-agent rename', () => {
 
   it('docs use the new keys and README the support-table label', () => {
     const r = readFileSync(root + 'README.md', 'utf8') + readFileSync(root + 'docs/configuration.md', 'utf8');
-    expect(r).toContain('"crossAgentReview": "off"');
+    expect(r).toContain('"crossAgentReview": "codex"');
     expect(r).toContain('"crossAgentReviewer"');
     expect(r).toContain('Cross-agent review');
   });

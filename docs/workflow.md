@@ -107,9 +107,10 @@ flowchart TD
     simp -- "no" --> blind
     simplify --> blind["Round 1: blind pass over the whole diff.<br/>Later rounds: the changes since the last review,<br/>plus a check that the earlier findings are fixed.<br/>Runs checks, re-hashes locked tests"]
     blind --> two{"two-pass on?"}
+    blind -.-> codex["On Claude Code with Codex ready, Codex runs each<br/>verdict pass instead of the Claude reviewer;<br/>on any Codex failure the Claude reviewer runs it"]
     two -- "yes" --> second["Second pass: reviewer verifies the<br/>implementer's claims"]
     two -- "no" --> cross
-    second --> cross{"crossAgentReview set?"}
+    second --> cross{"Headless cross-agent<br/>review set?"}
     cross -- "yes" --> xa["Headless review by the other CLI.<br/>A missing or failing CLI is skipped, never blocks"]
     cross -- "no" --> merge
     xa --> merge["Merge verdicts: union of blocking,<br/>union of undecided, sum of dropped"]
