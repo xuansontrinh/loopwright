@@ -1,6 +1,6 @@
 {
   "maxFixRounds": 3,
-  "crossAgentReview": "off",
+  "crossAgentReview": "codex",
   "simplify": true,
   "docsDir": "docs/agents",
   "protectedBranches": [],
@@ -25,7 +25,7 @@
     },
     "crossAgentReviewer": {
       "claude": "opus",
-      "codex": "inherit"
+      "codex": "gpt-6.2-astra"
     }
   }
 }

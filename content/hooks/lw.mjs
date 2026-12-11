@@ -1,15 +1,30 @@
 #!/usr/bin/env node
 // Loopwright state tool. Usage: node lw.mjs <cmd> [args]
-import { copyFileSync, existsSync, readFileSync, readdirSync, mkdirSync, unlinkSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
-import { execFileSync, spawnSync } from 'node:child_process';
+import {
+  copyFileSync,
+  existsSync,
+  lstatSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  readlinkSync,
+  rmSync,
+  mkdirSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
+import { basename, delimiter, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { isatty } from 'node:tty';
 import { fileURLToPath } from 'node:url';
 import {
+  CODEX_REVIEW_WAIT,
   ICON_PREFIX,
+  MAX_BUFFER,
   PROFILES,
   TASK_FILE_ICONS,
+  alternateObjects,
   fingerprint,
   gitTopLevel,
   loopwrightDir,
@@ -53,6 +68,7 @@ const note = (state, event, detail, extra) => {
   (state.history ??= []).push({ event, detail, ...extra, at: new Date().toISOString() });
 };
 const out = (v) => process.stdout.write(JSON.stringify(v, null, 2) + '\n');
+const warn = (msg) => process.stderr.write(`${msg}\n`);
 
 function flag(args, name) {
   const i = args.indexOf(name);
@@ -68,6 +84,9 @@ const seedConfig = () => {
   const user = join(homedir(), '.config', 'loopwright', 'config.json');
   return existsSync(user) ? user : fileURLToPath(new URL('./default-config.json', import.meta.url));
 };
+
+const defaultConfig = () =>
+  JSON.parse(readFileSync(fileURLToPath(new URL('./default-config.json', import.meta.url)), 'utf8'));
 
 /** Create <worktree>/.loopwright/ (global installs, fresh clones, new worktrees). Only the main checkout holds config.json. */
 function scaffold(dir, withConfig) {
@@ -160,6 +179,319 @@ function effortFor(role, badProfile = fail, flagged) {
   return PROFILES[name][role];
 }
 
+// Facts about the Codex CLI used below: https://developers.openai.com/codex/cli/reference (`codex exec` flags --sandbox,
+// --output-schema, -o, -m, -c; `codex doctor --json`; `codex debug models`) and
+// https://developers.openai.com/codex/config-reference (model_reasoning_effort, shell_environment_policy.exclude).
+const IS_WINDOWS = process.platform === 'win32';
+
+/** The codex file on PATH (with PATHEXT's extensions on Windows), or null. */
+function findCodex() {
+  const exts = IS_WINDOWS ? (process.env.PATHEXT ?? '.EXE;.CMD').split(';') : [''];
+  for (const dir of (process.env.PATH ?? '').split(delimiter))
+    for (const ext of exts) if (existsSync(join(dir, `codex${ext}`))) return join(dir, `codex${ext}`);
+  return null;
+}
+
+/**
+ * [command, args, options] that start codex; throws with code ENOENT when it is not installed. An npm install exposes it
+ * on Windows as codex.cmd, which Node starts only through a shell:
+ * https://nodejs.org/api/child_process.html#spawning-bat-and-cmd-files-on-windows
+ * cmd.exe expands %name% even inside double quotes, so such an argument is refused there instead of quoted.
+ */
+function codexCommand(args) {
+  if (!IS_WINDOWS) return ['codex', args, {}];
+  const file = findCodex();
+  if (!file) throw Object.assign(new Error('codex not found on PATH'), { code: 'ENOENT' });
+  if (!/\.(cmd|bat)$/i.test(file)) return [file, args, {}];
+  const percent = args.find((a) => a.includes('%'));
+  if (percent) throw new Error(`an argument for codex.cmd holds %, which cmd.exe would expand: ${percent}`);
+  return [`"${file}" ${args.map((a) => `"${a.replaceAll('"', '\\"')}"`).join(' ')}`, [], { shell: true }];
+}
+
+/** A short codex call (`doctor`, `debug models`); `debug models` prints over 1 MB, past Node's default maxBuffer. */
+function codexSync(args) {
+  try {
+    const [command, argv, shell] = codexCommand(args);
+    return spawnSync(command, argv, { ...shell, cwd, encoding: 'utf8', timeout: 30_000, maxBuffer: MAX_BUFFER });
+  } catch (error) {
+    return { error };
+  }
+}
+
+/** Why Codex cannot be the reviewer right now, or null when `codex doctor` shows credentials and the provider fine. */
+function codexNotReady() {
+  const r = codexSync(['doctor', '--json']);
+  if (r.error?.code === 'ENOENT') return 'codex not found on PATH';
+  if (r.error?.code === 'ETIMEDOUT') return 'codex doctor timed out after 30 seconds';
+  if (r.error) return `codex doctor failed: ${r.error.message}`;
+  if (r.status !== 0) return `codex doctor failed (exit ${r.status ?? r.signal})`;
+  let checks;
+  try {
+    checks = JSON.parse(r.stdout).checks;
+  } catch {
+    return 'codex doctor output is not valid JSON';
+  }
+  // codex-cli 0.173.0 keys the checks by id; a list of {id, status} is read too.
+  const status = (id) => (Array.isArray(checks) ? checks.find((c) => c?.id === id) : checks?.[id])?.status;
+  if (status('auth.credentials') !== 'ok') return 'codex auth credentials are not ok';
+  if (status('network.provider_reachability') !== 'ok') return 'codex provider is not reachable';
+  return null;
+}
+
+const CODEX_EFFORTS = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'];
+const versionOf = (slug) => (/\d+(?:\.\d+)*/.exec(slug)?.[0] ?? '0').split('.').map(Number);
+const newerFirst = (a, b) => {
+  const [x, y] = [versionOf(a.slug), versionOf(b.slug)];
+  for (let i = 0; i < Math.max(x.length, y.length); i++)
+    if ((x[i] ?? 0) !== (y[i] ?? 0)) return (y[i] ?? 0) - (x[i] ?? 0);
+  return 0;
+};
+
+/**
+ * The Codex model and reasoning effort for the reviewer, or `why` it cannot review: the configured model when
+ * `codex debug models` lists it, else the newest astra model; the profile's effort, else the nearest lower one the
+ * model supports. `inherit` keeps Codex's own model and checks nothing.
+ */
+function codexSettings(configured, profileEffort) {
+  const wanted = profileEffort === 'max' ? 'xhigh' : profileEffort;
+  if (configured === 'inherit') return { effort: wanted };
+  const r = codexSync(['debug', 'models']);
+  if (r.error || r.status !== 0)
+    return { why: `codex debug models failed: ${r.error?.message ?? `exit ${r.status ?? r.signal}`}` };
+  let models;
+  try {
+    models = JSON.parse(r.stdout).models;
+  } catch {
+    models = undefined;
+  }
+  if (!Array.isArray(models)) return { why: 'codex debug models did not print a model list' };
+  const listed = models.filter((m) => typeof m?.slug === 'string');
+  const chosen =
+    listed.find((m) => m.slug === configured) ?? listed.filter((m) => m.slug.includes('astra')).sort(newerFirst)[0];
+  if (!chosen) return { why: `codex lists no astra model (configured: ${configured})` };
+  const levels = (Array.isArray(chosen.supported_reasoning_levels) ? chosen.supported_reasoning_levels : [])
+    .map((l) => CODEX_EFFORTS.indexOf(l?.effort))
+    .filter((i) => i !== -1)
+    .sort((a, b) => a - b);
+  const at = CODEX_EFFORTS.indexOf(wanted);
+  const effort =
+    !levels.length || levels.includes(at) ? wanted : CODEX_EFFORTS[levels.findLast((i) => i < at) ?? levels[0]];
+  return { model: chosen.slug, effort };
+}
+
+/** Which CLI writes the review: Codex when `crossAgentReview` is codex and it is ready, else Claude with the reason. */
+function pickReviewer(cfg, profileEffort) {
+  const why = (cfg.crossAgentReview ?? 'codex') === 'codex' ? codexNotReady() : 'crossAgentReview is not codex';
+  if (why) return { cli: 'claude', reason: why };
+  const model = cfg.models?.crossAgentReviewer?.codex ?? defaultConfig().models.crossAgentReviewer.codex;
+  const settings = codexSettings(model, profileEffort);
+  return settings.why ? { cli: 'claude', reason: settings.why } : { cli: 'codex', reason: 'ready', ...settings };
+}
+
+/** Whether `v` fits `schema`, for the part of JSON Schema schemas/verdict.json uses (type, enum, required, additionalProperties, items, $ref). */
+function fits(v, schema, root = schema) {
+  if (schema.$ref)
+    return fits(
+      v,
+      schema.$ref
+        .split('/')
+        .slice(1)
+        .reduce((s, k) => s[k], root),
+      root,
+    );
+  if (schema.enum && !schema.enum.includes(v)) return false;
+  if (schema.type === 'array') return Array.isArray(v) && v.every((x) => fits(x, schema.items, root));
+  if (schema.type === 'integer') return Number.isInteger(v);
+  if (schema.type !== 'object') return typeof v === schema.type;
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return false;
+  const known = schema.properties ?? {};
+  return (
+    (schema.required ?? []).every((k) => Object.hasOwn(v, k)) &&
+    Object.entries(v).every(([k, x]) =>
+      Object.hasOwn(known, k) ? fits(x, known[k], root) : schema.additionalProperties !== false,
+    )
+  );
+}
+
+// A TOML array of strings, comments allowed between its items.
+const TOML_LIST = String.raw`\[((?:\s|,|#[^\n]*|"(?:[^"\\]|\\.)*"|'[^']*')*)\]`;
+
+/**
+ * The shell_environment_policy.exclude patterns the Codex config files in `files` write: `-c` replaces the whole list,
+ * so they are carried over. Read in the three TOML forms a user writes: under its table header, as a dotted key, inline.
+ */
+function configExcludes(files) {
+  return files.flatMap((file) => {
+    if (!existsSync(file)) return [];
+    const text = readFileSync(file, 'utf8');
+    const table = text.split(/^\[shell_environment_policy\][ \t]*(?:#.*)?$/m)[1]?.split(/^\[/m)[0] ?? '';
+    const sp = String.raw`^[ \t]*shell_environment_policy[ \t]*`;
+    return [
+      [table, String.raw`^[ \t]*exclude[ \t]*=[ \t]*`],
+      [text, String.raw`${sp}\.[ \t]*exclude[ \t]*=[ \t]*`],
+      [text, String.raw`${sp}=[ \t]*\{[^}\n]*?\bexclude[ \t]*=[ \t]*`],
+    ].flatMap(([from, key]) => {
+      const list = new RegExp(key + TOML_LIST, 'm').exec(from)?.[1] ?? '';
+      return [...list.matchAll(/#[^\n]*|"((?:[^"\\]|\\.)*)"|'([^']*)'/g)].flatMap((m) => m[1] ?? m[2] ?? []);
+    });
+  });
+}
+
+/** Stop a detached run with the processes it started: one signal to the process group, taskkill /T on Windows. */
+function killTree(pid) {
+  try {
+    if (IS_WINDOWS) spawnSync('taskkill', ['/pid', String(pid), '/T', '/F']);
+    else process.kill(-pid, 'SIGKILL');
+  } catch {
+    // already gone
+  }
+}
+
+/** Run a command (a shell line when `options.shell` is set), killing its process tree after `timeout` ms. Resolves with the end state, never rejects. `input` is fed on stdin; without it stdin is closed. */
+function runKilled(command, argv, options, timeout, input) {
+  return new Promise((done) => {
+    const child = spawn(command, argv, {
+      ...options,
+      stdio: [input === undefined ? 'ignore' : 'pipe', 'ignore', 'pipe'],
+      detached: !IS_WINDOWS,
+    });
+    let stderr = '';
+    let timedOut = false;
+    // Only the tail explains a failure; keeping all of it would cap a verbose run.
+    child.stderr.on('data', (d) => (stderr = (stderr + d).slice(-500)));
+    if (input !== undefined) child.stdin.end(input);
+    const timer = setTimeout(() => {
+      timedOut = true;
+      killTree(child.pid);
+    }, timeout);
+    child.on('error', (error) => {
+      clearTimeout(timer);
+      done({ error });
+    });
+    child.on('close', (status, signal) => {
+      clearTimeout(timer);
+      done({ status, signal, stderr, timedOut });
+    });
+  });
+}
+
+/** The state fields Codex must leave alone, as named in the error. */
+const WATCHED_STATE = ['stage', 'baseCommit', 'lockedTests', 'verdict'];
+
+/**
+ * What Codex must not change while it reviews: the files git sees in the worktree (tracked, and untracked but not
+ * ignored) by content, this task's task file, the watched state fields and the review fingerprint. The state's wait
+ * and stop-gate fields change while the main thread waits, so they are not watched.
+ */
+function reviewWatch(top, { dir, id, state }, verdictFile) {
+  const files = new Map();
+  // Files this run and the state tool write themselves, in case the repository tracks them.
+  const own = [verdictFile, join(dir, state.task)].map((f) => relative(top, f).split(sep).join('/'));
+  const stateDir = relative(top, join(dir, 'state')).split(sep).join('/') + '/';
+  const listed = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], {
+    cwd: top,
+    maxBuffer: MAX_BUFFER,
+  })
+    .toString()
+    .split('\0')
+    .filter((p) => p && !own.includes(p) && !p.startsWith(stateDir));
+  for (const p of new Set(listed)) {
+    const file = join(top, p);
+    let seen = 'absent';
+    try {
+      const st = lstatSync(file);
+      if (st.isSymbolicLink()) seen = `link ${readlinkSync(file)}`;
+      // Git tracks the owner's executable bit, which the byte hash does not show.
+      else if (st.isFile()) seen = `${sha256File(file)} ${st.mode & 0o100}`;
+      else seen = 'other';
+    } catch (err) {
+      if (err.code !== 'ENOENT' && err.code !== 'ENOTDIR') throw err;
+    }
+    files.set(p, seen);
+  }
+  const taskFile = join(dir, state.task);
+  const now = readState(dir, id);
+  return {
+    files,
+    task: existsSync(taskFile) ? readFileSync(taskFile, 'utf8') : null,
+    state: Object.fromEntries(WATCHED_STATE.map((k) => [k, JSON.stringify(now?.[k])])),
+    fingerprint: fingerprint(cwd, state.baseCommit),
+  };
+}
+
+/** Where `after` differs from `before`, named for the error; empty when Codex changed nothing. */
+function reviewChanges(before, after, task) {
+  const paths = [...new Set([...before.files.keys(), ...after.files.keys()])].sort();
+  return [
+    ...paths.filter((p) => before.files.get(p) !== after.files.get(p)),
+    ...(before.task !== after.task ? [`.loopwright/${task} (task file)`] : []),
+    ...WATCHED_STATE.filter((k) => before.state[k] !== after.state[k]).map((k) => `state ${k}`),
+    ...(before.fingerprint !== after.fingerprint ? ['review fingerprint'] : []),
+  ];
+}
+
+/** The whole Codex review in the worktree: `codex exec`, then the verdict as one result, never a thrown error. */
+async function codexReview(prompt, active) {
+  const { dir } = active;
+  const schemaFile = fileURLToPath(new URL('../schemas/verdict.json', import.meta.url));
+  const verdictFile = join(dir, 'codex-review.json');
+  const timeout = Number(process.env.LOOPWRIGHT_CODEX_TIMEOUT_MS) || 20 * 60_000;
+  const top = gitTopLevel(cwd);
+  try {
+    const reviewer = pickReviewer(configOrDefault('codex-review'), effortFor('reviewer', warn));
+    if (reviewer.cli !== 'codex') return { error: `codex cannot review: ${reviewer.reason}` };
+    rmSync(verdictFile, { force: true });
+    // The user's config and the repository's both carry exclusions; Codex takes the nearer list, so keep both.
+    const excludes = configExcludes([
+      join(process.env.CODEX_HOME ?? join(homedir(), '.codex'), 'config.toml'),
+      join(top, '.codex/config.toml'),
+    ]);
+    const before = reviewWatch(top, active, verdictFile);
+    const [command, argv, shell] = codexCommand([
+      'exec',
+      '--sandbox',
+      'workspace-write',
+      '--output-schema',
+      schemaFile,
+      '-o',
+      verdictFile,
+      ...(reviewer.model ? ['-m', reviewer.model] : []),
+      ...(reviewer.effort ? ['-c', `model_reasoning_effort=${reviewer.effort}`] : []),
+      // Codex's own hooks see LOOPWRIGHT_HOOKS=off; the commands it runs must not, or hook tests under it pass silently.
+      '-c',
+      `shell_environment_policy.exclude=${JSON.stringify([...new Set([...excludes, 'LOOPWRIGHT_HOOKS'])])}`,
+      // cmd.exe cannot carry a multi-line prompt, so on Windows it goes on stdin ("-").
+      IS_WINDOWS ? '-' : prompt,
+    ]);
+    const run = await runKilled(
+      command,
+      argv,
+      { ...shell, cwd: top, env: { ...process.env, LOOPWRIGHT_HOOKS: 'off' } },
+      timeout,
+      IS_WINDOWS ? prompt : undefined,
+    );
+    const changed = reviewChanges(before, reviewWatch(top, active, verdictFile), active.state.task);
+    // A failed or timed-out run can have edited files too; the user is told either way.
+    const edits = changed.length ? `codex changed files during the review: ${changed.join(', ')}` : '';
+    const failed = (message) => ({ error: edits ? `${message}; ${edits}` : message });
+    if (run.timedOut) return failed(`codex timed out after ${Math.round(timeout / 60_000)} minutes`);
+    if (run.error) return failed(`codex could not run: ${run.error.message}`);
+    if (run.status !== 0) return failed(`codex exited ${run.status ?? run.signal}: ${run.stderr.trim()}`);
+    if (edits) return { error: edits };
+    let verdict;
+    try {
+      verdict = JSON.parse(readFileSync(verdictFile, 'utf8'));
+    } catch (err) {
+      return { error: `codex wrote no valid verdict (${err.message})` };
+    }
+    if (!fits(verdict, JSON.parse(readFileSync(schemaFile, 'utf8'))))
+      return { error: 'codex wrote JSON that is not a verdict' };
+    return { verdict };
+  } catch (err) {
+    return { error: `codex review could not start: ${err.message}` };
+  }
+}
+
 /**
  * Set `key: value` in the task file header (the text before the first `## `). The body is never touched,
  * and the file's line endings are kept. Returns null when written, else why not (nothing is written then).
@@ -228,6 +560,8 @@ function trailSteps(history, state, finished) {
 /** The progress block lines: a Now line, then the step trail. Facts come from what the tool recorded in the history. */
 function progressLines(state, text) {
   const { finished: done, failed, running, paused, back } = TASK_FILE_ICONS.progress;
+  // A background Codex review waits on a completion notice, not on the user.
+  const userWait = state.awaitingUser && state.awaitingUser !== CODEX_REVIEW_WAIT;
   const head = text.split(/^## /m)[0];
   const all = state.history ?? [];
   // A forced restart of the same task keeps the trail; only a start of another task begins an empty one.
@@ -240,7 +574,7 @@ function progressLines(state, text) {
   const mark = (s, isLast) => {
     if (s.pass === false) return failed;
     if (!isLast || finished) return done;
-    return s.pass ? done : state.awaitingUser ? paused : running;
+    return s.pass ? done : userWait ? paused : running;
   };
   const shown = steps.map(
     (s, i) => `${s.back ? `${back} ` : ''}${capital(s.stage)} ${mark(s, i === steps.length - 1)}`,
@@ -253,7 +587,7 @@ function progressLines(state, text) {
     if (!line) trail.push((line = { label, steps: [] }));
     line.steps.push(shown[i]);
   });
-  const planMark = steps.length ? done : state.awaitingUser ? paused : running;
+  const planMark = steps.length ? done : userWait ? paused : running;
   const sliced = trail.some((t) => t.label);
   const lines = sliced
     ? [
@@ -287,14 +621,14 @@ function progressLines(state, text) {
     state.stage === 'build' && own.at(-1)?.detail.startsWith('fail')
       ? `fix round ${own.filter((e) => e.detail.startsWith('fail')).length}${cap ? ` of ${cap}` : ''}`
       : null,
-    state.awaitingUser ? `waiting for you (${state.awaitingUser})` : null,
+    userWait ? `waiting for you (${state.awaitingUser})` : state.awaitingUser || null,
     prev
       ? `${sliceName(prev.slice)} passed ${prevRounds ? `after ${prevRounds} fix round${prevRounds === 1 ? '' : 's'}` : 'with no fix rounds'}`
       : null,
   ].filter(Boolean);
   const now = finished
     ? `**All stages finished** ${done}`
-    : `**Now: ${capital(state.stage)}${where}**${facts.map((f) => ` · ${f}`).join('')} ${state.awaitingUser ? paused : running}`;
+    : `**Now: ${capital(state.stage)}${where}**${facts.map((f) => ` · ${f}`).join('')} ${userWait ? paused : running}`;
   return [now, '', ...lines.map((l) => `${l}  `)];
 }
 
@@ -358,6 +692,16 @@ const readConfig = () => {
   const file = main && join(main, 'config.json');
   return JSON.parse(readFileSync(file && existsSync(file) ? file : seedConfig(), 'utf8'));
 };
+
+/** config.json, or the shipped default with a warning on stderr when it is unreadable: a stage's setup goes on without it. */
+function configOrDefault(command) {
+  try {
+    return readConfig();
+  } catch (err) {
+    warn(`loopwright: config.json unreadable (${err.message}); ${command} uses the default config`);
+    return defaultConfig();
+  }
+}
 
 const gitOut = (args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 
@@ -520,7 +864,7 @@ function requireWorkingBranch() {
 
 /**
  * Re-locks and restarts that the history flags for the user's attention, and the ones an `accept-locks` took out.
- * Re-locking an existing lock after a build could launder an implementer's edit; first-time locks in later slices are legitimate.
+ * Re-locking an existing lock after a build could launder an implementer's edit, and so could unlocking it; first-time locks in later slices are legitimate.
  * A reopen covers re-locks until the next Build starts, but only when the history reads
  * await-user, resume, reopen with nothing between (the pair the skills run around the user's answer
  * to going back); any other reopen is ignored. A faked triple is not detected.
@@ -564,7 +908,7 @@ function lockFlags(history = []) {
         accepted.push({ path: e.detail, reason: e.reason });
       }
     }
-    if (e.event !== 'lock') continue;
+    if (e.event !== 'lock' && e.event !== 'unlock') continue;
     if (seen.get(e.detail) === true) {
       if (reopenReason !== null) {
         if (!relockedAfterReopen.some((r) => r.path === e.detail))
@@ -574,7 +918,8 @@ function lockFlags(history = []) {
         if (!lockedAfterBuild.includes(e.detail)) lockedAfterBuild.push(e.detail);
       }
     }
-    seen.set(e.detail, false);
+    if (e.event === 'unlock') seen.delete(e.detail);
+    else seen.set(e.detail, false);
   }
   return { lockedAfterBuild, relockedAfterReopen, forcedRestartAfterBuild, accepted };
 }
@@ -878,6 +1223,20 @@ try {
       out(state.lockedTests);
       break;
     }
+    case 'unlock': {
+      // For a locked file the tester deleted on purpose: the lock would report it missing for good.
+      if (rest.length === 0) fail('loopwright: usage: unlock <paths...>');
+      const { dir, id, state } = requireState();
+      if (state.stage !== 'test') fail('loopwright: unlock only works in stage test');
+      const paths = rest.map((p) => repoRelative(cwd, p));
+      const notLocked = paths.filter((p) => !state.lockedTests.some((l) => l.path === p));
+      if (notLocked.length) fail(`loopwright: unlock: not locked: ${notLocked.join(', ')}`);
+      state.lockedTests = state.lockedTests.filter((l) => !paths.includes(l.path));
+      for (const p of paths) note(state, 'unlock', p);
+      writeState(dir, id, state);
+      out(state.lockedTests);
+      break;
+    }
     case 'check-locks': {
       const { state } = requireState();
       const top = gitTopLevel(cwd);
@@ -1009,27 +1368,37 @@ try {
       if (!snapshot) fail('loopwright: no reviewed snapshot; run a full review');
       // Numstat, not stat: git cuts long paths to `...` when stdout is not a terminal, and the paths are reused.
       // Stdout streams straight through, so a large diff never fills a buffer. Paths are relative to the worktree root.
-      execFileSync(
-        'git',
-        [
-          '--no-pager',
-          '-c',
-          'core.quotePath=false',
-          'diff',
-          '--src-prefix=a/',
-          '--dst-prefix=b/',
-          '--no-color',
-          '--no-ext-diff',
-          '--no-textconv',
-          '--no-renames',
-          ...(stat ? ['--numstat'] : []),
-          snapshot.tree,
-          workingTree(cwd),
-          '--',
-          ...rest,
-        ],
-        { cwd: gitTopLevel(cwd), stdio: ['ignore', 'inherit', 'pipe'] },
-      );
+      // The working tree's objects go to a temporary folder, because a Codex reviewer's sandbox keeps `.git/objects` read-only.
+      const objects = mkdtempSync(join(tmpdir(), 'lw-objects-'));
+      try {
+        execFileSync(
+          'git',
+          [
+            '--no-pager',
+            '-c',
+            'core.quotePath=false',
+            'diff',
+            '--src-prefix=a/',
+            '--dst-prefix=b/',
+            '--no-color',
+            '--no-ext-diff',
+            '--no-textconv',
+            '--no-renames',
+            ...(stat ? ['--numstat'] : []),
+            snapshot.tree,
+            workingTree(cwd, objects),
+            '--',
+            ...rest,
+          ],
+          {
+            cwd: gitTopLevel(cwd),
+            stdio: ['ignore', 'inherit', 'pipe'],
+            env: { ...process.env, GIT_ALTERNATE_OBJECT_DIRECTORIES: alternateObjects(objects) },
+          },
+        );
+      } finally {
+        rmSync(objects, { recursive: true, force: true });
+      }
       break;
     }
     case 'await-user': {
@@ -1244,7 +1613,7 @@ try {
     case 'brief': {
       // One call for a stage's setup: what `dir`, `status`, `config` and `effort <role>` told it, minus the history.
       // A bad profile or an unreadable config.json costs only that field (warned on stderr), not the whole brief.
-      const warn = (msg) => process.stderr.write(`${msg}\n`);
+      const tool = flag(rest, '--tool');
       const effort =
         rest[0] === undefined ? undefined : effortFor(rest[0], (msg) => warn(`${msg}; brief has no effort`));
       const dir = loopwrightDir(cwd);
@@ -1256,14 +1625,10 @@ try {
         (e) => e.event === 'stage' && (e.detail === 'build' || e.detail === 'review'),
       );
       const reopen = history.findLast((e, i) => e.event === 'reopen' && i > lastScoped);
-      let cfg;
-      try {
-        cfg = readConfig();
-      } catch (err) {
-        warn(`loopwright: config.json unreadable (${err.message}); brief uses the default config`);
-        cfg = JSON.parse(readFileSync(fileURLToPath(new URL('./default-config.json', import.meta.url)), 'utf8'));
-      }
-      const { maxFixRounds, crossAgentReview, docsDir, models } = cfg;
+      const cfg = configOrDefault('brief');
+      const { maxFixRounds, docsDir, models } = cfg;
+      const crossAgentReview = cfg.crossAgentReview ?? 'codex';
+      const reviewer = tool === 'claude' && rest[0] === 'reviewer' ? pickReviewer(cfg, effort) : undefined;
       const flags = lockFlags(history);
       const flaggedLocks =
         flags.lockedAfterBuild.length || flags.forcedRestartAfterBuild
@@ -1310,7 +1675,15 @@ try {
           crossAgentReviewer: models?.crossAgentReviewer,
         },
         effort,
+        reviewer,
       });
+      break;
+    }
+    case 'codex-review': {
+      // The whole Codex review in one call, so the skill never assembles the codex exec line itself.
+      const prompt = readInput();
+      if (!prompt.trim()) fail('loopwright: codex-review takes the reviewer prompt on stdin');
+      out(await codexReview(prompt, requireState()));
       break;
     }
     case 'effort': {
@@ -1455,7 +1828,7 @@ try {
     }
     default:
       fail(
-        'loopwright: usage: lw.mjs <dir|start|set|add|mark|edit|section|stage|reopen|lock|check-locks|accept-locks|keep-base|fingerprint|commit|branch|verdict|review-diff|await-user|resume|park|explore|status|config|brief|tasks|adopt|worktree|carry|effort|done>',
+        'loopwright: usage: lw.mjs <dir|start|set|add|mark|edit|section|stage|reopen|lock|unlock|check-locks|accept-locks|keep-base|fingerprint|codex-review|commit|branch|verdict|review-diff|await-user|resume|park|explore|status|config|brief|tasks|adopt|worktree|carry|effort|done>',
       );
   }
 } catch (err) {

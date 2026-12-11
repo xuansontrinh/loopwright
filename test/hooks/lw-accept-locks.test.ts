@@ -12,8 +12,8 @@ const brief = (repo: string) => JSON.parse(runLw(repo, ['brief', 'reviewer']).st
 const historyLength = (repo: string) => JSON.parse(runLw(repo, ['status']).stdout).history.length;
 const stateOf = (repo: string) => runLw(repo, ['status']).stdout;
 
-/** A task whose a.txt is locked, Build has begun, and a.txt was then re-locked after changing it. */
-function relocked(): string {
+/** A task whose a.txt is locked, Build has begun, and a.txt was then re-locked after changing it, or unlocked. */
+function relocked(operation: 'lock' | 'unlock' = 'lock'): string {
   const repo = makeRepo();
   runLw(repo, ['start', TASK]);
   runLw(repo, ['stage', 'test']);
@@ -21,7 +21,7 @@ function relocked(): string {
   runLw(repo, ['stage', 'build']);
   runLw(repo, ['stage', 'test']);
   writeFileSync(join(repo, 'a.txt'), 'rewritten\n');
-  runLw(repo, ['lock', 'a.txt']);
+  runLw(repo, [operation, 'a.txt']);
   runLw(repo, ['stage', 'build']);
   return repo;
 }
@@ -39,18 +39,22 @@ function restarted(): string {
 }
 
 describe('accept-locks takes flagged items out of check-locks', () => {
-  it('a named re-locked path leaves lockedAfterBuild and is listed under accepted with its reason', () => {
-    const repo = relocked();
-    expect(locks(repo).lockedAfterBuild).toEqual(['a.txt']);
-    const r = runLw(repo, ['accept-locks', '--reason', REASON, 'a.txt']);
-    expect(r.code).toBe(0);
-    const after = checkLocks(repo);
-    expect(after.code).toBe(0);
-    const out = JSON.parse(after.stdout);
-    expect(out.ok).toBe(true);
-    expect(out.lockedAfterBuild).toEqual([]);
-    expect(out.accepted).toEqual([{ path: 'a.txt', reason: REASON }]);
-  });
+  it.each(['lock', 'unlock'] as const)(
+    'a named path changed by %s leaves lockedAfterBuild and is listed under accepted with its reason',
+    (operation) => {
+      const repo = relocked(operation);
+      expect(locks(repo).lockedAfterBuild).toEqual(['a.txt']);
+      const r = runLw(repo, ['accept-locks', '--reason', REASON, 'a.txt']);
+      expect(r.code).toBe(0);
+      expect(JSON.parse(r.stdout)).toEqual({ accepted: ['a.txt'], notFlagged: [] });
+      const after = checkLocks(repo);
+      expect(after.code).toBe(0);
+      const out = JSON.parse(after.stdout);
+      expect(out.ok).toBe(true);
+      expect(out.lockedAfterBuild).toEqual([]);
+      expect(out.accepted).toEqual([{ path: 'a.txt', reason: REASON }]);
+    },
+  );
 
   it('accepting a path leaves the forced restart flagged', () => {
     const repo = relocked();

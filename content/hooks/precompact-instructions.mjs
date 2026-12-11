@@ -2,6 +2,8 @@
 // PreCompact hook (Claude Code only): tell compaction what the summary must keep while a task is active.
 // https://code.claude.com/docs/en/hooks.md (PreCompact output): exit 0 with stdout uses the stdout as instructions for the compaction summary.
 import {
+  CODEX_REVIEW_WAIT,
+  CODEX_REVIEW_WAIT_NOTE,
   USER_MESSAGES_RULES,
   allow,
   exitIfHooksOff,
@@ -23,7 +25,8 @@ try {
   if (!state) allow();
 
   const lines = [`loopwright task in progress: ${state.task} (stage: ${state.stage}).`];
-  if (state.awaitingUser) lines.push(`Waiting on the user: ${state.awaitingUser}`);
+  if (state.awaitingUser === CODEX_REVIEW_WAIT) lines.push(CODEX_REVIEW_WAIT_NOTE);
+  else if (state.awaitingUser) lines.push(`Waiting on the user: ${state.awaitingUser}`);
   lines.push(
     'Keep in the summary, word for word where it is a quote:',
     '- the task file path and the stage;',

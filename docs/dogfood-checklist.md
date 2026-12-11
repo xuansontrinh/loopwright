@@ -36,7 +36,7 @@ For each run, check:
 - [ ] Plain words: every message you see (stage updates, questions, the assumption list, the plan, relayed review findings, proposed code cuts, deviations) makes sense without knowing loopwright or the code; a task id such as `AC3` or a term such as "re-lock" never stands alone, and the plain description comes first
 - [ ] Claude Code only, question check: a gate question never reaches you with a bare task id; if the agent tried one, the transcript shows it sent back once and asked again in plain words, and a third attempt after 2 denials in a row goes through
 - [ ] Done proposes `AGENTS.md`/`docs/agents/` edits (each needs approval) and drafts a commit message, then asks whether to commit it at Done; declining leaves the changes in git's index and nothing is pushed; a commit that fails at Done shows git's error and asks retry, skip or commit it yourself
-- [ ] Optional: set `crossAgentReview` to `codex`; both verdicts are reported, and a missing CLI is skipped with a log note
+- [ ] Claude Code with the Codex CLI installed and logged in (`crossAgentReview` `codex`, the default): Review runs Codex instead of the Claude reviewer, and each round line in the review log names the reviewer; without Codex the Claude reviewer runs, with the reason in the log
 
 ### Fix path
 

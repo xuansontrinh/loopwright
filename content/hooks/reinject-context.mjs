@@ -3,6 +3,8 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
+  CODEX_REVIEW_WAIT,
+  CODEX_REVIEW_WAIT_NOTE,
   ICON_PREFIX,
   USER_MESSAGES_RULES,
   allow,
@@ -81,11 +83,13 @@ try {
   } else {
     lines.push(`Stage: ${state.stage}`);
   }
+  const wait =
+    state.awaitingUser === CODEX_REVIEW_WAIT
+      ? `${CODEX_REVIEW_WAIT_NOTE} Then read the result from the task output; if the notice was lost, check whether the codex-review result is in the background task output, then run lw.mjs resume.`
+      : `Waiting on the user: ${state.awaitingUser} — do not proceed until they answer; then run lw.mjs resume.`;
   const closing = [
     `Write every message to the user by ${USER_MESSAGES_RULES}; read it again before your next one.`,
-    state.awaitingUser
-      ? `Waiting on the user: ${state.awaitingUser} — do not proceed until they answer; then run lw.mjs resume.`
-      : (NEXT[state.stage] ?? NEXT.plan),
+    state.awaitingUser ? wait : (NEXT[state.stage] ?? NEXT.plan),
   ];
   const out = [...lines.slice(0, 40 - closing.length), ...closing].join('\n');
 

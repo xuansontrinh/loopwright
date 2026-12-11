@@ -2,6 +2,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { expect } from 'vitest';
 
 export const LW = resolve(__dirname, '../../content/hooks/lw.mjs');
 
@@ -53,10 +54,19 @@ export function scaffoldLoopwright(dir: string): void {
   writeFileSync(join(lw, '.gitignore'), '*\n');
 }
 
-/** Process env with HOME and USERPROFILE pointing at a fresh temp dir, so hooks never read or write the real home. */
+/** Starts a task whose stage is review, with the profile balanced, in `repo`. */
+export function startReviewTask(repo: string): void {
+  writeFileSync(
+    join(repo, '.loopwright/tasks/t.md'),
+    '# T\n\nstatus: active\nstage: review\nprofile: balanced\n\n## Goal\n\nx\n',
+  );
+  expect(runLw(repo, ['start', 'tasks/t.md']).code).toBe(0);
+}
+
+/** Process env with HOME, USERPROFILE and CODEX_HOME pointing into a fresh temp dir, so hooks never read or write the real home or Codex config. */
 export function isolatedEnv(env?: Record<string, string>): NodeJS.ProcessEnv {
   const home = realpathSync.native(mkdtempSync(join(tmpdir(), 'lw-home-')));
-  return { ...process.env, HOME: home, USERPROFILE: home, ...env };
+  return { ...process.env, HOME: home, USERPROFILE: home, CODEX_HOME: join(home, '.codex'), ...env };
 }
 
 export function runLw(cwd: string, args: string[], input?: string, env?: Record<string, string>) {

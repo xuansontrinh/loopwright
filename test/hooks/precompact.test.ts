@@ -67,6 +67,16 @@ describe('compaction instructions hook', () => {
     expect(r.stdout.split('\n')[1]).toBe('Waiting on the user: deviations in build');
   });
 
+  it('says a background Codex review is not a user wait and names resume', () => {
+    const repo = activeTask('review');
+    runLw(repo, ['await-user', 'codex review running']);
+    const out = precompact(repo).stdout;
+    expect(out).not.toContain('Waiting on the user');
+    expect(out).toContain('no user answer is pending');
+    expect(out).toContain('completion notice');
+    expect(out).toContain('lw.mjs resume');
+  });
+
   it('drops the wait line once the user has answered', () => {
     const repo = activeTask('build');
     runLw(repo, ['await-user', 'deviations in build']);

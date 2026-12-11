@@ -7,7 +7,7 @@ Global installs read `~/.config/loopwright/config.json` if you create it (it is 
 ```json
 {
   "maxFixRounds": 3,
-  "crossAgentReview": "off",
+  "crossAgentReview": "codex",
   "simplify": true,
   "docsDir": "docs/agents",
   "protectedBranches": [],
@@ -15,13 +15,14 @@ Global installs read `~/.config/loopwright/config.json` if you create it (it is 
     "claude": { "scout": "opus", "tester": "sonnet", "implementer": "sonnet", "reviewer": "opus" },
     "codex":  { "scout": "inherit", "tester": "inherit", "implementer": "inherit", "reviewer": "inherit" },
     "junie":  { "scout": "opus", "tester": "sonnet", "implementer": "sonnet", "reviewer": "gpt" },
-    "crossAgentReviewer": { "claude": "opus", "codex": "inherit" }
+    "crossAgentReviewer": { "claude": "opus", "codex": "gpt-6.2-astra" }
   }
 }
 ```
 
 - `maxFixRounds`: default fix-round cap; Plan may propose a lower one per task.
-- `crossAgentReview`: `"off"`, `"codex"` or `"claude"`. When set, the review also runs the same reviewer prompt headlessly through the other CLI (`codex exec` or `claude -p`) and both verdicts must pass. A missing or failing CLI is skipped with a note in the review log; it never blocks.
+- `crossAgentReview`: `"off"`, `"codex"` or `"claude"`; the default for new installs is `"codex"` (an existing `config.json` keeps the value it has, and a missing key counts as `"codex"`). On Claude Code, `"codex"` makes Codex write the review verdict instead of the Claude reviewer when the Codex CLI is installed and `codex doctor` shows credentials and the provider fine; otherwise the Claude reviewer runs as a fallback, and so it does for a pass where Codex fails, times out (20 minutes), or returns invalid output. Codex reviews in the same worktree as the Claude reviewer, in a workspace-write sandbox so check commands work. loopwright compares the files git sees (by content), the task file, the state's stage, base commit, locked tests and verdict, and the review fingerprint before and after the run; if Codex changed any of them its verdict is dropped, the changed files are shown, and the Claude reviewer reviews that pass instead. Files git ignores, such as build output, are not compared. Each review log round line names the reviewer that ran. Simplify always uses the Claude reviewer. On Codex and Junie, `"codex"` adds no extra pass; `"claude"` runs the same reviewer prompt headlessly through `claude -p`, and a failing verdict from either reviewer blocks. A missing or failing CLI in that headless pass is skipped with a note in the review log.
+- `models.crossAgentReviewer.codex`: the model Codex uses as the reviewer on Claude Code; the default is `gpt-6.2-astra`. When `codex debug models` does not list it, Review uses the newest other astra model that is listed, and the Claude reviewer reviews instead (with the reason in the review log) when no astra model is listed. `inherit` keeps Codex's own default model and checks nothing. The reasoning effort is the profile's reviewer effort, or the nearest lower one the chosen model supports.
 - `simplify`: `true` or `false`. When `true`, a standard or large task, and every fix, gets a Simplify step at the start of Review: you are asked which proposed cuts to apply. `false` skips it. A missing key counts as `true`.
 - `protectedBranches`: branch names, such as `release` or `develop`, where loopwright never commits (default `[]`; a missing key counts as `[]`). See [Where commits are made](#where-commits-are-made).
 - `docsDir`: where Done puts longer standards docs linked from `AGENTS.md`.
@@ -48,7 +49,7 @@ Efforts per role (scout / tester / implementer / reviewer); profiles never chang
 | `thorough` | high / high / high / high | cross-module or risky work |
 | `deep` | xhigh / xhigh / xhigh / xhigh | major refactors, complex redesigns |
 
-Rationale: implementation tolerates lower effort when acceptance tests pin the behavior, while review is the last gate, so on `lean` and `balanced` the reviewer sits one step above the others. `thorough` ties at `high`: a replay of past reviews found `xhigh` cost about twice as much for the same correctness findings. `deep` ties at `xhigh` because `max` is no better than `xhigh` in practice. On Claude Code, Plan recommends a profile per task in the goal restatement prompt, you confirm it, the scout runs at the profile chosen before it, and it is written as `profile:` in the task file; each subagent spawn passes that `effort` (falling back to the agent file's effort if the spawn rejects it), and the headless cross-agent reviewer follows the profile's reviewer effort. `npx loopwright init|update --profile <name>` sets the install-time default (recorded in the manifest, reused by `update`, used by Plan's fallback and the only setting Junie gets); there is no `profile` config key, `--profile` never writes `config.json`. Changing the profile needs `npx loopwright update --profile <name>`. Codex follows profiles at install time like Junie (`model_reasoning_effort` in `.codex/agents/*.toml`; still WIP and untested). Codex has no per-spawn effort, so the agent file wins, and the effort must be supported by the Codex model.
+Rationale: implementation tolerates lower effort when acceptance tests pin the behavior, while review is the last gate, so on `lean` and `balanced` the reviewer sits one step above the others. `thorough` ties at `high`: a replay of past reviews found `xhigh` cost about twice as much for the same correctness findings. `deep` ties at `xhigh` because `max` is no better than `xhigh` in practice. On Claude Code, Plan recommends a profile per task in the goal restatement prompt, you confirm it, the scout runs at the profile chosen before it, and it is written as `profile:` in the task file; each subagent spawn passes that `effort` (falling back to the agent file's effort if the spawn rejects it), and Codex as the reviewer and the headless cross-agent reviewer follow the profile's reviewer effort. `npx loopwright init|update --profile <name>` sets the install-time default (recorded in the manifest, reused by `update`, used by Plan's fallback and the only setting Junie gets); there is no `profile` config key, `--profile` never writes `config.json`. Changing the profile needs `npx loopwright update --profile <name>`. Codex follows profiles at install time like Junie (`model_reasoning_effort` in `.codex/agents/*.toml`; still WIP and untested). Codex has no per-spawn effort, so the agent file wins, and the effort must be supported by the Codex model.
 
 Caveat: profiles control subagents only. Your main-thread effort (Plan, and the orchestration of every stage) is whatever you set for the session, for example with `/effort`.
 

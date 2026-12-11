@@ -1,9 +1,11 @@
 import { spawnSync } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { isolatedEnv, makeRepo, runLw } from './helpers.js';
 
+const { CODEX_REVIEW_WAIT } = await import(pathToFileURL(resolve(__dirname, '../../content/hooks/lib.mjs')).href);
 const HOOK = resolve(__dirname, '../../content/hooks/reinject-context.mjs');
 const RULES = resolve(__dirname, '../../content/prompts/user-messages.md');
 const TASK = 'tasks/2026-11-08-x.md';
@@ -70,6 +72,22 @@ describe('reinject-context for fix tasks', () => {
     expect(text).toContain('kind: fix');
     expect(text).toContain(ROOT_CAUSE);
     expect(text).toContain('Waiting on the user: sibling gate');
+  });
+
+  it('tells the main thread to resume on the completion notice while a background Codex review runs', () => {
+    const repo = setup(task({}), 'review');
+    runLw(repo, ['await-user', CODEX_REVIEW_WAIT]);
+    const text = reinject(repo);
+    expect(text).toContain('no user answer is pending');
+    expect(text).toContain('completion notice');
+    expect(text).toContain('background task output');
+    expect(text).toMatch(/completion notice arrives \(run lw\.mjs resume\)/);
+    expect(text).not.toContain('Waiting on the user');
+  });
+
+  it('gives the Review skill the same wait reason the context restore recognizes', () => {
+    const skill = readFileSync(resolve(__dirname, '../../content/skills/loopwright-review/SKILL.md'), 'utf8');
+    expect(skill).toContain(`lw.mjs" await-user "${CODEX_REVIEW_WAIT}"`);
   });
 
   it('stays within 40 lines and keeps kind, root cause and next step with many decisions', () => {
