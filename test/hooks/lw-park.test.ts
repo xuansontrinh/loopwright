@@ -133,18 +133,26 @@ describe('lw.mjs park', () => {
     expect(withoutTime(ok.stub)).toBe(`tasks/${localDate()}-Keep-CamelCase_and.dots-(ok).md`);
   });
 
-  it('a repeated title gets -2 and leaves the first file untouched', () => {
-    const { repo, e } = activeRepo();
-    const first = JSON.parse(runLw(repo, ['park', 'Same'], undefined, e).stdout);
-    const firstPath = join(repo, '.loopwright', first.stub);
-    writeFileSync(firstPath, readFileSync(firstPath, 'utf8') + '\nhand edit\n');
-    const snapshot = readFileSync(firstPath, 'utf8');
-    const second = JSON.parse(runLw(repo, ['park', 'Same'], undefined, e).stdout);
-    expect(withoutTime(first.stub)).toBe(`tasks/${localDate()}-Same.md`);
-    expect(withoutTime(second.stub)).toBe(`tasks/${localDate()}-Same-2.md`);
-    expect(readFileSync(firstPath, 'utf8')).toBe(snapshot);
-    const third = JSON.parse(runLw(repo, ['park', 'Same'], undefined, e).stdout);
-    expect(withoutTime(third.stub)).toBe(`tasks/${localDate()}-Same-3.md`);
+  it('a repeated title gets -2 and leaves the first file untouched', { timeout: 15_000 }, () => {
+    const minute = (stub: string) => stub.slice(0, 'tasks/2026-01-01-00-00'.length);
+    // The name carries the minute, so a repeat gets a number only within one minute: when the clock
+    // moves on between the parks, run them once more.
+    for (let attempt = 1; ; attempt++) {
+      const { repo, e } = activeRepo();
+      const park = (): string => JSON.parse(runLw(repo, ['park', 'Same'], undefined, e).stdout).stub;
+      const first = park();
+      const firstPath = join(repo, '.loopwright', first);
+      writeFileSync(firstPath, readFileSync(firstPath, 'utf8') + '\nhand edit\n');
+      const snapshot = readFileSync(firstPath, 'utf8');
+      const second = park();
+      const third = park();
+      if (attempt === 1 && minute(third) !== minute(first)) continue;
+      expect(withoutTime(first)).toBe(`tasks/${localDate()}-Same.md`);
+      expect(second).toBe(first.replace(/\.md$/, '-2.md'));
+      expect(third).toBe(first.replace(/\.md$/, '-3.md'));
+      expect(readFileSync(firstPath, 'utf8')).toBe(snapshot);
+      return;
+    }
   });
 
   it.each([
