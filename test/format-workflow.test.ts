@@ -68,4 +68,24 @@ describe('format workflow', () => {
     expect(t).toMatch(/concurrency:\s*\n\s+group:[^\n]*github\.event\.pull_request\.number/);
     expect(t).toMatch(/cancel-in-progress:\s*true/);
   });
+
+  it('skips every later step when the pull request branch is already deleted', () => {
+    const t = yml();
+    const steps = t
+      .slice(t.indexOf('    steps:'))
+      .split(/\n(?=      - )/)
+      .slice(1);
+    expect(steps[0]).toContain('id: branch');
+    // https://docs.github.com/en/rest/git/refs#list-matching-references
+    expect(steps[0]).toMatch(/git\/matching-refs\/heads\/\$\{HEAD_REF\}/);
+    // The endpoint matches by prefix, so the full ref name is compared as a whole line.
+    expect(steps[0]).toMatch(/grep -Fxq "refs\/heads\/\$\{HEAD_REF\}"/);
+    expect(steps[0]).toMatch(/exists=true"? >> "?\$\{?GITHUB_OUTPUT/);
+    // The branch name reaches the script through the environment, never pasted into it.
+    expect(steps[0].slice(steps[0].indexOf('run:'))).not.toContain('${{');
+    expect(steps.length).toBeGreaterThanOrEqual(6);
+    for (const step of steps.slice(1)) {
+      expect(step).toMatch(/^\s+(- )?if: steps\.branch\.outputs\.exists == 'true'$/m);
+    }
+  });
 });

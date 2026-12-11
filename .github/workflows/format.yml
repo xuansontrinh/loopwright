@@ -22,21 +22,42 @@ jobs:
     if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # A PR merged right after it opens has its branch deleted before this job starts, and checkout would fail.
+      - name: Check that the PR branch still exists
+        id: branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        run: |
+          # Matches by prefix and returns an empty list when nothing matches, so compare the full name.
+          # https://docs.github.com/en/rest/git/refs#list-matching-references
+          refs=$(gh api "repos/${GITHUB_REPOSITORY}/git/matching-refs/heads/${HEAD_REF}" --jq '.[].ref')
+          if grep -Fxq "refs/heads/${HEAD_REF}" <<<"${refs}"; then
+            echo "exists=true" >> "${GITHUB_OUTPUT}"
+          else
+            echo "::notice::Branch ${HEAD_REF} no longer exists, so there is nothing to format."
+          fi
+
+      - if: steps.branch.outputs.exists == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # Check out the branch itself, not the merge ref, so the fix commit lands on the PR head.
           ref: ${{ github.event.pull_request.head.ref }}
           persist-credentials: false
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - if: steps.branch.outputs.exists == 'true'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24'
           cache: npm
 
-      - run: npm ci --ignore-scripts
-      - run: npm run format
+      - if: steps.branch.outputs.exists == 'true'
+        run: npm ci --ignore-scripts
+      - if: steps.branch.outputs.exists == 'true'
+        run: npm run format
 
       - name: Commit and push formatting changes
+        if: steps.branch.outputs.exists == 'true'
         env:
           # A commit pushed with the built-in GITHUB_TOKEN does not trigger workflows, so CI would not rerun.
           # https://docs.github.com/en/actions/security-for-github-actions/security-guides/automatic-token-authentication#using-the-github_token-in-a-workflow
