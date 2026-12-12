@@ -65,9 +65,9 @@ try {
   deny(
     'PreToolUse',
     [
-      'loopwright: this question was not shown because it names task ids the user has never seen:',
+      'loopwright: this question was not shown because it names task ids without a plain description:',
       ...found,
-      `Rewrite it so each id is described in plain words first and the id is only a bracketed pointer, as in ${USER_MESSAGES_RULES}. Then ask again.`,
+      `Rewrite it so each id is described in plain words first and the id is only a bracketed pointer, as in ${USER_MESSAGES_RULES}. A short header or option label works the same way: put the id in brackets after a plain word ("Design (A1)", not "A1 design"). Then ask again.`,
     ].join('\n'),
   );
 } catch (err) {
