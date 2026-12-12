@@ -69,6 +69,14 @@ describe('build skill and implementer file', () => {
     expect(lines(text, /work item/i, /skip/i, /deviation/i)).not.toEqual([]);
   });
 
+  it('a deviation the user wants fixed gets its own work item, named in the implementer prompt', () => {
+    const step = lines(build, /wants it fixed/);
+    expect(step).toHaveLength(1);
+    expect(step[0]).toMatch(/add a work item for the deviation/);
+    expect(step[0]).toContain('Deviation:');
+    expect(step[0]).toMatch(/new work item's id named in the prompt/);
+  });
+
   it('the implementer report lists the work items it added, split or reworded', () => {
     const report = implementer.slice(implementer.indexOf('## Report'));
     expect(report).toMatch(/work items/i);

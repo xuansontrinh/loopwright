@@ -105,6 +105,7 @@ const ENTRY_TYPES = {
   'scope-change': { section: 'Review log', flags: [], prefix: '- Scope change: ' },
   followup: { section: 'Follow-ups', flags: [], prefix: '- ' },
 };
+export const WHOLE_BRANCH_LINE = '- Whole branch';
 export const ENTRY_NAMES = Object.keys(ENTRY_TYPES);
 
 /**
@@ -138,7 +139,10 @@ export function addEntry(t, type, opts, input) {
     change = entry([`- ${id}${opts.tag ? ` [${opts.tag}]` : ''} ${text}`, ...subs]);
   } else if (type === 'slice') {
     id = number('S');
-    change = entry([`- ${id} ${tagged(t, 'todo')} ${text}`, ...subs]);
+    change = (lines) => {
+      const whole = lines.indexOf(WHOLE_BRANCH_LINE);
+      return lines.toSpliced(whole === -1 ? lines.length : whole, 0, `- ${id} ${tagged(t, 'todo')} ${text}`, ...subs);
+    };
   } else if (type === 'work-item') {
     id = `W${nextNumber(t, /^ *- W(\d+) /gm)}`;
     const sliced = headingRe('Slices').test(t) && /^- S\d+ /m.test(sectionBody(t, 'Slices'));
@@ -151,7 +155,9 @@ export function addEntry(t, type, opts, input) {
     section = sliced ? 'Slices' : spec.section;
     change = (lines) => {
       if (!sliced) return [...lines, `- ${id} ${TODO} ${text}`];
-      const slice = lines.findIndex((l) => l.startsWith(`- ${opts.slice} `));
+      const wholeBranch = opts.slice === 'whole';
+      if (wholeBranch && !lines.includes(WHOLE_BRANCH_LINE)) lines = [...lines, WHOLE_BRANCH_LINE];
+      const slice = lines.findIndex((l) => (wholeBranch ? l === WHOLE_BRANCH_LINE : l.startsWith(`- ${opts.slice} `)));
       if (slice === -1) throw new Error(`add work-item: no slice '${opts.slice}'`);
       let end = slice + 1;
       while (lines[end]?.startsWith('  ')) end++;
