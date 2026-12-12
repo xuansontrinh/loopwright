@@ -31,7 +31,7 @@ Ship.
 
 ## Review log
 
-- Simplify: 1 obvious applied — apply pending
+- Scope change: siblings included
 
 ## Open questions
 

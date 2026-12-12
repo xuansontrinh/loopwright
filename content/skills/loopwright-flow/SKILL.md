@@ -70,7 +70,7 @@ When a stage says to spawn the `loopwright-<role>` subagent, spawn the subagent 
 - tester `Uncovered`/`Needs` items and implementer `Deviations`;
 - the moved-branch question at the start of Build and Review, when the branch has new commits that are already on the upstream branch (pulled commits, or this task's own);
 - fixes: the no-repro gate (no locked repro test: provide evidence, find the faulty unit, or stop; never continue without one) and, after the final passing review (whole-branch for large), the sibling gate (include siblings in this fix or list them as follow-ups);
-- the Simplify question at the start of Review (which proposed cuts to apply; not asked when there is nothing to cut), each undecided review finding, and the fix-round cap being reached;
+- each undecided review finding, and the fix-round cap being reached;
 - going back from Done: when the user says at a Done question that something needs fixing, the question back to Plan, back to Test, or stay in Done;
 - each AGENTS.md / docs change, the commit message and PR draft, and the commit question at Done (commit with that message, or not).
 

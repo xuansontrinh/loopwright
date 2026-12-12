@@ -1,4 +1,4 @@
-import { join } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 import type { CommandOptions } from './options.js';
 import { gitTopLevel, mainWorktreeRoot } from './git.js';
 
@@ -26,6 +26,11 @@ export interface Targets {
   manifestPath: string;
   configPath: string;
   stateDir: string | null;
+}
+
+/** Manifest keys are relative to the root in repo mode and absolute in global mode. */
+export function keyToAbs(targets: Targets, key: string): string {
+  return isAbsolute(key) ? key : join(targets.root, key);
 }
 
 export function resolveTargets(opts: CommandOptions): Targets {

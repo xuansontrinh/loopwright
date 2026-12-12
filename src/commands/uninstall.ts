@@ -1,36 +1,14 @@
-import {
-  existsSync,
-  lstatSync,
-  readFileSync,
-  readdirSync,
-  rmSync,
-  rmdirSync,
-  unlinkSync,
-  writeFileSync,
-} from 'node:fs';
-import { sameLinkTarget, symlinkTarget } from '../utils/fs.js';
-import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { existsSync, lstatSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { pruneEmptyDirs, pruneStops, sameLinkTarget, symlinkTarget } from '../utils/fs.js';
+import { dirname, resolve } from 'node:path';
 import type { CommandOptions } from '../core/options.js';
-import { NotAGitRepoError, resolveTargets, type Targets } from '../core/targets.js';
+import { keyToAbs, NotAGitRepoError, resolveTargets, type Targets } from '../core/targets.js';
 import { readManifest, sha256, type Manifest } from '../core/manifest.js';
 import { removeClaudeHooks, SettingsParseError } from '../install/claude-settings.js';
 import { removeCodexBlock } from '../install/codex-config.js';
 import { removeJunieHooks } from '../install/junie-config.js';
 import { confirm } from '../utils/prompt.js';
 import { log } from '../utils/log.js';
-
-function pruneEmptyDirs(start: string, stops: Set<string>): void {
-  let dir = resolve(start);
-  while (!stops.has(dir)) {
-    try {
-      if (readdirSync(dir).length > 0) return;
-      rmdirSync(dir);
-    } catch {
-      return;
-    }
-    dir = dirname(dir);
-  }
-}
 
 export async function runUninstall(opts: CommandOptions): Promise<number> {
   let targets: Targets;
@@ -57,7 +35,7 @@ export async function runUninstall(opts: CommandOptions): Promise<number> {
 
   const dry = opts.dryRun;
   const would = dry ? 'Would remove' : 'Removed';
-  const abs = (k: string): string => (isAbsolute(k) ? k : join(targets.root, k));
+  const abs = (k: string): string => keyToAbs(targets, k);
   const dirsToPrune = new Set<string>();
 
   for (const f of manifest.files) {
@@ -115,10 +93,7 @@ export async function runUninstall(opts: CommandOptions): Promise<number> {
   if (!dry) {
     rmSync(targets.manifestPath, { force: true });
     dirsToPrune.add(dirname(targets.manifestPath));
-    const r = targets.root;
-    const stops = new Set(
-      [r, join(r, '.agents'), join(r, '.claude'), join(r, '.codex'), join(r, '.config')].map((p) => resolve(p)),
-    );
+    const stops = pruneStops(targets.root);
     // .loopwright (repo state) is never removed: it holds config/state/tasks.
     if (targets.stateDir) stops.add(resolve(targets.stateDir));
     for (const d of dirsToPrune) pruneEmptyDirs(d, stops);

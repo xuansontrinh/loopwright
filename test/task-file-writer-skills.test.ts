@@ -43,12 +43,10 @@ const WRITER_STEPS: Record<string, RegExp[]> = {
     lw('add round'),
     lw('add finding'),
     lw('add sibling'),
-    lw('add simplify'),
     lw('add scope-change'),
     lw('add followup'),
     lw('add decision'),
     lw('mark S<n> passed'),
-    lw('mark simplify applied'),
     lw(`section ${name('Notes for Done')}`),
   ],
   done: [

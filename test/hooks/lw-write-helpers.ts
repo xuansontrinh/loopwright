@@ -35,7 +35,7 @@ Ship.
 
 ## 🔁 Review log
 
-- Simplify: 1 obvious applied, 0 trade-off applied, 0 declined — apply pending
+- Scope change: siblings included
 - R1: fail — 1 blocking, 1 undecided, 0 dropped — x
   - U1 src/a.ts:3: dismissed — fine
   - Sibling src/c.ts:9 — same pattern

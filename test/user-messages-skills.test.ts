@@ -127,10 +127,6 @@ describe('Review shows findings and cuts in plain words', () => {
   it('shows each undecided finding in plain words', () => {
     expectPlainWordsFollowingRules(block(section(review, 'Outcome'), /Only \*\*Undecided\*\*/));
   });
-
-  it('asks about the Simplify cuts in plain words', () => {
-    expectPlainWordsFollowingRules(block(section(review, 'Simplify'), /\*\*Ask\.\*\*/));
-  });
 });
 
 describe('Flow stage update', () => {

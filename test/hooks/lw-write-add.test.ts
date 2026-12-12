@@ -169,12 +169,6 @@ describe('add to the review log', () => {
   it('scope-change appends a line', () => {
     expect(log(['scope-change'], 'siblings included\n').at(-1)).toBe('- Scope change: siblings included');
   });
-
-  it('simplify appends a line', () => {
-    expect(log(['simplify'], '0 obvious applied, 1 trade-off applied, 0 declined — apply pending\n').at(-1)).toBe(
-      '- Simplify: 0 obvious applied, 1 trade-off applied, 0 declined — apply pending',
-    );
-  });
 });
 
 describe('add followup', () => {

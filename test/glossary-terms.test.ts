@@ -42,14 +42,7 @@ const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 describe('banned glossary phrases', () => {
   it('the glossary bans the agreed old phrases', () => {
     const banned = bannedPhrases().map((p) => p.toLowerCase());
-    for (const phrase of [
-      'frozen',
-      'repair round',
-      'code writer',
-      'context reinjection',
-      'simplification',
-      'proposed task',
-    ]) {
+    for (const phrase of ['frozen', 'repair round', 'code writer', 'context reinjection', 'proposed task']) {
       expect(banned, phrase).toContain(phrase);
     }
   });

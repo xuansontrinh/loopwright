@@ -21,8 +21,6 @@ Use one term for each idea, in every skill, agent file, prompt, doc and message 
 - **undecided finding**: a review concern the reviewer cannot settle alone, so you decide whether to fix it or dismiss it.
   Not: open finding, open findings
 - **deviation**: something the implementer did differently from the plan or could not do as planned; you accept it, ask for a fix, or go back.
-- **simplify cut**: a proposed removal of code, tests or docs that the change added and does not need; you choose which to apply.
-  Not: simplification, simplifications
 - **worktree**: a separate working folder of the same repository, on its own branch, so two tasks do not mix.
 - **base commit**: the saved point in git history where the task began; the review compares the work against it.
 - **implementer**: the agent that writes the code in Build; the tester writes the tests.

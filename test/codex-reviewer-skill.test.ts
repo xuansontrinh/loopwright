@@ -86,10 +86,6 @@ describe('review skill with Codex as the reviewer', () => {
     expect(skill).not.toMatch(/keep[- ]or[- ]undo|undo[^\n]*keep|keep[^\n]*undo/i);
   });
 
-  it('keeps Simplify on the Claude reviewer', () => {
-    expect(lines.some((l) => /Simplify/.test(l) && /Codex/i.test(l) && /Claude/.test(l))).toBe(true);
-  });
-
   it('names the reviewer of each pass in the round line', () => {
     const roundLine = skill.split('Once the outcome is known')[1]!.split('A change review puts')[0]!;
     expect(roundLine).toMatch(/reviewer/i);

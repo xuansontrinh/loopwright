@@ -1682,7 +1682,6 @@ try {
         config: {
           maxFixRounds,
           crossAgentReview,
-          simplify: cfg.simplify ?? true,
           docsDir,
           crossAgentReviewer: models?.crossAgentReviewer,
         },

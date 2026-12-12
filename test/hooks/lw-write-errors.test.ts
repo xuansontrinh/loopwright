@@ -20,14 +20,8 @@ describe('writer command refusals', () => {
   });
 
   it('add finding refuses a review log with no round', () => {
-    const { repo } = writerTask('## 🔁 Review log\n\n- Simplify: 0 obvious applied — apply pending\n');
+    const { repo } = writerTask('## 🔁 Review log\n\n- Scope change: siblings included\n');
     refused(repo, ['add', 'finding'], /no review round/, 'src/a.ts:1: fix — x\n');
-  });
-
-  it('mark simplify refuses a log with no line waiting to be applied', () => {
-    const { repo } = writerTask();
-    write(repo, ['mark', 'simplify', 'applied']);
-    refused(repo, ['mark', 'simplify', 'applied'], /no Simplify line is waiting/);
   });
 
   it('mark refuses an unknown state', () => {

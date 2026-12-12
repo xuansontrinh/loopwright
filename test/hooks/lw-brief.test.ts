@@ -29,9 +29,7 @@ describe('lw.mjs brief', () => {
     expect(b).toMatchObject({ task: TASK, stage: 'plan', reopened: null, effort: 'high' });
     expect(b.config).toMatchObject({ maxFixRounds: 3, crossAgentReview: 'codex', docsDir: 'docs/agents' });
     expect(b.config.crossAgentReviewer).toEqual(DEFAULT_CONFIG.models.crossAgentReviewer);
-    expect(Object.keys(b.config).sort()).toEqual(
-      ['crossAgentReview', 'crossAgentReviewer', 'docsDir', 'maxFixRounds', 'simplify'].sort(),
-    );
+    expect(Object.keys(b.config).sort()).toEqual(['crossAgentReview', 'crossAgentReviewer', 'docsDir', 'maxFixRounds']);
     expect(b.dir).toBe(runLw(repo, ['dir']).stdout.trim());
     expect(b).not.toHaveProperty('history');
   });

@@ -12,6 +12,7 @@ import { removeJunieHooks, upsertJunieHooks } from './junie-config.js';
 import { MANAGED_HOOK_HINT } from './hook-wiring.js';
 import { renderCodexHookBlock, upsertCodexBlock } from './codex-config.js';
 import { applyLink, SymlinkUnavailableError, type LinkAction } from './symlink.js';
+import { pruneEmptyDirs, pruneStops } from '../utils/fs.js';
 import { log } from '../utils/log.js';
 
 export interface WiringPlan {
@@ -138,6 +139,14 @@ export async function installAll(
       const raw = readContent(`${sub}/${f}`);
       await put(join(targets.lwHome, sub, f), sub === 'hooks' ? raw : renderTemplate(raw, vars));
     }
+  }
+
+  const stale = await writer.removeStale();
+  for (const p of stale.removed) log.dim(`  ${opts.dryRun ? 'Would remove' : 'Removed'} ${p}`);
+  for (const p of stale.kept) log.warn(`Kept your modified ${p}; this version no longer ships it`);
+  if (stale.removed.length) {
+    changed = true;
+    if (!opts.dryRun) for (const p of stale.removed) pruneEmptyDirs(dirname(p), pruneStops(targets.root));
   }
 
   if (targets.claudeSkillsMode === 'symlink') {

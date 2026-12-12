@@ -45,7 +45,6 @@ Give the same answer at the same gate in both runs.
 | Implementer report (`Deviations`) | Accept as written |
 | Moved branch (new commits on the upstream branch) | Pulled, leave them out |
 | New-branch question (commit refused on a blocked branch) | Skip |
-| Simplify question (proposed cuts) | Answer: apply all obvious cuts, decline all trade-off cuts |
 | Undecided review finding | Fix it |
 | Fix-round cap reached | Stop the run and note it; do not compare it |
 | Done: `AGENTS.md` or docs proposals | Decline each |
@@ -112,6 +111,10 @@ One setup call per stage, a `stage` or `reopen` that writes the header, and chai
 Taking the fresh context (`after3`) cut cache-read tokens a further 2% but raised cost. The new session wrote its cache again: cache-write grew from 61,711 to 89,604 tokens against `after2`, and output grew from 11,952 to 15,439 tokens. A 1-hour cache write costs 40 times a cache read ($8 against $0.20 per million tokens on Opus 5.5 on a subscription; see [Anthropic pricing](https://platform.claude.com/docs/en/about-claude/pricing)). On a short task the fresh context therefore costs more. It is expected to pay off only when much of the task remains.
 
 Each configuration is one sample, so small differences are noise.
+
+### Simplify step
+
+The Simplify step, once run at the start of Review, was removed. Across 12 tasks that ran it, the user kept 16 proposed cuts and declined 3. Counted from the `- Simplify:` lines and the Simplify decisions in each task's review log. Each task lost about 3 to 10 lines in total, and each applied cut was 1 to 6 lines: merged or deleted test cases and trimmed doc sentences; 2 were real code fixes. Per task it cost about $0.55 in agent spend (the reviewer proposing the cuts and the implementer or tester applying them) and one more question for the user to answer. The cuts were small for that cost, so the step was removed rather than made opt-in, which would have kept all its code and tests to maintain for few users.
 
 ### Replay of past reviews
 

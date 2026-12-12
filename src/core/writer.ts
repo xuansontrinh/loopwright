@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { sha256, type Manifest } from './manifest.js';
 
@@ -10,6 +10,7 @@ export interface InstallWriterOptions {
   force: boolean;
   confirm: (q: string) => Promise<boolean>;
   toKey: (abs: string) => string;
+  toAbs: (key: string) => string;
   mode?: Manifest['mode'];
 }
 
@@ -56,6 +57,33 @@ export class InstallWriter {
     return 'kept';
   }
 
+  /**
+   * Delete files an earlier version installed and this run does not ship. An edited one goes only with `force` or
+   * after the same confirmation as an overwrite; otherwise it stays and stays tracked. Call before `result()`.
+   */
+  async removeStale(): Promise<{ removed: string[]; kept: string[] }> {
+    const removed: string[] = [];
+    const kept: string[] = [];
+    for (const f of this.opts.manifest?.files ?? []) {
+      if (this.recorded.has(f.path)) continue;
+      const abs = this.opts.toAbs(f.path);
+      if (!existsSync(abs)) continue;
+      const edited = sha256(readFileSync(abs, 'utf-8')) !== f.sha256;
+      const remove =
+        !edited ||
+        this.opts.force ||
+        (!this.opts.dryRun && (await this.opts.confirm(`${abs} is no longer shipped and was modified. Delete?`)));
+      if (remove) {
+        if (!this.opts.dryRun) rmSync(abs);
+        removed.push(abs);
+      } else {
+        this.recorded.set(f.path, f.sha256);
+        kept.push(abs);
+      }
+    }
+    return { removed, kept };
+  }
+
   /** Record a wired config file (absolute path); stored under the same key scheme as files. */
   recordConfig(entry: ConfigEntry): void {
     this.addConfig({ file: this.opts.toKey(entry.file), kind: entry.kind });
@@ -73,10 +101,7 @@ export class InstallWriter {
   }
 
   result(): Manifest {
-    // Files a newer version no longer ships stay tracked (never auto-removed), so uninstall still finds them.
-    const all = new Map(this.recorded);
-    for (const f of this.opts.manifest?.files ?? []) if (!all.has(f.path)) all.set(f.path, f.sha256);
-    const files = [...all.entries()]
+    const files = [...this.recorded.entries()]
       .map(([path, hash]) => ({ path, sha256: hash }))
       .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
     return {
