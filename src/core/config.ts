@@ -6,7 +6,6 @@ export type Role = 'scout' | 'tester' | 'implementer' | 'reviewer';
 export interface LoopwrightConfig {
   maxFixRounds: number;
   crossAgentReview: 'off' | 'codex' | 'claude';
-  simplify: boolean;
   docsDir: string;
   protectedBranches: string[];
   models: {
@@ -20,7 +19,6 @@ export interface LoopwrightConfig {
 export const DEFAULT_CONFIG: LoopwrightConfig = {
   maxFixRounds: 3,
   crossAgentReview: 'codex',
-  simplify: true,
   docsDir: 'docs/agents',
   protectedBranches: [],
   models: {

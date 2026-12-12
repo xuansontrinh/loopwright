@@ -1,6 +1,6 @@
 import { relative } from 'node:path';
 import type { CommandOptions } from '../core/options.js';
-import { NotAGitRepoError, resolveTargets, type Targets } from '../core/targets.js';
+import { keyToAbs, NotAGitRepoError, resolveTargets, type Targets } from '../core/targets.js';
 import { readConfig } from '../core/config.js';
 import { readManifest, writeManifest, type Manifest } from '../core/manifest.js';
 import { InstallWriter } from '../core/writer.js';
@@ -18,6 +18,7 @@ function makeWriter(targets: Targets, opts: CommandOptions): InstallWriter {
     force: opts.force,
     confirm: (q) => confirm(q, false),
     toKey: (abs) => (targets.mode === 'repo' ? relative(targets.root, abs).split('\\').join('/') : abs),
+    toAbs: (key) => keyToAbs(targets, key),
     mode: targets.mode,
   });
 }

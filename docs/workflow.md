@@ -104,10 +104,7 @@ The tester, implementer and reviewer all read one shared standards file, `prompt
 
 ```mermaid
 flowchart TD
-    start(["Review round n"]) --> simp{"Round 1 and Simplify<br/>applies?"}
-    simp -- "yes" --> simplify["Simplify: reviewer proposes cuts,<br/>you pick, approved ones are applied"]
-    simp -- "no" --> blind
-    simplify --> blind["Round 1: blind pass over the whole diff.<br/>Later rounds: the changes since the last review,<br/>plus a check that the earlier findings are fixed.<br/>Runs checks, re-hashes locked tests"]
+    start(["Review round n"]) --> blind["Round 1: blind pass over the whole diff.<br/>Later rounds: the changes since the last review,<br/>plus a check that the earlier findings are fixed.<br/>Runs checks, re-hashes locked tests"]
     blind --> two{"two-pass on?"}
     blind -.-> codex["On Claude Code with Codex ready, Codex runs each<br/>verdict pass instead of the Claude reviewer;<br/>on any Codex failure the Claude reviewer runs it"]
     two -- "yes" --> second["Second pass: reviewer verifies the<br/>implementer's claims"]
@@ -127,8 +124,6 @@ flowchart TD
     u -- "no" --> pass["Record verdict pass<br/>bound to the working-tree fingerprint"]
     pass --> after(["Done, or the next slice if large"])
 ```
-
-Simplify runs once, at round 1 of the final review (the task, or the whole branch for a large task), on standard and large tasks and on every fix; small feature tasks and `"simplify": false` in the config skip it. A reviewer reads the diff and proposes behavior-preserving cuts, each with its net line change. Cuts nobody would object to come as one apply-all or skip-all question; cuts that give something up (a test case, a guard) come with what they lose, at most 8, largest first, as multi-select questions of up to 4 cuts each. Cuts in locked tests are always in that second group. Only the approved cuts are applied: the implementer applies code cuts, and the tester applies cuts to locked tests and re-locks them. Every approved and declined cut is recorded as a decision with its location and change, so Review does not report a duplicate you chose to keep. An interrupted apply (compaction, `/clear` or a crash) resumes at the apply instead of asking again. With nothing to cut, you are not asked.
 
 Round 1 of each scope (the task, a slice, the whole branch, or the first round after going back) is a full review: the reviewer sees the task file and the whole diff and nothing else. Later rounds review the changes since the last review, plus the code they touch, and confirm that the earlier findings are fixed. When loopwright cannot tell what changed (there is no record of the last review, or the earlier findings are no longer at hand), it runs a full review instead. The one-line result tells you when a round looked only at the changes.
 
@@ -158,7 +153,6 @@ Start a new session this way rather than typing `/model` inside the old one: `/m
 - The goal restatement and the effort profile before the scout, each high-impact question, the low-impact batch, the tier and settings proposal, and the final plan confirmation.
 - The keep-or-stub question: when an answer, or something Plan proposes itself, goes beyond the goal, you choose whether to keep it in this task or save it as a stub to plan later.
 - Tester `Uncovered` or `Needs` items, and implementer `Deviations`.
-- The Simplify question at the start of Review: which proposed cuts to apply. It is not asked when there is nothing to cut.
 - Each undecided review finding, and the fix-round cap being reached.
 - On a large task, the slice commit question after each slice review passes (commit the files added to git's index with the shown message, or not), then the slice boundary question while another slice remains.
 - A commit refused because the branch is not a working branch, at a slice or at Done: you choose a new branch (a suggested name you may change) or skip the commit.

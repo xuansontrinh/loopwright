@@ -1,7 +1,6 @@
 {
   "maxFixRounds": 3,
   "crossAgentReview": "codex",
-  "simplify": true,
   "docsDir": "docs/agents",
   "protectedBranches": [],
   "models": {

@@ -46,7 +46,7 @@ Draft both by `{{LW_HOME}}/prompts/commit-and-pr.md` and show them to the user. 
 
 When the user says at any question above that something needs fixing, and before Close, offer to go back; do not ask it on every run. Run `node "{{LW_HOME}}/hooks/lw.mjs" await-user "go back from done"` before asking one question, in plain words following the rules file: back to Test, back to Plan, or stay in Done. Recommend Test when only a test or the code changes, Plan when a decision, acceptance criterion or the scope changes.
 - Stay in Done → run `node "{{LW_HOME}}/hooks/lw.mjs" resume` and continue.
-- Plan or Test → run `node "{{LW_HOME}}/hooks/lw.mjs" resume`, run `node "{{LW_HOME}}/hooks/lw.mjs" add scope-change` with the reason on stdin (the next review starts at round 1 and Simplify runs again), and record the go-back with `add decision --tag asked` and the user's reason.
+- Plan or Test → run `node "{{LW_HOME}}/hooks/lw.mjs" resume`, run `node "{{LW_HOME}}/hooks/lw.mjs" add scope-change` with the reason on stdin (the next review starts at round 1), and record the go-back with `add decision --tag asked` and the user's reason.
   Then run `node "{{LW_HOME}}/hooks/lw.mjs" reopen <plan|test> "<reason>"` (it sets the header `stage:` line, and `plan: draft` for plan; if it prints `"header": false`, run `set stage <plan|test>` and, for plan, `set plan draft`), directly after `resume` with no other state-changing `lw.mjs` call between (the writer calls above only edit the task file), and only after the user chooses it. Then continue with `/loopwright-plan` or `/loopwright-test`.
 - Applied AGENTS.md/docs edits and carried stubs are kept, not reverted; tell the user they enter the next review's diff.
 

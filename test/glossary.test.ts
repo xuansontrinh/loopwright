@@ -22,7 +22,6 @@ const TERMS = [
   'two-pass review',
   'undecided finding',
   'deviation',
-  'simplify cut',
   'worktree',
   'base commit',
   'implementer',

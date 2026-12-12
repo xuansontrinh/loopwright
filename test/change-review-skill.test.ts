@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { contentRoot } from '../src/core/content.js';
 
 const review = readFileSync(join(contentRoot(), 'skills/loopwright-review/SKILL.md'), 'utf8');
-const setup = review.split('## Setup')[1]!.split('## Simplify')[0]!;
+const setup = review.split('## Setup')[1]!.split('## Passes')[0]!;
 const passes = review.split('## Passes')[1]!.split('## Outcome')[0]!;
 const outcome = review.split('## Outcome')[1]!.split('## After a pass')[0]!;
 const lineWith = (text: string, re: RegExp) => text.split('\n').find((l) => re.test(l)) ?? '';

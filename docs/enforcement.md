@@ -38,9 +38,9 @@ The skills change the task file only through `lw.mjs`, so the tool owns numberin
 
 `lw.mjs set <key> <value>` writes a settings line with its icon; `pending` is a value, `--unset` removes the line, and an unknown key is refused.
 
-`lw.mjs add <type>` appends the next entry of its kind (one above the highest number in the file) and prints `{ "id": ... }`. The types are `decision`, `assumption` (both with `--tag`), `question`, `ac` (`--tag repro|regression`, `--interface`, `--test`), `slice`, `work-item` (one line of text; `--slice S<n>`, required in a task with slices, names the slice it goes under), `round` (`--scope <slice or whole>`; rounds are numbered per scope and restart after the last scope change), `finding`, `sibling`, `scope-change`, `simplify` and `followup`. The first stdin line is the entry's text and each further line a sub-line. `--resolves <question>` removes the open question the entry answers. A flag the type does not take is refused.
+`lw.mjs add <type>` appends the next entry of its kind (one above the highest number in the file) and prints `{ "id": ... }`. The types are `decision`, `assumption` (both with `--tag`), `question`, `ac` (`--tag repro|regression`, `--interface`, `--test`), `slice`, `work-item` (one line of text; `--slice S<n>`, required in a task with slices, names the slice it goes under), `round` (`--scope <slice or whole>`; rounds are numbered per scope and restart after the last scope change), `finding`, `sibling`, `scope-change` and `followup`. The first stdin line is the entry's text and each further line a sub-line. `--resolves <question>` removes the open question the entry answers. A flag the type does not take is refused.
 
-`lw.mjs mark <id> <state>` sets a slice to `todo`, `tested` or `passed`, and `lw.mjs mark W<n> todo|done` sets a work item; `lw.mjs mark simplify applied` removes the ` — apply pending` ending of the Simplify line.
+`lw.mjs mark <id> <state>` sets a slice to `todo`, `tested` or `passed`, and `lw.mjs mark W<n> todo|done` sets a work item.
 
 `lw.mjs edit <id>` replaces the text of a decision, assumption, criterion, slice or work item from stdin, or one sub-line with `--test` or `--interface`.
 

@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { TAG_ICONS, refused, sectionOf, write, writerTask } from './lw-write-helpers.js';
 
-const SIMPLIFY = '- Simplify: 1 obvious applied, 0 trade-off applied, 0 declined';
-
 describe('mark', () => {
   it.each([
     ['S2', 'passed', `- S2 ${TAG_ICONS.passed} [passed] two — AC2`],
@@ -13,13 +11,6 @@ describe('mark', () => {
     const lines = sectionOf(write(repo, ['mark', id!, state!]), 'Slices')!.split('\n');
     expect(lines).toContain(expected);
     expect(lines).toHaveLength(2);
-  });
-
-  it('simplify applied drops the apply pending ending and keeps the rest of the line', () => {
-    const { repo } = writerTask();
-    const log = sectionOf(write(repo, ['mark', 'simplify', 'applied']), 'Review log')!.split('\n');
-    expect(log[0]).toBe(SIMPLIFY);
-    expect(log).toHaveLength(4);
   });
 
   it('refuses an id that is not in the file with its own message', () => {

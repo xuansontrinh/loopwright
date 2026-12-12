@@ -1,6 +1,6 @@
 # loopwright user messages
 
-How to write every message the main thread shows the user during loopwright work: stage updates, questions, the assumption list, the plan, review findings, deviations, Simplify cuts, Done questions. Read it once per conversation, before the first message to the user.
+How to write every message the main thread shows the user during loopwright work: stage updates, questions, the assumption list, the plan, review findings, deviations, Done questions. Read it once per conversation, before the first message to the user.
 
 The reader knows neither loopwright nor this code, and every "what do you mean?" costs a full extra turn. Commit messages, PR descriptions and issue text follow `commit-and-pr.md`, and `AGENTS.md` text keeps its own rules; these rules cover the messages that present them. Subagent reports keep their formats; rewrite what you relay from them.
 

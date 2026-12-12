@@ -222,6 +222,7 @@ describe('installAll when symlinks are unavailable', () => {
       force: true,
       confirm: async () => false,
       toKey: (abs: string) => relative(targets.root, abs).split('\\').join('/'),
+      toAbs: (key: string) => join(targets.root, key),
       mode: 'repo',
     });
     symState.fail = true;

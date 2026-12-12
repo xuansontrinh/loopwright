@@ -23,6 +23,7 @@ function make(opts: { manifest?: Manifest | null; dryRun?: boolean; force?: bool
       return opts.answer ?? false;
     },
     toKey: (abs) => relative(root, abs).split('\\').join('/'),
+    toAbs: (key) => join(root, key),
   });
 }
 const manifestFor = (path: string, content: string): Manifest => ({
@@ -115,23 +116,39 @@ describe('InstallWriter', () => {
     expect(w.result().files).toEqual([{ path: 'k.md', sha256: sha256('old') }]);
   });
 
-  it('result() carries forward prior entries for files not written this run', async () => {
+  it('removeStale drops a listed file that is already gone and removes none', async () => {
+    const w = make({ manifest: manifestFor('gone.md', 'old') });
+    expect(await w.removeStale()).toEqual({ removed: [], kept: [] });
+    expect(w.result().files).toEqual([]);
+  });
+
+  it('removeStale keeps a file written this run and deletes an unedited stale one without asking', async () => {
     const prior: Manifest = {
       version: 1,
       mode: 'repo',
       config: [],
       files: [
-        { path: 'gone.md', sha256: sha256('old') },
+        { path: 'stale.md', sha256: sha256('old') },
         { path: 'a.md', sha256: sha256('a0') },
       ],
     };
-    const w = make({ manifest: prior });
     writeFileSync(join(root, 'a.md'), 'a0');
+    writeFileSync(join(root, 'stale.md'), 'old');
+    const w = make({ manifest: prior });
     await w.writeFile(join(root, 'a.md'), 'a1');
-    expect(w.result().files).toEqual([
-      { path: 'a.md', sha256: sha256('a1') },
-      { path: 'gone.md', sha256: sha256('old') },
-    ]);
+    expect((await w.removeStale()).removed).toEqual([join(root, 'stale.md')]);
+    expect(existsSync(join(root, 'stale.md'))).toBe(false);
+    expect(w.result().files).toEqual([{ path: 'a.md', sha256: sha256('a1') }]);
+    expect(asked).toEqual([]);
+  });
+
+  it('removeStale asks before deleting an edited stale file and keeps it tracked when declined', async () => {
+    writeFileSync(join(root, 'stale.md'), 'edited');
+    const w = make({ manifest: manifestFor('stale.md', 'old') });
+    expect((await w.removeStale()).kept).toEqual([join(root, 'stale.md')]);
+    expect(asked).toHaveLength(1);
+    expect(readFileSync(join(root, 'stale.md'), 'utf-8')).toBe('edited');
+    expect(w.result().files).toEqual([{ path: 'stale.md', sha256: sha256('old') }]);
   });
 
   it('manifest round-trips', () => {

@@ -1,5 +1,15 @@
-import { existsSync, lstatSync, mkdirSync, symlinkSync, unlinkSync, readdirSync, rmSync, readlinkSync } from 'node:fs';
-import { dirname } from 'node:path';
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  symlinkSync,
+  unlinkSync,
+  readdirSync,
+  rmSync,
+  rmdirSync,
+  readlinkSync,
+} from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 
 export function ensureDir(path: string): void {
   mkdirSync(path, { recursive: true });
@@ -38,6 +48,27 @@ export function isEmptyDir(path: string): boolean {
   } catch {
     return false;
   }
+}
+
+/** Remove `start` and each parent folder in turn while it is empty, stopping at a folder in `stops`. */
+export function pruneEmptyDirs(start: string, stops: Set<string>): void {
+  let dir = resolve(start);
+  while (!stops.has(dir)) {
+    try {
+      if (readdirSync(dir).length > 0) return;
+      rmdirSync(dir);
+    } catch {
+      return;
+    }
+    dir = dirname(dir);
+  }
+}
+
+/** The folders pruning never removes: the install root and the tool folders directly under it. */
+export function pruneStops(root: string): Set<string> {
+  return new Set(
+    [root, ...['.agents', '.claude', '.codex', '.config'].map((d) => join(root, d))].map((p) => resolve(p)),
+  );
 }
 
 export function dirExists(path: string): boolean {

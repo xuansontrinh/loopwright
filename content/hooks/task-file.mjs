@@ -103,7 +103,6 @@ const ENTRY_TYPES = {
   finding: { section: 'Review log', flags: [], nested: true },
   sibling: { section: 'Review log', flags: [], nested: true },
   'scope-change': { section: 'Review log', flags: [], prefix: '- Scope change: ' },
-  simplify: { section: 'Review log', flags: [], prefix: '- Simplify: ' },
   followup: { section: 'Follow-ups', flags: [], prefix: '- ' },
 };
 export const ENTRY_NAMES = Object.keys(ENTRY_TYPES);
@@ -188,23 +187,15 @@ export function addEntry(t, type, opts, input) {
   return { text: changeLines(next, section, change), id };
 }
 
-/** Set a work item to todo or done, a slice to todo, tested or passed (with its icon), or drop the `— apply pending` ending of the Simplify line. */
+/** Set a work item to todo or done, a slice to todo, tested or passed (with its icon). */
 export function markEntry(t, id, state) {
-  if (id === 'simplify') {
-    if (state !== 'applied') throw new Error('mark simplify takes the state applied');
-    const lines = t.split('\n');
-    const at = lines.findLastIndex((l) => /^- Simplify: .* — apply pending$/.test(l));
-    if (at === -1) throw new Error('mark: no Simplify line is waiting to be applied');
-    lines[at] = lines[at].replace(/ — apply pending$/, '');
-    return lines.join('\n');
-  }
   if (/^W\d+$/.test(id ?? '')) {
     if (!['todo', 'done'].includes(state)) throw new Error('mark: the state of a work item is todo or done');
     const item = new RegExp(`^( *- ${id}) (?:${WORK_ICON}[ \\t]+)?`, 'm');
     if (!item.test(t)) throw new Error(`mark: ${id} not found`);
     return t.replace(item, (_, lead) => `${lead} ${state === 'done' ? DONE : TODO} `);
   }
-  if (!/^S\d+$/.test(id ?? '')) throw new Error('mark: expected a slice id (S<n>), a work item id (W<n>) or simplify');
+  if (!/^S\d+$/.test(id ?? '')) throw new Error('mark: expected a slice id (S<n>) or a work item id (W<n>)');
   if (!['todo', 'tested', 'passed'].includes(state)) throw new Error('mark: the state is todo, tested or passed');
   const line = new RegExp(`^- ${id} ${ICON_PREFIX}\\[(?:todo|tested|passed)\\]`, 'm');
   if (!line.test(t)) throw new Error(`mark: ${id} not found`);
