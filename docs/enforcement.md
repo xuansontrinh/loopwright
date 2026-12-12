@@ -42,7 +42,7 @@ The skills change the task file only through `lw.mjs`, so the tool owns numberin
 
 `lw.mjs mark <id> <state>` sets a slice to `todo`, `tested` or `passed`, and `lw.mjs mark W<n> todo|done` sets a work item.
 
-`lw.mjs edit <id>` replaces the text of a decision, assumption, criterion, slice or work item from stdin, or one sub-line with `--test` or `--interface`.
+`lw.mjs edit <id>` replaces the text of a decision, assumption, criterion, slice or work item from stdin, or one sub-line with `--test` or `--interface`; given together, the wording and the sub-lines change in one call. Stdin with more than one non-blank line is refused.
 
 `lw.mjs section <name> --set|--append` replaces or extends the body of a free-text section (Goal, Bug report, Root cause, Evidence, Notes for Done, Follow-ups and the others of the template) from stdin, and adds the heading with its icon, in the template's order, when it is missing.
 
