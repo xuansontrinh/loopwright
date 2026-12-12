@@ -173,21 +173,22 @@ Every message the agent shows you follows one shared rules file, `prompts/user-m
 
 ## Reading the task file
 
-The task file (`.loopwright/tasks/<date>-<HH-MM>-<title>.md`) opens with a progress list under its title: a Now line (the stage, the slice of a large task, its fix rounds, whether it waits for you, how the previous slice ended), then a trail of every step so far, one line per slice, such as `🧩 **slice 1:** Test ✅ → Build ✅ → Review ❌ → Build ✅ → Review ✅`. A status icon follows each step: ✅ done, ❌ review failed, ▶️ running now, ⏸️ waiting for you; ↩️ before a step marks going back. The state tool (`lw.mjs`) writes the progress list from the history it records, so it is always current and never edited by hand; a hand edit inside it is overwritten at the next write. The settings below it sit in a code block, one per line, and each section heading starts with an icon.
+The task file (`.loopwright/tasks/<date>-<HH-MM>-<title>.md`) opens with a progress list under its title: a Now line (the stage, the slice of a large task, in Build how many work items are done, its fix rounds, whether it waits for you, how the previous slice ended), then a trail of every step so far, one line per slice, such as `🧩 **slice 1:** Test ✅ → Build ✅ → Review ❌ → Build ✅ → Review ✅`. A status icon follows each step: ✅ done, ❌ review failed, ▶️ running now, ⏸️ waiting for you; ↩️ before a step marks going back. The state tool (`lw.mjs`) writes the progress list from the history it records, so it is always current and never edited by hand; a hand edit inside it is overwritten at the next write. The settings below it sit in a code block, one per line, and each section heading starts with an icon.
 
 | Icon | Meaning |
 | --- | --- |
-| ✅ | Stage finished |
+| ✅ | Stage finished, or work item done |
 | ▶️ | Stage running |
 | ❌ | Review failed |
 | ⏸️ | Paused, waiting for you, with the reason on the first line |
 | ↩️ | Went back to an earlier step (before the step) |
 | 🧩 | Slice line in the trail (large task) |
+| ⬜ | Work item not done yet |
 | 🙋 | Decision you made when asked |
 | ☑️ | Decision or assumption you confirmed in a batch |
 | ✏️ | Decision where you changed the agent's suggestion |
 
-A decision's rejected options sit on an indented line under it, and a criterion's interface and test file sit on indented lines under the criterion. The state tool writes the icons and numbers itself, because the agent changes the task file only through its commands. A task file written before this layout keeps working: it only gains the progress list at the next tool write.
+The work items are the ordered list of concrete work the implementer will do, one line each saying what changes and in which files; they sit in a "Work items" section, or under their slice in a large task. Plan shows them with the rest of the plan, so you can correct them before anything is built. In Build the implementer marks each one done as it finishes it and may add, split or reword items, which its report lists and the main thread tells you in a short note without stopping; skipping one is a deviation you decide. A decision's rejected options sit on an indented line under it, and a criterion's interface and test file sit on indented lines under the criterion. The state tool writes the icons and numbers itself, because the agent changes the task file only through its commands. A task file written before this layout keeps working: it only gains the progress list at the next tool write.
 
 ## What the hooks do along the way
 

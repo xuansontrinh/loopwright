@@ -2,7 +2,7 @@
 
 Use one term for each idea, in every skill, agent file, prompt, doc and message to the user. A second word for the same thing reads as a second thing. Each entry gives the term, a one-line definition, and the phrases not to use for it; a test fails when a `Not:` phrase appears in the shipped files or docs. A new term goes into both copies of this file (`GLOSSARY.md` and `content/prompts/glossary.md`).
 
-- **task id** (AC3, D2, A1, S2, R1, U1): a short label in the task file for one acceptance criterion, decision, assumption, slice, review round or undecided finding; say what the item is, never the label alone.
+- **task id** (AC3, D2, A1, S2, W1, R1, U1): a short label in the task file for one acceptance criterion, decision, assumption, slice, work item, review round or undecided finding; say what the item is, never the label alone.
 - **acceptance criterion** (AC): one thing the finished work must do that you can see, such as "an expired link shows a clear message".
 - **acceptance test**: an automated test, written before the code, that checks one acceptance criterion; when it passes, that behavior works.
 - **locked test**: a test file fixed with a fingerprint so the implementer cannot change it to make it pass.
@@ -11,6 +11,8 @@ Use one term for each idea, in every skill, agent file, prompt, doc and message 
 - **tier**: how big the task is (small, standard or large); it sets how much process the task gets.
 - **profile**: how much effort the helper agents spend (lean, balanced, thorough or deep); more effort costs more time and tokens.
 - **slice**: one separately built and checked piece of a large task.
+- **work item** (W): one line of the task's ordered work plan, saying what changes and in which files; the implementer marks it done when it finishes it.
+  Not: delivery step
 - **stop gate**: a check that keeps the agent from ending its turn while a build or review is unfinished.
 - **fix round**: one pass of fixing what a review found, followed by another review; each task has a limit.
   Not: repair round, repair rounds, repair attempt, repair attempts

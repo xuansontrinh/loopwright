@@ -24,6 +24,7 @@ export const HEADING_ICONS: Record<string, string> = {
   Decisions: '⚖️',
   Assumptions: '🔎',
   'Acceptance criteria': '🧪',
+  'Work items': '🛠️',
   Slices: '🧩',
   'Review log': '🔁',
   'Open questions': '❓',

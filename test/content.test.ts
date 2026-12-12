@@ -395,6 +395,14 @@ describe('workflow guards content', () => {
     ]);
   });
 
+  it('build tells the user the work items the implementer changed, without stopping', () => {
+    has(skill('loopwright-build'), [
+      'Work items part not "none"',
+      'which work items it added, split or reworded',
+      'no stop and no question',
+    ]);
+  });
+
   it('tester runs a format check before locking and accepts missing-module lint errors', () => {
     has(agent('tester').body, ['format check', 'lint errors that come only from the missing module']);
   });
