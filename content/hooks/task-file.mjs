@@ -205,6 +205,11 @@ export function markEntry(t, id, state) {
 /** Replace the text of a decision, assumption, criterion, slice or work item, and/or its `interface:` and `test:` sub-lines. */
 export function editEntry(t, id, { text, interface: iface, test }) {
   if (!/^(?:D|A|AC|S|W)\d+$/.test(id ?? '')) throw new Error('edit: expected an id such as D1, A1, AC1, S1 or W1');
+  for (const [key, value] of [
+    ['interface', iface],
+    ['test', test],
+  ])
+    if (value !== undefined && !id.startsWith('AC')) throw new Error(`edit ${id} does not take --${key}`);
   const lines = t.split('\n');
   const at = lines.findIndex((l) => new RegExp(`^ *- ${id} `).test(l));
   if (at === -1) throw new Error(`edit: ${id} not found`);

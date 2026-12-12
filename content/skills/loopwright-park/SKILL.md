@@ -19,7 +19,7 @@ Before your first message to the user, read `{{LW_HOME}}/prompts/user-messages.m
 1. Restate B for the user to edit: a title, a one-paragraph goal, and evidence as `path:line` leads from what you already saw. No scouting: do not read more code to fill this in.
 2. Ask one question, "Does this block the current task?", recommendation "no" (Claude: `AskUserQuestion`; Codex: numbered text). It needs an active task; with none, skip it.
 3. Run `node "{{LW_HOME}}/hooks/lw.mjs" park "<title>"`, adding `--blocks` when the answer is yes and `--kind fix` when B is a bug. It prints `{stub, foundWhile, blocks}`.
-4. Write the agreed goal and the evidence into the stub, the text on stdin through a quoted heredoc (pick a delimiter that does not appear alone on a line in the text):
+4. Write the agreed goal and the evidence into the stub (leave out the Evidence call when there are no leads: `section --set` refuses empty text), the text on stdin through a quoted heredoc (pick a delimiter that does not appear alone on a line in the text):
    ```bash
    node "{{LW_HOME}}/hooks/lw.mjs" section Goal --set --file <stub> <<'LW_TEXT'
    <goal>

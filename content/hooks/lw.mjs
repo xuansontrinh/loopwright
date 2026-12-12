@@ -1061,7 +1061,9 @@ try {
       const profile = flag(rest, '--profile');
       let task = rest[0];
       // Without a path the title comes on stdin and the state tool names the file.
-      const titled = task ? '' : readInput().split('\n')[0].trim();
+      const given = inputLines().map((l) => l.trim());
+      if (given.length > 1) fail(`loopwright: start takes one line of title on stdin, got ${given.length}`);
+      const titled = task ? '' : (given[0] ?? '');
       if (!task && !titled) fail('loopwright: start: give a task path, or a title on stdin');
       if (kind !== 'feature' && kind !== 'fix') fail(`loopwright: start: kind must be feature or fix, not '${kind}'`);
       if (profile !== undefined && !Object.hasOwn(PROFILES, profile))
@@ -1070,6 +1072,8 @@ try {
       const own = loopwrightPath(cwd);
       const header =
         own && task && existsSync(join(own, task)) ? readFileSync(join(own, task), 'utf8').split(/^## /m)[0] : '';
+      if (task && own && existsSync(join(own, task)) && given.length)
+        fail(`loopwright: start: ${task} exists, so the text on stdin was not used`);
       const named = namedWorktree(header)?.path;
       if (named && realpathLoose(named) !== realpathLoose(gitTopLevel(cwd)))
         fail(`loopwright: ${task} belongs to the worktree ${named}; start it there`);
@@ -1110,7 +1114,7 @@ try {
       // A file that is missing (the title comes on stdin) or a proposed stub becomes a task file at Plan; any other
       // file is left alone except for the base commit line of a forced restart.
       const file = join(dir, task);
-      const title = existsSync(file) ? '' : readInput().split('\n')[0].trim();
+      const title = existsSync(file) ? '' : (given[0] ?? '');
       const proposed = settingValue(header, 'status') === 'proposed';
       if (title) writeFileAtomic(file, fillTask(skeleton(title, kind), fill));
       else if (proposed) rewriteTask(file, (t) => fillTask(t, fill));
@@ -1153,12 +1157,14 @@ try {
     }
     case 'mark': {
       const file = writerTarget('mark', rest);
+      if (rest.length > 2) fail(`loopwright: mark: unused ${rest.slice(2).join(' ')}`);
       editTask(file, (t) => markEntry(t, rest[0], rest[1]));
       break;
     }
     case 'edit': {
       const file = writerTarget('edit', rest);
       const opts = { interface: flag(rest, '--interface'), test: flag(rest, '--test') };
+      if (rest.length > 1) fail(`loopwright: edit: unused ${rest.slice(1).join(' ')}`);
       const lines = inputLines();
       if (lines.length > 1) fail(`loopwright: edit takes one line of new text on stdin, got ${lines.length}`);
       opts.text = lines[0];
@@ -1171,11 +1177,13 @@ try {
       const file = writerTarget('section', rest);
       const set = rest.includes('--set');
       const append = rest.includes('--append');
-      const [name] = rest.filter((a) => a !== '--set' && a !== '--append');
+      const [name, ...extra] = rest.filter((a) => a !== '--set' && a !== '--append');
+      if (extra.length) fail(`loopwright: section: unused ${extra.join(' ')}`);
       if (!SECTION_NAMES.includes(name))
         fail(`loopwright: section: unknown section '${name ?? ''}' (one of ${SECTION_NAMES.join(', ')})`);
       if (set === append) fail('loopwright: section needs one of --set or --append');
       const body = readInput().replace(/^\n+/, '').trimEnd();
+      if (set && !body) fail('loopwright: section --set needs text on stdin');
       editTask(file, (t) => writeSection(t, name, body, append));
       break;
     }

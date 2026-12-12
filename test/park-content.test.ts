@@ -38,6 +38,7 @@ describe('park skill', () => {
     expect(body).toMatch(/path:line/);
     expect(body).toMatch(/Goal/);
     expect(body).toMatch(/Evidence/);
+    expect(body).toMatch(/leave out the Evidence call when there are no leads/);
     expect(body).toMatch(
       /never (changes|change|edit)[^\n]*(current|active) task|do not (change|edit)[^\n]*(current|active) task/i,
     );
