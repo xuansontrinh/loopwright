@@ -46,6 +46,7 @@ import {
   ENTRY_NAMES,
   SECTION_NAMES,
   SETTING_KEYS,
+  WHOLE_BRANCH_LINE,
   WORK_ICON,
   addEntry,
   editEntry,
@@ -623,10 +624,11 @@ function progressLines(state, text) {
   const cap = Number(settingValue(head, 'fix-round cap')) || 0;
   const prev = verdicts.findLast((e) => e.slice && e.slice !== live && e.detail.startsWith('pass'));
   const prevRounds = prev ? verdicts.filter((e) => e.slice === prev.slice && e.detail.startsWith('fail')).length : 0;
+  const scopeLine = live === WHOLE_BRANCH ? WHOLE_BRANCH_LINE : `- ${live} .*`;
   const scope = slices.length
-    ? at === -1
+    ? at === -1 && live !== WHOLE_BRANCH
       ? ''
-      : new RegExp(`^- ${live} .*(?:\\r?\\n {2}.*)*`, 'm').exec(text)[0]
+      : (new RegExp(`^${scopeLine}(?:\\r?\\n {2}.*)*`, 'm').exec(text)?.[0] ?? '')
     : text;
   const items = scope.match(/^ *- W\d+ /gm)?.length;
   const doneItems = scope.match(new RegExp(`^ *- W\\d+ ${TASK_FILE_ICONS.tags.passed}`, 'gm'))?.length ?? 0;
@@ -635,7 +637,7 @@ function progressLines(state, text) {
       ? `fix round ${own.filter((e) => e.detail.startsWith('fail')).length}${cap ? ` of ${cap}` : ''}`
       : null,
     state.stage === 'build' && items
-      ? `${doneItems} of ${items} work items done${slices.length ? ' in this slice' : ''}`
+      ? `${doneItems} of ${items} work items done${slices.length && live !== WHOLE_BRANCH ? ' in this slice' : ''}`
       : null,
     userWait ? `waiting for you (${state.awaitingUser})` : state.awaitingUser || null,
     prev
