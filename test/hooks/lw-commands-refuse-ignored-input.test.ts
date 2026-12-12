@@ -2,19 +2,9 @@ import { existsSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { git, makeRepo, runLw } from './helpers.js';
-import { MESSAGE, changeFiles, indexFiles, taskRepoOn } from './commit-branch-helpers.js';
+import { MESSAGE, changeFiles, indexFiles } from './commit-branch-helpers.js';
+import { EXTRA, TASK, refusesWith, taskRepo } from './refusal-helpers.js';
 import { runLwWithOpenStdin } from './open-stdin.js';
-
-const TASK = 'tasks/2026-12-01-x.md';
-const EXTRA = 'zzextra';
-const taskRepo = () => taskRepoOn('work');
-
-const snapshot = (repo: string) => ({
-  state: runLw(repo, ['status']).stdout,
-  head: git(repo, ['rev-parse', 'HEAD']),
-  branches: git(repo, ['branch', '--list']),
-  worktrees: git(repo, ['worktree', 'list']),
-});
 
 /** A started task in a linked worktree, where `adopt` and `carry` run. */
 function linkedTaskRepo(): string {
@@ -24,14 +14,6 @@ function linkedTaskRepo(): string {
   git(main, ['worktree', 'add', '-q', '-b', 'other', linked]);
   expect(runLw(linked, ['start', TASK], 'Add the widget').code).toBe(0);
   return linked;
-}
-
-function refusesWith(repo: string, args: string[], message: RegExp, input?: string): void {
-  const before = snapshot(repo);
-  const r = runLw(repo, args, input);
-  expect(r.code, `${args.join(' ')}: ${r.stdout}`).toBe(1);
-  expect(r.stderr).toMatch(message);
-  expect(snapshot(repo)).toEqual(before);
 }
 
 describe('commands with known flags refuse an extra word', () => {

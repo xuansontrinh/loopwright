@@ -1063,13 +1063,22 @@ try {
       const base = flag(rest, '--base') ?? 'HEAD';
       const force = rest.includes('--force');
       if (force) rest.splice(rest.indexOf('--force'), 1);
-      const kind = flag(rest, '--kind') ?? 'feature';
+      const kindGiven = flag(rest, '--kind');
+      const kind = kindGiven ?? 'feature';
       const profile = flag(rest, '--profile');
+      refuseUnused(cmd, [...rest.filter((w) => w.startsWith('--')), ...rest.slice(1)]);
       let task = rest[0];
       // Without a path the title comes on stdin and the state tool names the file.
       // An existing task file never reads stdin, so an open stdin cannot hold the call.
       const own = loopwrightPath(cwd);
       const exists = Boolean(task && own && existsSync(join(own, task)));
+      const header = exists ? readFileSync(join(own, task), 'utf8').split(/^## /m)[0] : '';
+      const proposed = settingValue(header, 'status') === 'proposed';
+      if (exists)
+        refuseUnused(cmd, [
+          ...(kindGiven !== undefined ? ['--kind'] : []),
+          ...(profile !== undefined && !proposed ? ['--profile'] : []),
+        ]);
       const given = exists ? [] : inputLines().map((l) => l.trim());
       if (given.length > 1) fail(`loopwright: start takes one line of title on stdin, got ${given.length}`);
       const titled = task ? '' : (given[0] ?? '');
@@ -1078,7 +1087,6 @@ try {
       if (profile !== undefined && !Object.hasOwn(PROFILES, profile))
         fail(`loopwright: unknown profile '${profile}' (allowed: ${Object.keys(PROFILES).join(', ')})`);
       // A task file belongs to the worktree its header names; starting it elsewhere would split its state.
-      const header = exists ? readFileSync(join(own, task), 'utf8').split(/^## /m)[0] : '';
       const named = namedWorktree(header)?.path;
       if (named && realpathLoose(named) !== realpathLoose(gitTopLevel(cwd)))
         fail(`loopwright: ${task} belongs to the worktree ${named}; start it there`);
@@ -1120,7 +1128,6 @@ try {
       // file is left alone except for the base commit line of a forced restart.
       const file = join(dir, task);
       const title = existsSync(file) ? '' : (given[0] ?? '');
-      const proposed = settingValue(header, 'status') === 'proposed';
       if (title) writeFileAtomic(file, fillTask(skeleton(title, kind), fill));
       else if (proposed) rewriteTask(file, (t) => fillTask(t, fill));
       else if (force) setHeader(file, 'base commit', baseCommit);
@@ -1404,6 +1411,10 @@ try {
     case 'review-diff': {
       const stat = rest.includes('--stat');
       if (stat) rest.splice(rest.indexOf('--stat'), 1);
+      refuseUnused(
+        cmd,
+        rest.filter((w) => w.startsWith('--')),
+      );
       const { state } = requireState();
       const snapshot = usableSnapshot(state);
       if (!snapshot) fail('loopwright: no reviewed snapshot; run a full review');
@@ -1575,8 +1586,10 @@ try {
       const usage = 'loopwright: usage: worktree "<title>" [--base <ref>] [--stub <file>] [--kind feature|fix]';
       const baseFlag = flag(rest, '--base');
       const stubFlag = flag(rest, '--stub');
-      const kind = flag(rest, '--kind') ?? 'feature';
-      const title = rest.join(' ').trim();
+      const kindGiven = flag(rest, '--kind');
+      const kind = kindGiven ?? 'feature';
+      refuseUnused(cmd, [...rest.slice(1), ...(stubFlag && kindGiven !== undefined ? ['--kind'] : [])]);
+      const title = (rest[0] ?? '').trim();
       if (!title) fail(usage);
       if (kind !== 'feature' && kind !== 'fix') fail(`${usage} (kind must be feature or fix)`);
       // Validate everything before git changes anything.
@@ -1661,6 +1674,7 @@ try {
       // A bad profile or an unreadable config.json costs only that field (warned on stderr), not the whole brief.
       const tool = flag(rest, '--tool');
       refuseUnused(cmd, rest.slice(1));
+      if (tool !== undefined && !(rest[0] === 'reviewer' && tool === 'claude')) refuseUnused(cmd, ['--tool']);
       const effort =
         rest[0] === undefined ? undefined : effortFor(rest[0], (msg) => warn(`${msg}; brief has no effort`));
       const dir = loopwrightDir(cwd);
@@ -1746,7 +1760,8 @@ try {
       if (blocks) rest.splice(rest.indexOf('--blocks'), 1);
       const kind = flag(rest, '--kind') ?? 'feature';
       if (kind !== 'feature' && kind !== 'fix') fail(`${usage} (kind must be feature or fix)`);
-      const title = rest.join(' ').trim();
+      refuseUnused(cmd, rest.slice(1));
+      const title = (rest[0] ?? '').trim();
       if (!title) fail(usage);
       const existing = loopwrightDir(cwd);
       const active = existing ? (readState(existing, worktreeId(cwd))?.task ?? null) : null;
