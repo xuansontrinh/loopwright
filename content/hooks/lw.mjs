@@ -1217,7 +1217,8 @@ try {
     case 'reopen': {
       const target = rest[0];
       if (target !== 'plan' && target !== 'test') fail('loopwright: usage: reopen <plan|test> "<reason>"');
-      const reason = rest.slice(1).join(' ').trim();
+      refuseUnused(cmd, rest.slice(2));
+      const reason = (rest[1] ?? '').trim();
       if (!reason) fail('loopwright: reopen requires a reason');
       const { dir, id, state } = requireState();
       if (!(state.history ?? []).some((e) => e.event === 'stage' && e.detail === 'build'))
@@ -1454,8 +1455,9 @@ try {
       break;
     }
     case 'await-user': {
-      const reason = rest.join(' ').trim();
-      if (!reason) fail('loopwright: usage: await-user <reason>');
+      refuseUnused(cmd, rest.slice(1));
+      const reason = (rest[0] ?? '').trim();
+      if (!reason) fail('loopwright: usage: await-user "<reason>"');
       const { dir, id, state } = requireState();
       state.awaitingUser = reason;
       note(state, 'await-user', reason);
