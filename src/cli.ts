@@ -75,6 +75,24 @@ export async function main(argv: string[]): Promise<number> {
     return 0;
   }
 
+  const unused = positionals.slice(1);
+  if (unused.length) {
+    console.error(`Unused argument: ${unused.join(' ')}`);
+    return 1;
+  }
+  if (command === 'uninstall') {
+    const given = [
+      values.profile !== undefined && '--profile',
+      values.experimental !== undefined && '--experimental',
+      values['no-hook'] && '--no-hook',
+      values['no-symlink'] && '--no-symlink',
+    ].filter(Boolean);
+    if (given.length) {
+      console.error(`Unused argument: ${given.join(' ')}`);
+      return 1;
+    }
+  }
+
   let experimental: string[] = [];
   try {
     if (values.experimental !== undefined) experimental = parseExperimental(values.experimental);
