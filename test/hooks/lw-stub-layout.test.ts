@@ -92,7 +92,7 @@ describe.each([true, false])('worktree --stub and carry with a stub in the new l
   it('worktree --stub copies the stub to the new worktree and marks the source moved', () => {
     const repo = makeRepo();
     const stub = stubIn(repo);
-    const r = runLw(repo, ['worktree', 'later work', '--stub', stub], 'ignored');
+    const r = runLw(repo, ['worktree', 'later work', '--stub', stub]);
     expect(r.code, r.stderr).toBe(0);
     const out = JSON.parse(r.stdout) as { worktree: string; stub: string };
     const copy = readFileSync(join(out.worktree, '.loopwright', out.stub), 'utf8');

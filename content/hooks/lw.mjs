@@ -71,6 +71,11 @@ const note = (state, event, detail, extra) => {
 const out = (v) => process.stdout.write(JSON.stringify(v, null, 2) + '\n');
 const warn = (msg) => process.stderr.write(`${msg}\n`);
 
+/** Refuses words a command would otherwise ignore, so a mistyped call does not look like it worked. */
+function refuseUnused(command, words) {
+  if (words.length) fail(`loopwright: ${command}: unused ${words.join(' ')}`);
+}
+
 function flag(args, name) {
   const i = args.indexOf(name);
   if (i === -1) return undefined;
@@ -1051,6 +1056,7 @@ const [cmd, ...rest] = process.argv.slice(2);
 try {
   switch (cmd) {
     case 'dir':
+      refuseUnused(cmd, rest);
       process.stdout.write((loopwrightDir(cwd) ?? 'null') + '\n');
       break;
     case 'start': {
@@ -1061,7 +1067,10 @@ try {
       const profile = flag(rest, '--profile');
       let task = rest[0];
       // Without a path the title comes on stdin and the state tool names the file.
-      const given = inputLines().map((l) => l.trim());
+      // An existing task file never reads stdin, so an open stdin cannot hold the call.
+      const own = loopwrightPath(cwd);
+      const exists = Boolean(task && own && existsSync(join(own, task)));
+      const given = exists ? [] : inputLines().map((l) => l.trim());
       if (given.length > 1) fail(`loopwright: start takes one line of title on stdin, got ${given.length}`);
       const titled = task ? '' : (given[0] ?? '');
       if (!task && !titled) fail('loopwright: start: give a task path, or a title on stdin');
@@ -1069,11 +1078,7 @@ try {
       if (profile !== undefined && !Object.hasOwn(PROFILES, profile))
         fail(`loopwright: unknown profile '${profile}' (allowed: ${Object.keys(PROFILES).join(', ')})`);
       // A task file belongs to the worktree its header names; starting it elsewhere would split its state.
-      const own = loopwrightPath(cwd);
-      const header =
-        own && task && existsSync(join(own, task)) ? readFileSync(join(own, task), 'utf8').split(/^## /m)[0] : '';
-      if (task && own && existsSync(join(own, task)) && given.length)
-        fail(`loopwright: start: ${task} exists, so the text on stdin was not used`);
+      const header = exists ? readFileSync(join(own, task), 'utf8').split(/^## /m)[0] : '';
       const named = namedWorktree(header)?.path;
       if (named && realpathLoose(named) !== realpathLoose(gitTopLevel(cwd)))
         fail(`loopwright: ${task} belongs to the worktree ${named}; start it there`);
@@ -1157,14 +1162,14 @@ try {
     }
     case 'mark': {
       const file = writerTarget('mark', rest);
-      if (rest.length > 2) fail(`loopwright: mark: unused ${rest.slice(2).join(' ')}`);
+      refuseUnused(cmd, rest.slice(2));
       editTask(file, (t) => markEntry(t, rest[0], rest[1]));
       break;
     }
     case 'edit': {
       const file = writerTarget('edit', rest);
       const opts = { interface: flag(rest, '--interface'), test: flag(rest, '--test') };
-      if (rest.length > 1) fail(`loopwright: edit: unused ${rest.slice(1).join(' ')}`);
+      refuseUnused(cmd, rest.slice(1));
       const lines = inputLines();
       if (lines.length > 1) fail(`loopwright: edit takes one line of new text on stdin, got ${lines.length}`);
       opts.text = lines[0];
@@ -1178,7 +1183,7 @@ try {
       const set = rest.includes('--set');
       const append = rest.includes('--append');
       const [name, ...extra] = rest.filter((a) => a !== '--set' && a !== '--append');
-      if (extra.length) fail(`loopwright: section: unused ${extra.join(' ')}`);
+      refuseUnused(cmd, extra);
       if (!SECTION_NAMES.includes(name))
         fail(`loopwright: section: unknown section '${name ?? ''}' (one of ${SECTION_NAMES.join(', ')})`);
       if (set === append) fail('loopwright: section needs one of --set or --append');
@@ -1189,6 +1194,7 @@ try {
     }
     case 'stage': {
       const name = rest[0];
+      refuseUnused(cmd, rest.slice(1));
       if (!STAGES.includes(name)) fail(`loopwright: invalid stage '${name ?? ''}' (one of ${STAGES.join(', ')})`);
       const { dir, id, state } = requireState();
       state.stage = name;
@@ -1259,6 +1265,7 @@ try {
       break;
     }
     case 'check-locks': {
+      refuseUnused(cmd, rest);
       const { state } = requireState();
       const top = gitTopLevel(cwd);
       const changed = [];
@@ -1281,6 +1288,8 @@ try {
       if (!reason) fail(`loopwright: accept-locks requires --reason <text>\n${usage}`);
       const restart = rest.includes('--restart');
       if (restart) rest.splice(rest.indexOf('--restart'), 1);
+      const unknown = rest.filter((p) => p.startsWith('--'));
+      if (unknown.length) fail(`loopwright: accept-locks: unknown flag ${unknown.join(' ')}\n${usage}`);
       if (!restart && rest.length === 0) fail(`loopwright: accept-locks needs a path or --restart\n${usage}`);
       const { dir, id, state } = requireState();
       const flags = lockFlags(state.history);
@@ -1301,9 +1310,12 @@ try {
       // `--pulled`: some of those commits are pulled, so the locked tests they changed are recorded as after a base move.
       const reason = flag(rest, '--reason')?.trim();
       if (!reason) fail('loopwright: keep-base requires --reason <text>');
+      const pulled = rest.includes('--pulled');
+      if (pulled) rest.splice(rest.indexOf('--pulled'), 1);
+      refuseUnused(cmd, rest);
       const { dir, id, state } = requireState();
       const head = gitOut(['rev-parse', 'HEAD']);
-      if (rest.includes('--pulled')) {
+      if (pulled) {
         const files = pulledLockedTests(state, keptHead(state, head) ?? state.baseCommit, head);
         state.pulledSnapshot = files?.length ? files : undefined;
         state.baseMovedAt = state.history.length;
@@ -1316,14 +1328,20 @@ try {
       break;
     }
     case 'fingerprint': {
+      refuseUnused(cmd, rest);
       const { state } = requireState();
       out({ fingerprint: fingerprint(cwd, state.baseCommit) });
       break;
     }
     case 'commit': {
+      const prepare = rest.includes('--prepare');
+      refuseUnused(
+        cmd,
+        rest.filter((a) => a !== '--prepare'),
+      );
       requireWorkingBranch();
       const names = (...args) => gitOut(['-c', 'core.quotePath=false', 'diff', '--name-only', ...args]);
-      if (rest.includes('--prepare')) {
+      if (prepare) {
         gitOut(['add', '-A']);
         process.stdout.write(names('--cached') + '\n');
         break;
@@ -1345,6 +1363,7 @@ try {
       break;
     }
     case 'branch': {
+      refuseUnused(cmd, rest.slice(1));
       const { dir, id, state } = requireState();
       const name = rest[0] ?? titleSlug(readTask(dir, state.task).title ?? '');
       if (refExists(`refs/heads/${name}`)) fail(`loopwright: branch: ${name} already exists; give another name`);
@@ -1363,6 +1382,7 @@ try {
       const round = Number(roundRaw);
       if (roundRaw === undefined || !Number.isInteger(round) || round < 0)
         fail('loopwright: verdict requires --round <n>');
+      refuseUnused(cmd, rest);
       const { dir, id, state } = requireState();
       state.verdict = { pass: result === 'pass', fingerprint: fingerprint(cwd, state.baseCommit), round };
       // The reviewed code as a git tree, so the next round can look only at what changed since (review-diff).
@@ -1434,6 +1454,7 @@ try {
       break;
     }
     case 'resume': {
+      refuseUnused(cmd, rest);
       const { dir, id, state } = requireState();
       note(state, 'resume', state.awaitingUser ?? '');
       delete state.awaitingUser;
@@ -1444,6 +1465,7 @@ try {
     }
     case 'tasks': {
       // Read-only: lists what is open in every worktree. Never creates a .loopwright/ or touches a task.
+      refuseUnused(cmd, rest);
       const real = (p) => realpathLoose(resolve(p));
       const here = real(gitTopLevel(cwd));
       const trees = listWorktrees();
@@ -1522,6 +1544,7 @@ try {
     case 'adopt': {
       // Pulls a task written before per-worktree layout (main checkout) into the worktree it names. Copies; never deletes.
       const task = rest[0];
+      refuseUnused(cmd, rest.slice(1));
       if (!task) fail('loopwright: usage: adopt <task-rel-path>');
       if (isMainCheckout())
         fail('loopwright: adopt runs in the linked worktree that should own the task, not in the main checkout');
@@ -1605,6 +1628,7 @@ try {
     }
     case 'carry': {
       // Moves this worktree's proposed stubs to the main checkout so they outlive the worktree. Copies; never deletes.
+      refuseUnused(cmd, rest);
       if (isMainCheckout())
         fail('loopwright: carry runs in a linked worktree; the main checkout already holds its stubs');
       const own = loopwrightPath(cwd);
@@ -1629,12 +1653,14 @@ try {
       break;
     }
     case 'config':
+      refuseUnused(cmd, rest);
       out(readConfig());
       break;
     case 'brief': {
       // One call for a stage's setup: what `dir`, `status`, `config` and `effort <role>` told it, minus the history.
       // A bad profile or an unreadable config.json costs only that field (warned on stderr), not the whole brief.
       const tool = flag(rest, '--tool');
+      refuseUnused(cmd, rest.slice(1));
       const effort =
         rest[0] === undefined ? undefined : effortFor(rest[0], (msg) => warn(`${msg}; brief has no effort`));
       const dir = loopwrightDir(cwd);
@@ -1701,6 +1727,7 @@ try {
     }
     case 'codex-review': {
       // The whole Codex review in one call, so the skill never assembles the codex exec line itself.
+      refuseUnused(cmd, rest);
       const prompt = readInput();
       if (!prompt.trim()) fail('loopwright: codex-review takes the reviewer prompt on stdin');
       out(await codexReview(prompt, requireState()));
@@ -1708,6 +1735,7 @@ try {
     }
     case 'effort': {
       const profile = flag(rest, '--profile');
+      refuseUnused(cmd, rest.slice(1));
       process.stdout.write(effortFor(rest[0], fail, profile) + '\n');
       break;
     }
@@ -1833,10 +1861,12 @@ try {
       break;
     }
     case 'status': {
+      refuseUnused(cmd, rest);
       out(requireState().state);
       break;
     }
     case 'done': {
+      refuseUnused(cmd, rest);
       const { dir, id, state } = requireState();
       state.stage = 'done';
       note(state, 'done', state.task);

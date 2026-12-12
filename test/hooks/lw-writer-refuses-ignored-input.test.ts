@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { makeBareRepo, runLw } from './helpers.js';
 import { refused, sectionOf, taskText, writerTask } from './lw-write-helpers.js';
+import { runLwWithOpenStdin } from './open-stdin.js';
 import { slicedTask } from './work-items-fixtures.js';
 
 describe('writer commands refuse input they would ignore', () => {
@@ -54,8 +55,12 @@ describe('writer commands refuse input they would ignore', () => {
     expect(existsSync(join(repo, '.loopwright'))).toBe(false);
   });
 
-  it('start on an existing task file refuses text on stdin', () => {
+  it('start on an existing task file finishes without reading an open stdin and leaves the file alone', async () => {
     const { repo } = writerTask();
-    refused(repo, ['start', 'tasks/t.md'], /stdin/, 'title\n');
+    const before = taskText(repo);
+    const r = await runLwWithOpenStdin(repo, ['start', 'tasks/t.md', '--force']);
+    expect(r.finished, 'start waited for stdin to close').toBe(true);
+    expect(r.code, r.stderr).toBe(0);
+    expect(taskText(repo)).toBe(before);
   });
 });

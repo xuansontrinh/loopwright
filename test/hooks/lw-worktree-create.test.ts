@@ -170,7 +170,7 @@ describe('worktree --stub: starting an existing stub in a new worktree', () => {
     const rel = 'tasks/2026-11-13-parked-idea.md';
     const original = stubText('Parked idea', 'Do the parked idea properly.');
     writeFileSync(join(repo, '.loopwright', rel), original);
-    const { wt } = create(repo, 'parked idea', 'ignored when a stub is given', ['--stub', rel]);
+    const { wt } = create(repo, 'parked idea', '', ['--stub', rel]);
     const names = tasksOf(wt);
     expect(names).toHaveLength(1);
     const copy = readFileSync(join(wt, '.loopwright/tasks', names[0]), 'utf8');
@@ -188,7 +188,7 @@ describe('worktree --stub: starting an existing stub in a new worktree', () => {
     const other = join(real(mkdtempSync(join(tmpdir(), 'lw-wt-'))), 'wt');
     git(repo, ['worktree', 'add', '-q', '-b', 'feat', other]);
     const parked = JSON.parse(runLw(other, ['park', 'Later work']).stdout).stub as string;
-    const { wt } = create(other, 'later work', 'Goal.', ['--stub', parked]);
+    const { wt } = create(other, 'later work', '', ['--stub', parked]);
     expect(tasksOf(wt)).toHaveLength(1);
     expect(readFileSync(join(wt, '.loopwright/tasks', tasksOf(wt)[0]), 'utf8')).toMatch(/status: proposed$/m);
     expect(readFileSync(join(other, '.loopwright', parked), 'utf8')).toMatch(/status: moved\s*$/m);
