@@ -34,19 +34,21 @@ The shared standards file (`prompts/standards.md`) is enforced by prompts and re
 
 The skills change the task file only through `lw.mjs`, so the tool owns numbering, icons and line shape. A hand edit stays possible for recovery, and no hook blocks or warns on one. Every writer command edits the active task file, or the file named by `--file <path under .loopwright>` (a parked stub or another task); fails when it has neither; writes in the file's own layout (CRLF kept; a work item's icon is written in every file, the other icons only when the settings sit in a yaml block, plain lines in an older file); writes through a temp file and a rename; and records no history event, so a writer call may sit between `resume` and `reopen`. User text comes on stdin through a quoted heredoc; ids, tags and values are flags. They also rewrite the progress list, in the same write, when they edit the active task's file; a file named with `--file` that is not the active task keeps its list.
 
-`lw.mjs start <task>` creates a task file that does not exist, from the title on stdin, with the settings block and the empty sections. On a `status: proposed` stub it fills the file in place and keeps its title, kind, links, goal and evidence. It never rewrites an active task file, except that `--force` updates its base commit line.
+`lw.mjs start <task>` creates a task file that does not exist, from the title on stdin (one line; more is refused; stdin is not read when the task file already exists), with the settings block and the empty sections. A title it refuses (more than one line) is refused before anything is written, including the `.loopwright/` scaffold. On a `status: proposed` stub it fills the file in place and keeps its title, kind, links, goal and evidence. It never rewrites an active task file, except that `--force` updates its base commit line.
 
 `lw.mjs set <key> <value>` writes a settings line with its icon; `pending` is a value, `--unset` removes the line, and an unknown key is refused.
 
 `lw.mjs add <type>` appends the next entry of its kind (one above the highest number in the file) and prints `{ "id": ... }`. The types are `decision`, `assumption` (both with `--tag`), `question`, `ac` (`--tag repro|regression`, `--interface`, `--test`), `slice`, `work-item` (one line of text; `--slice S<n>`, required in a task with slices, names the slice it goes under), `round` (`--scope <slice or whole>`; rounds are numbered per scope and restart after the last scope change), `finding`, `sibling`, `scope-change` and `followup`. The first stdin line is the entry's text and each further line a sub-line. `--resolves <question>` removes the open question the entry answers. A flag the type does not take is refused.
 
-`lw.mjs mark <id> <state>` sets a slice to `todo`, `tested` or `passed`, and `lw.mjs mark W<n> todo|done` sets a work item.
+`lw.mjs mark <id> <state>` (a word after the state is refused) sets a slice to `todo`, `tested` or `passed`, and `lw.mjs mark W<n> todo|done` sets a work item.
 
-`lw.mjs edit <id>` replaces the text of a decision, assumption, criterion, slice or work item from stdin, or one sub-line with `--test` or `--interface`; given together, the wording and the sub-lines change in one call. Stdin with more than one non-blank line is refused.
+`lw.mjs edit <id>` (a word after the id is refused) replaces the text of a decision, assumption, criterion, slice or work item from stdin, or one sub-line with `--test` or `--interface`; given together, the wording and the sub-lines change in one call. Stdin with more than one non-blank line is refused, and so is `--test` or `--interface` on anything but an acceptance criterion.
 
-`lw.mjs section <name> --set|--append` replaces or extends the body of a free-text section (Goal, Bug report, Root cause, Evidence, Notes for Done, Follow-ups and the others of the template) from stdin, and adds the heading with its icon, in the template's order, when it is missing.
+`lw.mjs section <name> --set|--append` replaces or extends the body of a free-text section (Goal, Bug report, Root cause, Evidence, Notes for Done, Follow-ups and the others of the template) from stdin, and adds the heading with its icon, in the template's order, when it is missing. A word after the name is refused, and so is `--set` with no text.
 
 `lw.mjs park` writes its follow-up line through the same writer, so it follows the same layout rule.
+
+The other `lw.mjs` commands refuse input they would ignore in the same way, with a message naming it, exit 1 and nothing written: a word after the ones a command takes (`stage`, `branch`, `verdict`, `brief`, `effort`, `adopt`, `keep-base`, `codex-review`, `commit`), any argument to a command that takes none (`dir`, `resume`, `status`, `done`, `config`, `fingerprint`, `check-locks`, `tasks`, `carry`), an unknown `--flag` in `accept-locks`. `commit --prepare`, `park` and `worktree --stub` never read stdin, so an open stdin does not hold them.
 
 ## Going back after Build began
 

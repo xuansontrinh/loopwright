@@ -106,7 +106,7 @@ describe('stubs', () => {
   it('worktree --stub keeps the moved stub under its own name', () => {
     const repo = makeRepo();
     const name = writeParkedStub(repo);
-    const r = runLw(repo, ['worktree', 'parked idea', '--stub', `tasks/${name}`], 'ignored\n');
+    const r = runLw(repo, ['worktree', 'parked idea', '--stub', `tasks/${name}`]);
     expect(r.code, r.stderr).toBe(0);
     const out = JSON.parse(r.stdout);
     expect(tasksOf(out.worktree)).toEqual([name]);
