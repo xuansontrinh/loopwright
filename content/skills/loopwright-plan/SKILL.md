@@ -13,7 +13,7 @@ Before your first message to the user, read `{{LW_HOME}}/prompts/user-messages.m
 1. Run every loopwright command from the worktree root: `cd "$(git rev-parse --show-toplevel)"`.
 2. `node "{{LW_HOME}}/hooks/lw.mjs" dir` prints the `.loopwright` directory (`<lw>` below). `null` inside a git repo → no task has started here yet; `lw.mjs start` (section 3) creates `.loopwright/`, so continue with a new task. Not a git repo → tell the user loopwright must run inside a git repo, stop.
 3. `node "{{LW_HOME}}/hooks/lw.mjs" status`. "no active task" → this worktree is free; a new goal still goes through "Goal intake" below first (a related task in another worktree is not started again here), then continue with a new task. If it prints a task, read `<lw>/<task>`:
-   - `stage: plan` and reopened (`status` `history` has a `reopen` event after the last `stage build` event; that event's `reason` says why) → this is the same task returning to Plan for added scope, not a second task: keep its decisions, ACs and tests, run sections 2–6 only for what the reason adds or changes (a new slice starts `[todo]`), then section 7. Do not ask whether the plan is abandoned.
+   - `stage: plan` and reopened (`status` `history` has a `reopen` event after the last `stage build` event; that event's `reason` says why) → this is the same task returning to Plan for added scope, not a second task: keep its decisions, ACs and tests, run sections 2–6 only for what the reason adds or changes (a new slice starts `[todo]`; a work item the reason changes goes back to not done with `node "{{LW_HOME}}/hooks/lw.mjs" mark W<n> todo`, and a new one comes from `add work-item`), then section 7. Do not ask whether the plan is abandoned.
    - `stage: plan`, and the user gave a new goal unrelated to this plan → the worktree is occupied: follow "Goal intake" below, do not resume.
    - `stage: plan` → resume this plan: the first `— pending` item under `## Open questions`, else the proposal (step 6), else the confirmation (step 7). If the user says this plan is abandoned, offer to start the new one with `start --force` and the new goal's title on stdin through a quoted heredoc, no path (the old task file stays).
    - past `plan` → the task is in progress; tell the user to continue it with `/loopwright-flow`. Do not start a second here; a new goal follows "Goal intake".
@@ -92,7 +92,8 @@ In one message, propose and explain each in one line, in plain words following t
 - **fix-round cap**: default `maxFixRounds` from config; may be lower for small tasks.
 - **check commands**: exact lint / typecheck / test commands from the scout report.
 - **acceptance criteria** `AC<n>` (fix tasks: see "Fix tasks"; show them as plain sentences of what the user will be able to see or do, with the label in brackets after): observable behavior, each with the module path and export the test will use (the tester stops without one), and the planned test file. Large tier: slices `S<n>` with their ACs.
-The user confirms or edits each item; write the outcome immediately: the header lines with `node "{{LW_HOME}}/hooks/lw.mjs" set tier|profile|two-pass|"fix-round cap"|checks <value>` (a value with spaces or backticks in single quotes), each criterion with `node "{{LW_HOME}}/hooks/lw.mjs" add ac` (`--interface <module, export>`, `--test <file>`), each slice with `node "{{LW_HOME}}/hooks/lw.mjs" add slice`, and a changed criterion or slice with `edit <id>`.
+- **work items** `W<n>` (every tier; show them as a short ordered list of the concrete work, each in plain words with the label in brackets after): one line each, what changes, then the files in brackets; about 3–10 per task, per slice in a large task. The implementer follows this list and marks each item done, so the user sees how far Build is and can correct the list before anything is built.
+The user confirms or edits each item; write the outcome immediately: the header lines with `node "{{LW_HOME}}/hooks/lw.mjs" set tier|profile|two-pass|"fix-round cap"|checks <value>` (a value with spaces or backticks in single quotes), each criterion with `node "{{LW_HOME}}/hooks/lw.mjs" add ac` (`--interface <module, export>`, `--test <file>`), each slice with `node "{{LW_HOME}}/hooks/lw.mjs" add slice`, each work item with `node "{{LW_HOME}}/hooks/lw.mjs" add work-item` (the text on stdin; large tier: `--slice S<n>` puts it under its slice), and a changed criterion, slice or work item with `edit <id>`.
 
 ## 7. Confirm
 
@@ -166,9 +167,14 @@ Plan ▶️
   - interface: <module path, export>
   - test: <file>
 
+## 🛠️ Work items
+
+- W1 ⬜ <what changes> [<files>]
+
 ## 🧩 Slices
 
 - S1 ⬜ [todo] <slice> — AC1, AC2
+  - W2 ⬜ <what changes> [<files>]
 
 ## 🔁 Review log
 
@@ -179,4 +185,4 @@ Plan ▶️
 
 The state tool writes this layout, icons and numbering included: `start` creates the file, and `set`, `add`, `mark`, `edit` and `section` change it, so no step edits the task file directly. Fix tasks add `## 🐞 Bug report`, `## 🌱 Root cause`, `## 📌 Follow-ups` and `## 📎 Evidence`; a slice mark `[tested]` or `[passed]` carries 🧪 or ✅ in place of ⬜.
 The progress list between the two markers is written by the state tool and never edited by hand: `start` writes it with Plan running, and `lw.mjs` rewrites it at `stage`, `reopen`, `verdict`, `await-user`, `resume`, `done` and each writer command (`set`, `add`, `mark`, `edit`, `section`) on the active task, and overwrites any edit inside the markers.
-Omit `## Slices` unless the tier is large. Keep `## Goal` and the `- D<n>` line shape: the context restore hook reads them.
+Omit `## Slices` unless the tier is large; a large task has no `## Work items`, its items sit indented under their slice and keep counting on (W2 follows W1). A work item is `⬜` until the implementer marks it `✅`. Keep `## Goal` and the `- D<n>` line shape: the context restore hook reads them.

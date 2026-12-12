@@ -46,6 +46,7 @@ import {
   ENTRY_NAMES,
   SECTION_NAMES,
   SETTING_KEYS,
+  WORK_ICON,
   addEntry,
   editEntry,
   fenced,
@@ -617,9 +618,19 @@ function progressLines(state, text) {
   const cap = Number(settingValue(head, 'fix-round cap')) || 0;
   const prev = verdicts.findLast((e) => e.slice && e.slice !== live && e.detail.startsWith('pass'));
   const prevRounds = prev ? verdicts.filter((e) => e.slice === prev.slice && e.detail.startsWith('fail')).length : 0;
+  const scope = slices.length
+    ? at === -1
+      ? ''
+      : new RegExp(`^- ${live} .*(?:\\r?\\n {2}.*)*`, 'm').exec(text)[0]
+    : text;
+  const items = scope.match(/^ *- W\d+ /gm)?.length;
+  const doneItems = scope.match(new RegExp(`^ *- W\\d+ ${TASK_FILE_ICONS.tags.passed}`, 'gm'))?.length ?? 0;
   const facts = [
     state.stage === 'build' && own.at(-1)?.detail.startsWith('fail')
       ? `fix round ${own.filter((e) => e.detail.startsWith('fail')).length}${cap ? ` of ${cap}` : ''}`
+      : null,
+    state.stage === 'build' && items
+      ? `${doneItems} of ${items} work items done${slices.length ? ' in this slice' : ''}`
       : null,
     userWait ? `waiting for you (${state.awaitingUser})` : state.awaitingUser || null,
     prev
@@ -651,6 +662,7 @@ function repairIcons(text) {
       .replace(new RegExp(`^(- [ADS]\\d+) ${ICON_PREFIX}\\[([a-z-]+)\\]`, 'gm'), (all, id, tag) =>
         Object.hasOwn(tags, tag) ? `${id} ${tags[tag]} [${tag}]` : all,
       )
+      .replace(new RegExp(`^( *- W\\d+) (?!${WORK_ICON})`, 'gm'), (_, id) => `${id} ${tags.todo} `)
   );
 }
 
@@ -1123,7 +1135,7 @@ try {
     case 'add': {
       const file = writerTarget('add', rest);
       const opts = Object.fromEntries(
-        ['tag', 'interface', 'test', 'scope', 'resolves'].map((name) => [name, flag(rest, `--${name}`)]),
+        ['tag', 'interface', 'test', 'scope', 'resolves', 'slice'].map((name) => [name, flag(rest, `--${name}`)]),
       );
       for (const name of Object.keys(opts)) if (opts[name] === undefined) delete opts[name];
       const [type, ...more] = rest;

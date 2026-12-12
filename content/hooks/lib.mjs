@@ -54,6 +54,7 @@ export const TASK_FILE_ICONS = {
     Decisions: '⚖️',
     Assumptions: '🔎',
     'Acceptance criteria': '🧪',
+    'Work items': '🛠️',
     Slices: '🧩',
     'Review log': '🔁',
     'Open questions': '❓',

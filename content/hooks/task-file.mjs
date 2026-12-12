@@ -1,8 +1,11 @@
 // Task-file edits behind the writer commands of lw.mjs. Every function maps the file's text (LF line endings) to its
-// next text, or throws a message for the user; icons are written only in a file that has the yaml settings fence.
+// next text, or throws a message for the user; icons are written only in a file that has the yaml settings fence, except a work item's.
 import { ICON_PREFIX, TASK_FILE_ICONS, settingValue } from './lib.mjs';
 
 const { settings: SETTING_ICONS, headings: HEADING_ICONS, tags: TAG_ICONS } = TASK_FILE_ICONS;
+const [TODO, DONE] = [TAG_ICONS.todo, TAG_ICONS.passed];
+// A work item's state is its icon alone: written in every task file, read here and in lw.mjs.
+export const WORK_ICON = `(?:${TODO}|${DONE})`;
 
 export const SETTING_KEYS = Object.keys(SETTING_ICONS);
 /** Section names in the order a new heading is placed. */
@@ -14,6 +17,7 @@ export const SECTION_NAMES = [
   'Decisions',
   'Assumptions',
   'Acceptance criteria',
+  'Work items',
   'Slices',
   'Review log',
   'Open questions',
@@ -94,6 +98,7 @@ const ENTRY_TYPES = {
   question: { section: 'Open questions', flags: [], prefix: '- ', suffix: ' — pending' },
   ac: { section: 'Acceptance criteria', flags: ['tag', 'interface', 'test'], tags: ['repro', 'regression'] },
   slice: { section: 'Slices', flags: [] },
+  'work-item': { section: 'Work items', flags: ['slice'] },
   round: { section: 'Review log', flags: ['scope'] },
   finding: { section: 'Review log', flags: [], nested: true },
   sibling: { section: 'Review log', flags: [], nested: true },
@@ -114,7 +119,7 @@ export function addEntry(t, type, opts, input) {
   if (opts.tag === undefined ? spec.tagRequired : !spec.tags.includes(opts.tag))
     throw new Error(`add ${type} needs --tag, one of ${spec.tags.join(', ')}`);
   if (!input.length) throw new Error(`add ${type} needs its text on stdin`);
-  if (spec.nested && input.length > 1) throw new Error(`add ${type} takes one line of text`);
+  if ((spec.nested || type === 'work-item') && input.length > 1) throw new Error(`add ${type} takes one line of text`);
   const [text, ...more] = input;
   const subs = [
     ...(opts.interface === undefined ? [] : [`interface: ${opts.interface}`]),
@@ -125,6 +130,7 @@ export function addEntry(t, type, opts, input) {
   const number = (letters) => `${letters}${nextNumber(t, new RegExp(`^- ${letters}(\\d+) `, 'gm'))}`;
   const entry = (lines) => (log) => [...log, ...lines];
   let change;
+  let section = spec.section;
   if (type === 'decision' || type === 'assumption') {
     id = number(type === 'decision' ? 'D' : 'A');
     change = entry([`- ${id} ${tagged(t, opts.tag)} ${text}`, ...subs]);
@@ -134,6 +140,24 @@ export function addEntry(t, type, opts, input) {
   } else if (type === 'slice') {
     id = number('S');
     change = entry([`- ${id} ${tagged(t, 'todo')} ${text}`, ...subs]);
+  } else if (type === 'work-item') {
+    id = `W${nextNumber(t, /^ *- W(\d+) /gm)}`;
+    const sliced = headingRe('Slices').test(t) && /^- S\d+ /m.test(sectionBody(t, 'Slices'));
+    if (sliced !== (opts.slice !== undefined))
+      throw new Error(
+        sliced
+          ? 'add work-item: this task has slices, so it needs --slice S<n>'
+          : `add work-item: no slice '${opts.slice}'`,
+      );
+    section = sliced ? 'Slices' : spec.section;
+    change = (lines) => {
+      if (!sliced) return [...lines, `- ${id} ${TODO} ${text}`];
+      const slice = lines.findIndex((l) => l.startsWith(`- ${opts.slice} `));
+      if (slice === -1) throw new Error(`add work-item: no slice '${opts.slice}'`);
+      let end = slice + 1;
+      while (lines[end]?.startsWith('  ')) end++;
+      return lines.toSpliced(end, 0, `  - ${id} ${TODO} ${text}`);
+    };
   } else if (type === 'round') {
     change = (log) => {
       const rounds = log
@@ -161,10 +185,10 @@ export function addEntry(t, type, opts, input) {
       throw new Error(`add ${type}: no open question '${opts.resolves}'`);
     next = changeLines(t, 'Open questions', (lines) => lines.filter((l) => l !== pending));
   }
-  return { text: changeLines(next, spec.section, change), id };
+  return { text: changeLines(next, section, change), id };
 }
 
-/** Set a slice to todo, tested or passed (with its icon), or drop the `— apply pending` ending of the Simplify line. */
+/** Set a work item to todo or done, a slice to todo, tested or passed (with its icon), or drop the `— apply pending` ending of the Simplify line. */
 export function markEntry(t, id, state) {
   if (id === 'simplify') {
     if (state !== 'applied') throw new Error('mark simplify takes the state applied');
@@ -174,21 +198,30 @@ export function markEntry(t, id, state) {
     lines[at] = lines[at].replace(/ — apply pending$/, '');
     return lines.join('\n');
   }
-  if (!/^S\d+$/.test(id ?? '')) throw new Error('mark: expected a slice id (S<n>) or simplify');
+  if (/^W\d+$/.test(id ?? '')) {
+    if (!['todo', 'done'].includes(state)) throw new Error('mark: the state of a work item is todo or done');
+    const item = new RegExp(`^( *- ${id}) (?:${WORK_ICON}[ \\t]+)?`, 'm');
+    if (!item.test(t)) throw new Error(`mark: ${id} not found`);
+    return t.replace(item, (_, lead) => `${lead} ${state === 'done' ? DONE : TODO} `);
+  }
+  if (!/^S\d+$/.test(id ?? '')) throw new Error('mark: expected a slice id (S<n>), a work item id (W<n>) or simplify');
   if (!['todo', 'tested', 'passed'].includes(state)) throw new Error('mark: the state is todo, tested or passed');
   const line = new RegExp(`^- ${id} ${ICON_PREFIX}\\[(?:todo|tested|passed)\\]`, 'm');
   if (!line.test(t)) throw new Error(`mark: ${id} not found`);
   return t.replace(line, () => `- ${id} ${tagged(t, state)}`);
 }
 
-/** Replace the text of a decision, assumption, criterion or slice, and/or its `interface:` and `test:` sub-lines. */
+/** Replace the text of a decision, assumption, criterion, slice or work item, and/or its `interface:` and `test:` sub-lines. */
 export function editEntry(t, id, { text, interface: iface, test }) {
-  if (!/^(?:D|A|AC|S)\d+$/.test(id ?? '')) throw new Error('edit: expected an id such as D1, A1, AC1 or S1');
+  if (!/^(?:D|A|AC|S|W)\d+$/.test(id ?? '')) throw new Error('edit: expected an id such as D1, A1, AC1, S1 or W1');
   const lines = t.split('\n');
-  const at = lines.findIndex((l) => l.startsWith(`- ${id} `));
+  const at = lines.findIndex((l) => new RegExp(`^ *- ${id} `).test(l));
   if (at === -1) throw new Error(`edit: ${id} not found`);
   if (text !== undefined)
-    lines[at] = new RegExp(`^- ${id} (?:${ICON_PREFIX}\\[[a-z-]+\\] )?`).exec(lines[at])[0] + text;
+    lines[at] =
+      new RegExp(`^ *- ${id} (?:${id[0] === 'W' ? `${WORK_ICON} ` : `${ICON_PREFIX}\\[[a-z-]+\\] `})?`).exec(
+        lines[at],
+      )[0] + text;
   for (const [key, value] of [
     ['interface', iface],
     ['test', test],

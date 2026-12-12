@@ -35,7 +35,7 @@ try {
   if (!state?.task) allow();
 
   // Only ids this task file defines, so `S3` in a question about Amazon S3 passes.
-  const defined = [...readFileSync(join(dir, state.task), 'utf8').matchAll(/^\s*- ((?:AC|[ADSRU])\d+)\b/gm)];
+  const defined = [...readFileSync(join(dir, state.task), 'utf8').matchAll(/^\s*- ((?:AC|[ADSRUW])\d+)\b/gm)];
   const ids = defined.length ? new RegExp(`\\b(?:${defined.map((m) => m[1]).join('|')})\\b`, 'g') : null;
 
   const questions = input.tool_input?.questions ?? [];
