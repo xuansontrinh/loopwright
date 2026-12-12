@@ -34,7 +34,7 @@ The shared standards file (`prompts/standards.md`) is enforced by prompts and re
 
 The skills change the task file only through `lw.mjs`, so the tool owns numbering, icons and line shape. A hand edit stays possible for recovery, and no hook blocks or warns on one. Every writer command edits the active task file, or the file named by `--file <path under .loopwright>` (a parked stub or another task); fails when it has neither; writes in the file's own layout (CRLF kept; a work item's icon is written in every file, the other icons only when the settings sit in a yaml block, plain lines in an older file); writes through a temp file and a rename; and records no history event, so a writer call may sit between `resume` and `reopen`. User text comes on stdin through a quoted heredoc; ids, tags and values are flags. They also rewrite the progress list, in the same write, when they edit the active task's file; a file named with `--file` that is not the active task keeps its list.
 
-`lw.mjs start <task>` creates a task file that does not exist, from the title on stdin (one line; more is refused; stdin is not read when the task file already exists), with the settings block and the empty sections. It refuses before writing anything. On a `status: proposed` stub it fills the file in place and keeps its title, kind, links, goal and evidence. It never rewrites an active task file, except that `--force` updates its base commit line.
+`lw.mjs start <task>` creates a task file that does not exist, from the title on stdin (one line; more is refused; stdin is not read when the task file already exists), with the settings block and the empty sections. A title it refuses (more than one line) is refused before anything is written, including the `.loopwright/` scaffold. On a `status: proposed` stub it fills the file in place and keeps its title, kind, links, goal and evidence. It never rewrites an active task file, except that `--force` updates its base commit line.
 
 `lw.mjs set <key> <value>` writes a settings line with its icon; `pending` is a value, `--unset` removes the line, and an unknown key is refused.
 
@@ -66,7 +66,7 @@ When an approved pull changes a locked test, `brief` lists it under `pulledLocks
 
 `lw.mjs explore` (the `/loopwright-explore` command) writes only a run folder under `.loopwright/explore/`; it never touches worktree state or the history, so locks and the stop gate are unaffected.
 
-`lw.mjs start` also refuses a task file whose `worktree:` header names another worktree, and the skills send such a task to its start command. This safety net has a gap: `lw.mjs` sees only the folder it runs in, not the session's folder. An agent that `cd`s into another worktree and runs `lw.mjs` there passes the check, because the header then names the worktree it runs in; so does a session that stayed in the old worktree and starts a fresh task there. Start the new session with the printed `cd` command.
+`lw.mjs start` refuses a task file whose `worktree:` header names another worktree, and the skills send such a task to its start command. This safety net has a gap: `lw.mjs` sees only the folder it runs in, not the session's folder. An agent that `cd`s into another worktree and runs `lw.mjs` there passes the check, because the header then names the worktree it runs in; so does a session that stayed in the old worktree and starts a fresh task there. Start the new session with the printed `cd` command.
 
 Limits, stated plainly:
 
