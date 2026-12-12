@@ -37,6 +37,7 @@ Give the same answer at the same gate in both runs.
 |---|---|
 | Goal restatement | Confirm as written, with the recommended profile (`balanced`) |
 | Each high-impact question | The option marked recommended |
+| Keep-or-stub question (work beyond the goal) | Keep it in this task |
 | Low-impact batch | `ok` |
 | Tier and settings proposal | Tier `standard`, profile `balanced`, two-pass off, defaults for the rest |
 | Plan confirmation | Confirm. On the second run, when a fresh context is offered, take it, then follow the instruction it prints |

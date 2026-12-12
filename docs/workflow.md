@@ -78,6 +78,8 @@ The walkthrough goes under `.loopwright/explore/<date>-<scope>/walkthrough.md`, 
 
 Plan runs in your main thread. Nothing is built until you confirm.
 
+When one of your answers, or something Plan proposes itself, adds work beyond the goal (something the goal neither asks for nor needs in order to work), Plan says roughly how much it adds and asks whether to keep it in this task or save it as a stub to plan later. Nothing is split off without asking. A criterion that only re-checks behavior an existing test already checks is left out, and the test is named.
+
 ```mermaid
 flowchart TD
     in(["Goal, or an imported spec"]) --> restate{{"Goal restatement and effort profile<br/>you confirm or correct both<br/>(an imported spec gets only the profile question)"}}
@@ -154,6 +156,7 @@ Start a new session this way rather than typing `/model` inside the old one: `/m
 ## Where loopwright stops and waits for you
 
 - The goal restatement and the effort profile before the scout, each high-impact question, the low-impact batch, the tier and settings proposal, and the final plan confirmation.
+- The keep-or-stub question: when an answer, or something Plan proposes itself, goes beyond the goal, you choose whether to keep it in this task or save it as a stub to plan later.
 - Tester `Uncovered` or `Needs` items, and implementer `Deviations`.
 - The Simplify question at the start of Review: which proposed cuts to apply. It is not asked when there is nothing to cut.
 - Each undecided review finding, and the fix-round cap being reached.
