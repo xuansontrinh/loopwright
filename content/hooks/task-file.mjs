@@ -51,7 +51,7 @@ export function setSetting(t, key, value) {
   return head.slice(0, at) + added + head.slice(at) + rest;
 }
 
-const headingRe = (name) => new RegExp(`^## ${ICON_PREFIX}${name}[ \\t]*$`, 'm');
+const headingRe = (name) => new RegExp(`^## ${ICON_PREFIX}${name}[ \\t\\r]*$`, 'm');
 
 /** Add the section's heading when missing, before the first later section of the template order (else last). */
 export function ensureSection(t, name) {
@@ -75,6 +75,42 @@ const sectionBody = (t, name) => {
   const { from, to } = sectionSpan(t, name);
   return t.slice(from, to).trim();
 };
+
+/** Where each kind of numbered entry lives; a line shaped like an id anywhere else is not that entry. */
+export const ID_SECTIONS = {
+  D: ['Decisions'],
+  A: ['Assumptions'],
+  AC: ['Acceptance criteria'],
+  S: ['Slices'],
+  W: ['Work items', 'Slices'],
+};
+
+const spansOf = (t, names) => names.filter((n) => headingRe(n).test(t)).map((n) => sectionSpan(t, n));
+
+/** The text of the named sections that exist, joined; empty when none does. */
+export const sectionsText = (t, names) =>
+  spansOf(t, names)
+    .map(({ from, to }) => t.slice(from, to))
+    .join('\n');
+
+/** `t` with `change` applied to the text of each named section that exists. */
+export function mapSections(t, names, change) {
+  const spans = spansOf(t, names).sort((a, b) => b.from - a.from);
+  return spans.reduce((acc, { from, to }) => acc.slice(0, from) + change(acc.slice(from, to)) + acc.slice(to), t);
+}
+
+/** The index of the first line of `lines` inside the named sections of `t` that `test` accepts, else -1. */
+function findLine(t, names, test) {
+  const spans = spansOf(t, names);
+  let offset = 0;
+  const lines = t.split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    const at = offset;
+    offset += lines[i].length + 1;
+    if (spans.some((s) => at >= s.from && at < s.to) && test(lines[i])) return i;
+  }
+  return -1;
+}
 
 /** Replace the section's body with the lines `change` returns for the current ones; creates a missing section. */
 function changeLines(t, name, change) {
@@ -144,7 +180,8 @@ export function addEntry(t, type, opts, input) {
     ...more.map(subLineText),
   ].map((l) => `  - ${l}`);
   let id;
-  const number = (letters) => `${letters}${nextNumber(t, new RegExp(`^- ${letters}(\\d+) `, 'gm'))}`;
+  const number = (letters) =>
+    `${letters}${nextNumber(sectionsText(t, ID_SECTIONS[letters]), new RegExp(`^- ${letters}(\\d+) `, 'gm'))}`;
   const entry = (lines) => (log) => [...log, ...lines];
   let change;
   let section = spec.section;
@@ -161,7 +198,7 @@ export function addEntry(t, type, opts, input) {
       return lines.toSpliced(whole === -1 ? lines.length : whole, 0, `- ${id} ${tagged(t, 'todo')} ${text}`, ...subs);
     };
   } else if (type === 'work-item') {
-    id = `W${nextNumber(t, /^ *- W(\d+) /gm)}`;
+    id = `W${nextNumber(sectionsText(t, ID_SECTIONS.W), /^ *- W(\d+) /gm)}`;
     const sliced = hasSlices(t);
     if (sliced !== (opts.slice !== undefined))
       throw new Error(
@@ -208,15 +245,21 @@ export function addEntry(t, type, opts, input) {
 export function markEntry(t, id, state) {
   if (/^W\d+$/.test(id ?? '')) {
     if (!['todo', 'done'].includes(state)) throw new Error('mark: the state of a work item is todo or done');
-    const item = new RegExp(`^( *- ${id}) (?:${WORK_ICON}[ \\t]+)?`, 'm');
-    if (!item.test(t)) throw new Error(`mark: ${id} not found`);
-    return t.replace(item, (_, lead) => `${lead} ${state === 'done' ? DONE : TODO} `);
+    const item = new RegExp(`^( *- ${id}) (?:${WORK_ICON}[ \\t]+)?`);
+    const lines = t.split('\n');
+    const at = findLine(t, ID_SECTIONS.W, (l) => item.test(l));
+    if (at === -1) throw new Error(`mark: ${id} not found`);
+    lines[at] = lines[at].replace(item, (_, lead) => `${lead} ${state === 'done' ? DONE : TODO} `);
+    return lines.join('\n');
   }
   if (!/^S\d+$/.test(id ?? '')) throw new Error('mark: expected a slice id (S<n>) or a work item id (W<n>)');
   if (!['todo', 'tested', 'passed'].includes(state)) throw new Error('mark: the state is todo, tested or passed');
-  const line = new RegExp(`^- ${id} ${ICON_PREFIX}\\[(?:todo|tested|passed)\\]`, 'm');
-  if (!line.test(t)) throw new Error(`mark: ${id} not found`);
-  return t.replace(line, () => `- ${id} ${tagged(t, state)}`);
+  const line = new RegExp(`^- ${id} ${ICON_PREFIX}\\[(?:todo|tested|passed)\\]`);
+  const lines = t.split('\n');
+  const at = findLine(t, ID_SECTIONS.S, (l) => line.test(l));
+  if (at === -1) throw new Error(`mark: ${id} not found`);
+  lines[at] = lines[at].replace(line, () => `- ${id} ${tagged(t, state)}`);
+  return lines.join('\n');
 }
 
 /** The end of the indented block under the line at `at`. */
@@ -289,7 +332,7 @@ export function editEntry(t, id, { text, interface: iface, test, tag, slice, sub
   const kinds = kind === 'AC' ? ENTRY_TYPES.ac.tags : kind === 'D' ? DECISION_TAGS : ASSUMPTION_TAGS;
   if (tag !== undefined && !kinds.includes(tag)) throw new Error(`edit ${id} --tag needs one of ${kinds.join(', ')}`);
   const lines = t.split('\n');
-  const at = lines.findIndex((l) => new RegExp(`^ *- ${id} `).test(l));
+  const at = findLine(t, ID_SECTIONS[kind], (l) => new RegExp(`^ *- ${id} `).test(l));
   if (at === -1) throw new Error(`edit: ${id} not found`);
   if (text !== undefined || tag !== undefined) {
     const own = kind === 'AC' ? `\\[(?:${kinds.join('|')})\\] ` : `${ICON_PREFIX}\\[[a-z-]+\\] `;
