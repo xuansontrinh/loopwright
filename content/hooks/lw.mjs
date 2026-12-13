@@ -3,11 +3,9 @@
 import {
   copyFileSync,
   existsSync,
-  lstatSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
-  readlinkSync,
   rmSync,
   mkdirSync,
   unlinkSync,
@@ -24,6 +22,7 @@ import {
   MAX_BUFFER,
   PROFILES,
   TASK_FILE_ICONS,
+  contentEntries,
   fingerprint,
   flatTrees,
   gitTopLevel,
@@ -385,35 +384,19 @@ function runKilled(command, argv, options, timeout, input) {
 const WATCHED_STATE = ['stage', 'baseCommit', 'lockedTests', 'verdict'];
 
 /**
- * What Codex must not change while it reviews: the files git sees in the worktree (tracked, and untracked but not
- * ignored) by content, this task's task file, the watched state fields and the review fingerprint. The state's wait
- * and stop-gate fields change while the main thread waits, so they are not watched.
+ * What Codex must not change while it reviews: the files of the review fingerprint's per-file list (changed from the
+ * base by content, files inside submodules and nested repos included), this task's task file and the watched state
+ * fields. The state's wait and stop-gate fields change while the main thread waits, so they are not watched.
  */
 function reviewWatch(top, { dir, id, state }, verdictFile) {
   const files = new Map();
   // Files this run and the state tool write themselves, in case the repository tracks them.
   const own = [verdictFile, join(dir, state.task)].map((f) => relative(top, f).split(sep).join('/'));
   const stateDir = relative(top, join(dir, 'state')).split(sep).join('/') + '/';
-  const listed = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], {
-    cwd: top,
-    maxBuffer: MAX_BUFFER,
-  })
-    .toString()
-    .split('\0')
-    .filter((p) => p && !own.includes(p) && !p.startsWith(stateDir));
-  for (const p of new Set(listed)) {
-    const file = join(top, p);
-    let seen = 'absent';
-    try {
-      const st = lstatSync(file);
-      if (st.isSymbolicLink()) seen = `link ${readlinkSync(file)}`;
-      // Git tracks the owner's executable bit, which the byte hash does not show.
-      else if (st.isFile()) seen = `${sha256File(file)} ${st.mode & 0o100}`;
-      else seen = 'other';
-    } catch (err) {
-      if (err.code !== 'ENOENT' && err.code !== 'ENOTDIR') throw err;
-    }
-    files.set(p, seen);
+  for (const entry of contentEntries(top, state.baseCommit)) {
+    const p = entry.slice(0, entry.indexOf('\0'));
+    if (own.includes(p) || p.startsWith(stateDir)) continue;
+    files.set(p, (files.get(p) ?? '') + entry);
   }
   const taskFile = join(dir, state.task);
   const now = readState(dir, id);
@@ -421,7 +404,6 @@ function reviewWatch(top, { dir, id, state }, verdictFile) {
     files,
     task: existsSync(taskFile) ? readFileSync(taskFile, 'utf8') : null,
     state: Object.fromEntries(WATCHED_STATE.map((k) => [k, JSON.stringify(now?.[k])])),
-    fingerprint: fingerprint(cwd, state.baseCommit),
   };
 }
 
@@ -432,7 +414,6 @@ function reviewChanges(before, after, task) {
     ...paths.filter((p) => before.files.get(p) !== after.files.get(p)),
     ...(before.task !== after.task ? [`.loopwright/${task} (task file)`] : []),
     ...WATCHED_STATE.filter((k) => before.state[k] !== after.state[k]).map((k) => `state ${k}`),
-    ...(before.fingerprint !== after.fingerprint ? ['review fingerprint'] : []),
   ];
 }
 
