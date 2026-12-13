@@ -2,11 +2,14 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
+  accessSync,
+  constants,
   copyFileSync,
   existsSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   readlinkSync,
   realpathSync,
@@ -179,47 +182,221 @@ export function sha256File(path) {
   return createHash('sha256').update(readFileSync(path)).digest('hex');
 }
 
+const GITLINK = '160000';
+const NO_ENTRY = { mode: '000000', oid: '' };
+
+/** Hash of a content manifest: one entry per path whose working-tree state differs from the base commit, each with the
+ * path, a kind (file, symlink, missing, dir, other) and a value (mode and git's blob id, or a link target). Submodules
+ * and nested repos are flattened into it under their path, compared against the commit the base recorded for them (all
+ * their files when it recorded none), so a commit inside one or a gitlink bump with the same content changes nothing. No
+ * diff text is hashed, so staging or committing a file never changes the hash. */
 export function fingerprint(cwd, baseCommit) {
-  const h = createHash('sha256');
   const top = gitTopLevel(cwd);
-  const run = (args) =>
+  const entries = [];
+  contentManifest(top, baseCommit, '', entries, { top, common: null });
+  const h = createHash('sha256');
+  for (const e of entries.sort()) h.update(e);
+  return h.digest('hex');
+}
+
+function contentManifest(dir, base, prefix, out, ctx) {
+  const run = (args, input) =>
     execFileSync('git', ['-c', 'core.quotePath=false', ...args], {
-      cwd: top,
+      cwd: dir,
       maxBuffer: MAX_BUFFER,
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
-  const diff = (...extra) =>
-    run([
-      'diff',
-      ...extra,
-      '--no-color',
-      '--no-ext-diff',
-      '--no-textconv',
-      '--no-renames',
-      '--no-relative',
-      '--src-prefix=a/',
-      '--dst-prefix=b/',
-      baseCommit,
-    ]);
-  // Files new since the base are hashed by content like untracked ones, so adding them to the index or committing
-  // them never changes the fingerprint.
-  h.update(diff('--binary', '--full-index', '--diff-filter=a'));
-  const added = diff('--name-only', '-z', '--diff-filter=A').toString().split('\0');
-  const others = run(['ls-files', '--others', '--exclude-standard', '-z']).toString().split('\0');
-  const files = [...new Set([...added, ...others])].filter(Boolean).sort();
-  for (const f of files) {
-    h.update(f + '\0');
+      input,
+      env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' },
+      stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
+    }).toString();
+  const candidates = new Set();
+  const nested = new Set(); // untracked folders git lists with a trailing slash: nested repos
+  const baseOf = new Map(); // path -> mode and id the base holds, for paths the index differs on
+  const index = new Map(); // path -> mode and id of the index entry
+  const droppedFromIndex = new Set(); // base paths the index no longer holds
+  // Raw diff output, "<:srcmode dstmode srcid dstid status>\0<path>\0" per path.
+  const parseRaw = (raw, onEntry) => {
+    const tokens = raw.split('\0');
+    for (let i = 0; i + 1 < tokens.length; i += 2) {
+      const [srcMode, , srcId, , status] = tokens[i].slice(1).split(' ');
+      onEntry(tokens[i + 1], { mode: srcMode, oid: srcId }, status);
+    }
+  };
+  // A submodule's recorded commit can be missing from its objects: compare against its own HEAD then.
+  let haveBase = false;
+  for (const rev of base ? [base, ...(prefix ? ['HEAD'] : [])] : []) {
     try {
-      // Never follow or open anything but a regular file: a FIFO or device would block the hook.
-      const p = join(top, f);
-      const st = lstatSync(p);
-      if (st.isFile()) h.update(readFileSync(p));
-      else if (st.isSymbolicLink()) h.update('symlink\0' + readlinkSync(p));
-    } catch {
-      /* unreadable or vanished: path alone contributes */
+      parseRaw(
+        run(['diff-index', '--cached', '--raw', '-z', '--no-renames', '--ignore-submodules=none', rev]),
+        (path, entry, status) => {
+          baseOf.set(path, entry);
+          if (status === 'D') droppedFromIndex.add(path);
+          candidates.add(path);
+        },
+      );
+      haveBase = true;
+      break;
+    } catch (err) {
+      if (!prefix) throw err;
     }
   }
-  return h.digest('hex');
+  parseRaw(
+    run(['diff', '--raw', '-z', '--no-renames', '--no-relative', '--no-ext-diff', '--ignore-submodules=all']),
+    (path, entry) => {
+      candidates.add(path);
+      if (entry.mode !== '000000') index.set(path, entry);
+    },
+  );
+  // Untracked paths and gitlinks come out of one listing. With no base every indexed file is a candidate; otherwise
+  // the index lines are not split, only the gitlink ones.
+  const listing = '\0' + run(['ls-files', '-z', '-t', '-s', '-c', '-o', '--exclude-standard']);
+  const lineAt = (start) => {
+    const end = listing.indexOf('\0', start + 1);
+    return listing.slice(start + 1, end === -1 ? undefined : end);
+  };
+  const takeIndexLine = (line) => {
+    const rest = line.slice(2);
+    const tab = rest.indexOf('\t');
+    const [mode, oid] = rest.slice(0, tab).split(' ');
+    index.set(rest.slice(tab + 1), { mode, oid });
+    candidates.add(rest.slice(tab + 1));
+  };
+  const takeUntracked = (path) => (path.endsWith('/') ? nested.add(path.slice(0, -1)) : candidates.add(path));
+  if (!haveBase) {
+    for (const line of listing.split('\0')) {
+      if (line[0] === '?') takeUntracked(line.slice(2));
+      else if (line) takeIndexLine(line);
+    }
+  } else {
+    for (let at = listing.indexOf('\0? '); at !== -1; at = listing.indexOf('\0? ', at + 1))
+      takeUntracked(lineAt(at).slice(2));
+    for (let at = listing.indexOf(' 160000 '); at !== -1; at = listing.indexOf(' 160000 ', at + 1)) {
+      const lineStart = listing.lastIndexOf('\0', at);
+      if (at - lineStart === 2) takeIndexLine(lineAt(lineStart));
+    }
+  }
+  for (const path of nested) candidates.add(path);
+  const baseEntry = (path) => (haveBase ? (baseOf.get(path) ?? index.get(path) ?? NO_ENTRY) : NO_ENTRY);
+
+  const put = (path, kind, value = '') => out.push(`${prefix}${path}\0${kind}\0${value}\0`);
+  // A path under a symlinked or replaced folder is gone as far as git is concerned: never read through the link.
+  const realDirs = new Map();
+  const underRealDirs = (path) => {
+    for (let i = path.indexOf('/'); i !== -1; i = path.indexOf('/', i + 1)) {
+      const folder = path.slice(0, i);
+      if (!realDirs.has(folder)) realDirs.set(folder, !!lstatOrNull(join(dir, folder))?.isDirectory());
+      if (!realDirs.get(folder)) return false;
+    }
+    return true;
+  };
+  // Where core.fileMode or core.symlinks is false the file system cannot tell an exec bit or a link: the base says.
+  let limits = null;
+  const fileMode = (st, b) => {
+    if (!limits) {
+      let config = '';
+      try {
+        config = run(['config', '--type=bool', '--get-regexp', '^core\\.(filemode|symlinks)$']);
+      } catch {
+        /* neither is set */
+      }
+      limits = { fileMode: /^core\.filemode false$/m.test(config), symlinks: /^core\.symlinks false$/m.test(config) };
+    }
+    if (limits.symlinks && b.mode === '120000') return b.mode;
+    if (limits.fileMode && (b.mode === '100644' || b.mode === '100755')) return b.mode;
+    return st.mode & 0o100 ? '100755' : '100644';
+  };
+  const toHash = [];
+  const subRepos = [];
+  const looseFolders = []; // folders of uninitialized submodules: files put into one anyway count
+  for (const path of candidates) {
+    const b = baseEntry(path);
+    const abs = join(dir, path);
+    const st = underRealDirs(path) ? lstatOrNull(abs) : null;
+    // A base path the index dropped while something git would track again is still there changes the manifest, so
+    // `git rm --cached` breaks a passing review and adding the path back restores it.
+    if (haveBase && droppedFromIndex.has(path) && st && (!st.isDirectory() || lstatOrNull(join(abs, '.git'))))
+      put(path, 'untracked');
+    if (!st) {
+      if (b.mode !== '000000') put(path, 'missing');
+    } else if (st.isSymbolicLink()) {
+      const target = readlinkSync(abs);
+      if (!(b.mode === '120000' && blobId(Buffer.from(target), b.oid) === b.oid)) put(path, 'symlink', target);
+    } else if (st.isFile()) {
+      toHash.push([path, b, fileMode(st, b)]);
+    } else if (st.isDirectory()) {
+      if (b.mode !== '000000' && b.mode !== GITLINK) put(path, 'dir'); // a file or symlink of the base is gone
+      const dotGit = lstatOrNull(join(abs, '.git'));
+      const gitlink = b.mode === GITLINK || index.get(path)?.mode === GITLINK;
+      if (dotGit) {
+        if (gitlink || !isLinkedWorktree(abs, dotGit, ctx)) subRepos.push([path, b.mode === GITLINK ? b.oid : null]);
+      } else if (gitlink) looseFolders.push(path);
+    } else put(path, 'other'); // never opened: a FIFO or device would block the hook
+  }
+  for (const folder of looseFolders)
+    for (const f of readdirSync(join(dir, folder), { recursive: true })) {
+      const path = `${folder}/${f.split('\\').join('/')}`;
+      const st = lstatOrNull(join(dir, path));
+      if (st?.isFile()) toHash.push([path, NO_ENTRY, fileMode(st, NO_ENTRY)]);
+      else if (st?.isSymbolicLink()) put(path, 'symlink', readlinkSync(join(dir, path)));
+      else if (st && !st.isDirectory()) put(path, 'other');
+    }
+  // One hash-object for every regular file gives git's own blob ids (clean filters, line endings), so an unchanged
+  // file matches the base. --stdin-paths reads one path per line, unquoting a leading '"' and dropping a trailing CR,
+  // and dies on a file it cannot open: such paths have their raw bytes hashed instead. A file nobody can read
+  // contributes its name only.
+  const readable = (path) => {
+    try {
+      accessSync(join(dir, path), constants.R_OK);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  const lineSafe = toHash.filter(([path]) => !/\n|\r$|^"/.test(path) && readable(path));
+  const ids = lineSafe.length
+    ? run(['hash-object', '--stdin-paths'], lineSafe.map(([path]) => path).join('\n') + '\n')
+        .trim()
+        .split('\n')
+    : [];
+  const idOf = new Map(lineSafe.map(([path], i) => [path, ids[i]]));
+  for (const [path, b, mode] of toHash) {
+    let oid = idOf.get(path);
+    if (!oid) {
+      try {
+        oid = blobId(readFileSync(join(dir, path)), b.oid);
+      } catch {
+        put(path, 'unreadable', mode);
+        continue;
+      }
+    }
+    if (!(b.mode === mode && b.oid === oid)) put(path, 'file', `${mode} ${oid}`);
+  }
+  for (const [path, recorded] of subRepos) contentManifest(join(dir, path), recorded, `${prefix}${path}/`, out, ctx);
+}
+
+function lstatOrNull(path) {
+  try {
+    return lstatSync(path);
+  } catch {
+    return null;
+  }
+}
+
+/** Git's blob id of `buf`, a sha256 one when `like` (an id of the same repo) has 64 hex digits. */
+function blobId(buf, like) {
+  const algorithm = like.length === 64 ? 'sha256' : 'sha1';
+  return createHash(algorithm).update(`blob ${buf.length}\0`).update(buf).digest('hex');
+}
+
+/** Whether `subDir` is another working tree of the checkout's own repo (a `.git` file, as in .claude/worktrees). Another session's work there is not part of this change. */
+function isLinkedWorktree(subDir, dotGit, ctx) {
+  if (!dotGit.isFile()) return false;
+  const common = (cwd) => resolve(git(cwd, ['rev-parse', '--path-format=absolute', '--git-common-dir']));
+  try {
+    ctx.common ??= common(ctx.top);
+    return common(subDir) === ctx.common;
+  } catch {
+    return false;
+  }
 }
 
 /** A folder as one entry of GIT_ALTERNATE_OBJECT_DIRECTORIES, a path list split at ':' (';' on Windows) unless an entry is double-quoted. */
