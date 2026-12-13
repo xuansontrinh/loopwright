@@ -1,29 +1,17 @@
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { git, makeRepo, runLw } from './helpers.js';
+import { changeFiles, indexFiles, MESSAGE, taskRepoOn } from './commit-branch-helpers.js';
+import { git, runLw } from './helpers.js';
 
-const TASK = 'tasks/2026-11-08-x.md';
-const MESSAGE = 'Add the widget\n\nUsers asked for it.\n';
+const taskRepo = () => taskRepoOn('work');
 
-function taskRepo(): string {
-  const repo = makeRepo();
-  git(repo, ['config', 'user.name', 'Test']);
-  git(repo, ['config', 'user.email', 't@example.com']);
-  git(repo, ['switch', '-q', '-c', 'work']);
-  runLw(repo, ['start', TASK]);
-  return repo;
-}
-
-function changeFiles(repo: string): void {
-  writeFileSync(join(repo, 'a.txt'), 'two\n');
+function changeFilesWithNew(repo: string): void {
+  changeFiles(repo);
   writeFileSync(join(repo, 'new.txt'), 'new\n');
-  mkdirSync(join(repo, 'dir'));
-  writeFileSync(join(repo, 'dir', 'deep.txt'), 'deep\n');
 }
 
-const indexFiles = (repo: string) => git(repo, ['diff', '--cached', '--name-only']).split('\n').filter(Boolean);
 const history = (repo: string) => JSON.parse(runLw(repo, ['status']).stdout).history as { event: string }[];
 const commitEvents = (repo: string) => history(repo).filter((e) => e.event === 'commit');
 
@@ -37,7 +25,7 @@ describe('lw.mjs commit --prepare', () => {
   it('adds changed and new files to the index, lists them and makes no commit', () => {
     const repo = taskRepo();
     const head = git(repo, ['rev-parse', 'HEAD']);
-    changeFiles(repo);
+    changeFilesWithNew(repo);
     const r = runLw(repo, ['commit', '--prepare']);
     expect(r.code).toBe(0);
     expect(indexFiles(repo).sort()).toEqual(['a.txt', 'dir/deep.txt', 'new.txt']);
@@ -50,7 +38,7 @@ describe('lw.mjs commit --prepare', () => {
 describe('lw.mjs commit', () => {
   it('commits exactly what is in the index, prints the commit id and records it in the history', () => {
     const repo = taskRepo();
-    changeFiles(repo);
+    changeFilesWithNew(repo);
     git(repo, ['add', '-A']);
     git(repo, ['restore', '--staged', 'new.txt']);
     const r = runLw(repo, ['commit'], MESSAGE);
@@ -75,7 +63,7 @@ describe('lw.mjs commit', () => {
     git(repo, ['remote', 'add', 'origin', origin]);
     git(repo, ['push', '-q', '-u', 'origin', 'main']);
     const upstream = git(origin, ['rev-parse', 'main']);
-    changeFiles(repo);
+    changeFilesWithNew(repo);
     git(repo, ['add', '-A']);
     expect(runLw(repo, ['commit'], MESSAGE).code).toBe(0);
     expect(git(repo, ['rev-parse', 'HEAD'])).not.toBe(upstream);
@@ -88,7 +76,7 @@ describe('lw.mjs commit', () => {
     ['a blank message', '  \n\n', /loopwright: commit.*message/i],
   ])('fails with its own message on %s and makes no commit', (_name, input, expected) => {
     const repo = taskRepo();
-    changeFiles(repo);
+    changeFilesWithNew(repo);
     git(repo, ['add', '-A']);
     const head = git(repo, ['rev-parse', 'HEAD']);
     const r = runLw(repo, ['commit'], input);
@@ -100,7 +88,7 @@ describe('lw.mjs commit', () => {
 
   it('fails with its own message when nothing is in the index and makes no commit', () => {
     const repo = taskRepo();
-    changeFiles(repo);
+    changeFilesWithNew(repo);
     const head = git(repo, ['rev-parse', 'HEAD']);
     const r = runLw(repo, ['commit'], MESSAGE);
     expect(r.code).toBe(1);
@@ -111,7 +99,7 @@ describe('lw.mjs commit', () => {
 
   it('shows git hook error, records no commit and keeps the index when a hook rejects the commit', () => {
     const repo = taskRepo();
-    changeFiles(repo);
+    changeFilesWithNew(repo);
     git(repo, ['add', '-A']);
     const head = git(repo, ['rev-parse', 'HEAD']);
     const staged = indexFiles(repo);
@@ -126,7 +114,7 @@ describe('lw.mjs commit', () => {
 
   it('commits after a hook rewrote a file and names the rewritten file', () => {
     const repo = taskRepo();
-    changeFiles(repo);
+    changeFilesWithNew(repo);
     git(repo, ['add', '-A']);
     installHook(repo, 'echo formatted > dir/deep.txt\ngit add dir/deep.txt');
     const r = runLw(repo, ['commit'], MESSAGE);

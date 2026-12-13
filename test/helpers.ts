@@ -30,3 +30,6 @@ export function runCli(
 export function readJson(path: string): any {
   return JSON.parse(readFileSync(path, 'utf8'));
 }
+
+export const lines = (text: string, ...needles: (string | RegExp)[]) =>
+  text.split('\n').filter((l) => needles.every((n) => (typeof n === 'string' ? l.includes(n) : n.test(l))));

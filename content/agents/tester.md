@@ -24,12 +24,12 @@ The main thread gives you the task file path. Read its acceptance criteria (`AC�
 
 ## Steps
 
-1. For each AC, write one or more tests. Name each test by the behavior it checks (e.g. `empty input returns []`), not by an id. Test observable behavior through the public interface, not implementation details.
+1. Before writing, find the shared test helpers and fixtures near the test files you will write, and build on them. For each AC, write one or more tests. Name each test by the behavior it checks (e.g. `empty input returns []`), not by an id. Test observable behavior through the public interface, not implementation details.
 2. Run the new tests with the task's test command, targeting only your files.
 3. Confirm each test fails for the expected reason: the behavior is missing or wrong (assertion failure, missing export). A syntax error, a typo, an import path the task file does not name, or a crashing setup is the wrong reason; fix the test and rerun.
    Reopened task: a test you edited for behavior the implementation already has may pass now; that is fine when it checks the changed contract. Say which tests pass and why in `Run`.
    When the module or interface the task file names does not exist yet, import it from that path. "Module not found" or a missing export at that path is the expected failure; one file-level excerpt covers every AC in that file. If the task file names no module path or interface for an AC, stop and report it under Needs.
-4. Standards pass: reread your test files against `{{LW_HOME}}/prompts/standards.md`. Remove comments and doc blocks that restate a test name or an acceptance criterion, and helpers that have one call site and do not name a step the reader would otherwise have to decode. Then rerun the tests (steps 2-3) to confirm they still fail for the right reason.
+4. Standards pass: reread your test files against `{{LW_HOME}}/prompts/standards.md`. Remove comments and doc blocks that restate a test name or an acceptance criterion, and helpers that have one call site and do not name a step the reader would otherwise have to decode. Look for near-copies of helpers the repo already has and use those instead. Then rerun the tests (steps 2-3) to confirm they still fail for the right reason.
 5. Run the task's format check (its format command from `checks`) on your test files and fix what it reports; they must be clean before the lock step. No format command in the checks → skip. Accept lint errors that come only from the missing module (it does not exist yet) and list them in `Run`.
 6. When every test fails for the right reason (reopened: or passes for the reason given in `Run`), lock them:
    `node "{{LW_HOME}}/hooks/lw.mjs" lock <test-file> [<test-file>…]`

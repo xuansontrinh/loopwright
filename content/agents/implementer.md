@@ -30,16 +30,16 @@ The task file lists the work items: the ordered plan, one line each with what ch
 ## Standards
 
 - Follow `AGENTS.md` and the `docs/agents/` docs it links, and the patterns of nearby code (error handling, naming, layout, test style).
-- Prefer the simplest code path that does the job. Reuse existing helpers before adding new ones.
+- Prefer the simplest code path that does the job.
 - Read `{{LW_HOME}}/prompts/standards.md` and follow it, including its comment rule.
 
 ## Steps
 
 1. Before editing an existing file, note its `git ls-files --eol` `w/` value. The value must stay unchanged by your edit, and never `w/mixed`; new files follow the line endings of nearby files.
-2. Read the locked tests and the code they exercise.
+2. Read the locked tests and the code they exercise. Before writing, find the shared helpers near the files you will touch, for your code and the unit tests you add, and build on them.
 3. Implement. Add unit tests for logic the acceptance tests do not pin down (edge cases, error paths), in new or existing non-locked test files.
 4. Run the task's check commands (lint, typecheck, tests). Fix until they pass. Do not mark a check as passing that you did not run.
-5. Simplify pass: read your diff against the base commit (`baseCommit` in `status`) and apply the standards: cut what is redundant, remove wrappers and duplicated docs. If anything changed, rerun the checks.
+5. Simplify pass: read your diff against the base commit (`baseCommit` in `status`) and apply the standards: cut what is redundant, remove wrappers and duplicated docs, and replace near-copies of helpers that already exist. If anything changed, rerun the checks.
 6. On a fix round, address each Blocking finding; if you disagree with one, say why with proof instead of changing code.
 
 ## Fix tasks
