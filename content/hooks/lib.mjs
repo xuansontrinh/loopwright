@@ -20,7 +20,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { basename, delimiter, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /** Mirror of PROFILES in src/core/profiles.ts (a test pins them equal). */
@@ -199,7 +199,10 @@ export function fingerprint(cwd, baseCommit) {
   return h.digest('hex');
 }
 
-function contentManifest(dir, base, prefix, out, ctx) {
+/** The paths of the checkout at `dir` that may differ from `base`: base against index, index against working tree,
+ * untracked paths and gitlinks. With no base (or none that is a commit) every indexed path is a candidate. `orHead`
+ * lets a base commit missing from the repo fall back to its own HEAD: a submodule's recorded commit can be absent. */
+function gatherChanges(dir, base, orHead) {
   const run = (args, input) =>
     execFileSync('git', ['-c', 'core.quotePath=false', ...args], {
       cwd: dir,
@@ -221,24 +224,17 @@ function contentManifest(dir, base, prefix, out, ctx) {
       onEntry(tokens[i + 1], { mode: srcMode, oid: srcId }, status);
     }
   };
-  // A submodule's recorded commit can be missing from its objects: compare against its own HEAD then.
-  let haveBase = false;
-  for (const rev of base ? [base, ...(prefix ? ['HEAD'] : [])] : []) {
-    try {
-      parseRaw(
-        run(['diff-index', '--cached', '--raw', '-z', '--no-renames', '--ignore-submodules=none', rev]),
-        (path, entry, status) => {
-          baseOf.set(path, entry);
-          if (status === 'D') droppedFromIndex.add(path);
-          candidates.add(path);
-        },
-      );
-      haveBase = true;
-      break;
-    } catch (err) {
-      if (!prefix) throw err;
-    }
-  }
+  const rev = base && orHead ? firstCommit(dir, [base, 'HEAD']) : base;
+  const haveBase = !!rev;
+  if (rev)
+    parseRaw(
+      run(['diff-index', '--cached', '--raw', '-z', '--no-renames', '--ignore-submodules=none', rev]),
+      (path, entry, status) => {
+        baseOf.set(path, entry);
+        if (status === 'D') droppedFromIndex.add(path);
+        candidates.add(path);
+      },
+    );
   parseRaw(
     run(['diff', '--raw', '-z', '--no-renames', '--no-relative', '--no-ext-diff', '--ignore-submodules=all']),
     (path, entry) => {
@@ -275,10 +271,12 @@ function contentManifest(dir, base, prefix, out, ctx) {
     }
   }
   for (const path of nested) candidates.add(path);
-  const baseEntry = (path) => (haveBase ? (baseOf.get(path) ?? index.get(path) ?? NO_ENTRY) : NO_ENTRY);
+  return { run, candidates, baseOf, index, droppedFromIndex, haveBase };
+}
 
-  const put = (path, kind, value = '') => out.push(`${prefix}${path}\0${kind}\0${value}\0`);
-  // A path under a symlinked or replaced folder is gone as far as git is concerned: never read through the link.
+/** Lstat of a path of the checkout at `dir`; null when it is gone or sits under a symlinked or replaced folder: git
+ * treats it as gone, and nothing is read through the link. */
+function checkoutStat(dir) {
   const realDirs = new Map();
   const underRealDirs = (path) => {
     for (let i = path.indexOf('/'); i !== -1; i = path.indexOf('/', i + 1)) {
@@ -288,6 +286,24 @@ function contentManifest(dir, base, prefix, out, ctx) {
     }
     return true;
   };
+  return (path) => (underRealDirs(path) ? lstatOrNull(join(dir, path)) : null);
+}
+
+/** What the folder `abs` is to its parent repo: 'repo' (a submodule or nested repo, hashed on its own), 'worktree' (a
+ * linked worktree of the parent's own repo, never part of its change), 'loose' (a gitlink whose folder has no repo: an
+ * uninitialized submodule, whose stray files still count) or null. */
+function subRepoKind(abs, gitlink, ctx) {
+  const dotGit = lstatOrNull(join(abs, '.git'));
+  if (!dotGit) return gitlink ? 'loose' : null;
+  return gitlink || !isLinkedWorktree(abs, dotGit, ctx) ? 'repo' : 'worktree';
+}
+
+function contentManifest(dir, base, prefix, out, ctx) {
+  const { run, candidates, baseOf, index, droppedFromIndex, haveBase } = gatherChanges(dir, base, !!prefix);
+  const baseEntry = (path) => (haveBase ? (baseOf.get(path) ?? index.get(path) ?? NO_ENTRY) : NO_ENTRY);
+
+  const put = (path, kind, value = '') => out.push(`${prefix}${path}\0${kind}\0${value}\0`);
+  const statOf = checkoutStat(dir);
   // Where core.fileMode or core.symlinks is false the file system cannot tell an exec bit or a link: the base says.
   let limits = null;
   const fileMode = (st, b) => {
@@ -310,7 +326,7 @@ function contentManifest(dir, base, prefix, out, ctx) {
   for (const path of candidates) {
     const b = baseEntry(path);
     const abs = join(dir, path);
-    const st = underRealDirs(path) ? lstatOrNull(abs) : null;
+    const st = statOf(path);
     // A base path the index dropped while something git would track again is still there changes the manifest, so
     // `git rm --cached` breaks a passing review and adding the path back restores it.
     if (haveBase && droppedFromIndex.has(path) && st && (!st.isDirectory() || lstatOrNull(join(abs, '.git'))))
@@ -324,11 +340,9 @@ function contentManifest(dir, base, prefix, out, ctx) {
       toHash.push([path, b, fileMode(st, b)]);
     } else if (st.isDirectory()) {
       if (b.mode !== '000000' && b.mode !== GITLINK) put(path, 'dir'); // a file or symlink of the base is gone
-      const dotGit = lstatOrNull(join(abs, '.git'));
-      const gitlink = b.mode === GITLINK || index.get(path)?.mode === GITLINK;
-      if (dotGit) {
-        if (gitlink || !isLinkedWorktree(abs, dotGit, ctx)) subRepos.push([path, b.mode === GITLINK ? b.oid : null]);
-      } else if (gitlink) looseFolders.push(path);
+      const kind = subRepoKind(abs, b.mode === GITLINK || index.get(path)?.mode === GITLINK, ctx);
+      if (kind === 'repo') subRepos.push([path, b.mode === GITLINK ? b.oid : null]);
+      else if (kind === 'loose') looseFolders.push(path);
     } else put(path, 'other'); // never opened: a FIFO or device would block the hook
   }
   for (const folder of looseFolders)
@@ -399,45 +413,104 @@ function isLinkedWorktree(subDir, dotGit, ctx) {
   }
 }
 
-/** A folder as one entry of GIT_ALTERNATE_OBJECT_DIRECTORIES, a path list split at ':' (';' on Windows) unless an entry is double-quoted. */
-export const alternateObjects = (folder) => JSON.stringify(folder);
+/** Folders as GIT_ALTERNATE_OBJECT_DIRECTORIES: a path list split at ':' (';' on Windows) unless an entry is double-quoted. */
+export const alternateObjects = (...folders) => folders.map((f) => JSON.stringify(f)).join(delimiter);
 
-/** Tree id of the working tree as it is now: the files in the user's index (force-added ignored files too) plus
- * untracked files that are not ignored, the same set the fingerprint covers. Built in a temporary index seeded from a
- * copy of the user's index (or HEAD when there is none), so the user's index and working tree are never written.
- * With `objects` (a writable folder), new objects go there and the repository's own are only read, for a caller whose
- * sandbox keeps `.git/objects` read-only; the tree id is then valid only with `objects` as an alternate. */
-export function workingTree(cwd, objects) {
+/** Tree ids for the repo at `cwd`, one per entry of `revs`: the working tree as it is now for `null`, a commit's tree
+ * for a commit id. Each tree holds every submodule and nested repo as its own files under its path (for a commit: the
+ * commit each submodule recorded, or its HEAD when that is missing; a nested repo has no content there), so a diff of
+ * two trees shows file changes inside them. The working tree is the files in the user's index (force-added ignored
+ * files too) plus untracked files that are not ignored, the same set the fingerprint covers. Built in temporary
+ * indexes seeded from copies of the user's, so the user's indexes and working trees are never written.
+ * With `objects` (a writable folder), new objects go there and the repositories' own are only read, for a caller whose
+ * sandbox keeps `.git/objects` read-only. `alternates` is what a git command that reads the trees needs as
+ * GIT_ALTERNATE_OBJECT_DIRECTORIES: a submodule's unchanged blobs stay in its own object store. */
+export function flatTrees(cwd, revs, objects) {
   const top = gitTopLevel(cwd);
-  // A linked worktree's index lives under .git/worktrees/<name>/; git prints the path relative to `top`.
-  const userIndex = resolve(top, git(top, ['rev-parse', '--git-path', 'index']));
+  const ctx = { top, common: null, target: objects ?? objectsDir(top), dirs: new Set() };
+  const trees = revs.map((rev) => flatTree(top, rev, ctx));
+  return { trees, alternates: alternateObjects(ctx.target, ...ctx.dirs) };
+}
+
+// A linked worktree keeps its objects in the common git dir; git prints the path relative to `dir`.
+const objectsDir = (dir) => resolve(dir, git(dir, ['rev-parse', '--git-path', 'objects']));
+
+/** The first of `revs` that is a commit in the repo at `dir`, as a commit id; null when none is. */
+function firstCommit(dir, revs) {
+  for (const rev of revs.filter(Boolean)) {
+    try {
+      return git(dir, ['rev-parse', '--verify', '-q', `${rev}^{commit}`]);
+    } catch {
+      /* not a commit here: try the next */
+    }
+  }
+  return null;
+}
+
+function flatTree(dir, rev, ctx) {
+  const own = objectsDir(dir);
+  if (own !== ctx.target) ctx.dirs.add(own);
   const tmp = mkdtempSync(join(tmpdir(), 'lw-index-'));
   const index = join(tmp, 'index');
-  const objectEnv = objects
-    ? {
-        GIT_OBJECT_DIRECTORY: objects,
-        GIT_ALTERNATE_OBJECT_DIRECTORIES: alternateObjects(
-          resolve(top, git(top, ['rev-parse', '--git-path', 'objects'])),
-        ),
-      }
-    : {};
   const run = (args) =>
     execFileSync('git', args, {
-      cwd: top,
+      cwd: dir,
       encoding: 'utf8',
       maxBuffer: MAX_BUFFER,
       stdio: ['ignore', 'pipe', 'pipe'],
-      env: { ...process.env, ...objectEnv, GIT_INDEX_FILE: index },
+      env: {
+        ...process.env,
+        GIT_OBJECT_DIRECTORY: ctx.target,
+        GIT_ALTERNATE_OBJECT_DIRECTORIES: alternateObjects(...ctx.dirs),
+        GIT_INDEX_FILE: index,
+      },
     }).trim();
   try {
-    if (existsSync(userIndex)) {
-      copyFileSync(userIndex, index);
-      // Keep the source mtime: git trusts an entry's stat data unless the entry is as new as the index file
-      // (racy check), so a fresh mtime on the copy would hide a same-size edit made just after the entry was written.
-      const st = statSync(userIndex);
-      utimesSync(index, st.atime, st.mtime);
-    } else run(['read-tree', 'HEAD']);
-    run(['add', '-A']);
+    if (rev) run(['read-tree', rev]);
+    else {
+      const userIndex = resolve(dir, git(dir, ['rev-parse', '--git-path', 'index']));
+      if (existsSync(userIndex)) {
+        copyFileSync(userIndex, index);
+        // Keep the source mtime: git trusts an entry's stat data unless the entry is as new as the index file
+        // (racy check), so a fresh mtime on the copy would hide a same-size edit made just after the entry was written.
+        const st = statSync(userIndex);
+        utimesSync(index, st.atime, st.mtime);
+      } else if (firstCommit(dir, ['HEAD'])) run(['read-tree', 'HEAD']);
+    }
+
+    // Sub-repos: found the way the fingerprint finds them. In a commit's tree they are its gitlinks; in the working
+    // tree, any path that is a folder with a repo in it, whatever the index holds there.
+    const statOf = checkoutStat(dir);
+    const probes = []; // [path, is a gitlink, commit the tree records or null]
+    if (rev)
+      for (const line of run(['ls-files', '-z', '-s']).split('\0'))
+        if (line.startsWith(`${GITLINK} `)) probes.push([line.slice(line.indexOf('\t') + 1), true, line.split(' ')[1]]);
+    if (!rev) {
+      const { candidates, index: indexed } = gatherChanges(dir, null, false);
+      for (const path of candidates) probes.push([path, indexed.get(path)?.mode === GITLINK, null]);
+    }
+    const subRepos = [];
+    const dropped = []; // index entries that go: each sub-repo's
+    const loose = []; // gitlinks of uninitialized submodule folders that hold files: the files count instead
+    const outside = []; // paths `add` must skip: sub-repos, and linked worktrees of this repo
+    for (const [path, gitlink, recorded] of probes) {
+      if (!statOf(path)?.isDirectory()) continue;
+      const kind = subRepoKind(join(dir, path), gitlink, ctx);
+      if (kind === 'repo') {
+        subRepos.push([path, recorded]);
+        dropped.push(path);
+      }
+      if (kind === 'repo' || kind === 'worktree') outside.push(path);
+      else if (kind === 'loose' && !rev && readdirSync(join(dir, path)).length) loose.push(path);
+    }
+    if (loose.length) run(['update-index', '--force-remove', '--', ...loose]);
+    if (!rev) run(['add', '-A', '--', '.', ...outside.map((p) => `:(exclude,literal)${p}`)]);
+    if (dropped.length) run(['update-index', '--force-remove', '--', ...dropped]);
+    for (const [path, recorded] of subRepos) {
+      const subDir = join(dir, path);
+      const subRev = rev ? firstCommit(subDir, [recorded, 'HEAD']) : null;
+      if (!rev || subRev) run(['read-tree', `--prefix=${path}/`, flatTree(subDir, subRev, ctx)]);
+    }
     return run(['write-tree']);
   } finally {
     rmSync(tmp, { recursive: true, force: true });
