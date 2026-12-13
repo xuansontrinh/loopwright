@@ -121,6 +121,9 @@ function placeUnderSlice(lines, slice, line, who) {
   return lines.toSpliced(end, 0, line);
 }
 
+/** A stdin line as a sub-line's text: trimmed, without a leading `- `. */
+const subLineText = (l) => l.trim().replace(/^- /, '');
+
 /**
  * Append the next-numbered entry of `type`. `opts` holds the flags given, `input` the stdin lines: the first is the
  * entry's text, the rest become sub-lines. Returns the new text and the entry's id, when it has one.
@@ -133,11 +136,12 @@ export function addEntry(t, type, opts, input) {
     throw new Error(`add ${type} needs --tag, one of ${spec.tags.join(', ')}`);
   if (!input.length) throw new Error(`add ${type} needs its text on stdin`);
   if ((spec.nested || type === 'work-item') && input.length > 1) throw new Error(`add ${type} takes one line of text`);
-  const [text, ...more] = input;
+  const [first, ...more] = input;
+  const text = first.trimStart();
   const subs = [
     ...(opts.interface === undefined ? [] : [`interface: ${opts.interface}`]),
     ...(opts.test === undefined ? [] : [`test: ${opts.test}`]),
-    ...more,
+    ...more.map(subLineText),
   ].map((l) => `  - ${l}`);
   let id;
   const number = (letters) => `${letters}${nextNumber(t, new RegExp(`^- ${letters}(\\d+) `, 'gm'))}`;
@@ -215,54 +219,111 @@ export function markEntry(t, id, state) {
   return t.replace(line, () => `- ${id} ${tagged(t, state)}`);
 }
 
-/** Replace the text of a decision, assumption, criterion, slice or work item, a criterion's tag, and/or its `interface:` and `test:` sub-lines; move a work item with `slice`. */
-export function editEntry(t, id, { text, interface: iface, test, tag, slice }) {
-  if (!/^(?:D|A|AC|S|W)\d+$/.test(id ?? '')) throw new Error('edit: expected an id such as D1, A1, AC1, S1 or W1');
-  for (const [key, value] of [
-    ['interface', iface],
-    ['test', test],
-    ['tag', tag],
-  ])
-    if (value !== undefined && !id.startsWith('AC')) throw new Error(`edit ${id} does not take --${key}`);
+/** The end of the indented block under the line at `at`. */
+function blockEnd(lines, at) {
+  let end = at + 1;
+  while (lines[end]?.startsWith('  ')) end++;
+  return end;
+}
+
+/** Move finding `id` from round `from` (default: the last one) to just after the last finding of round `round`; it keeps its number unless the target round uses it. */
+function moveFinding(t, id, round, from) {
+  let moved;
+  const text = changeLines(t, 'Review log', (log) => {
+    const first = log.findLastIndex((l) => l.startsWith('- Scope change:')) + 1;
+    const rounds = log.flatMap((l, at) => {
+      const m = /^- (R\d+(?: \S+)?):/.exec(l);
+      return m ? [{ name: m[1], at }] : [];
+    });
+    const find = (name) => rounds.findLast((r) => r.name === name && r.at >= first);
+    const target = find(round);
+    if (!target) throw new Error(`edit: no round ${round}`);
+    const source = from === undefined ? rounds.at(-1) : find(from);
+    if (!source) throw new Error(from === undefined ? 'edit: no review round to move from' : `edit: no round ${from}`);
+    if (source.at === target.at) throw new Error(`edit: ${id} is already in ${round}`);
+    const k = log.slice(source.at + 1, blockEnd(log, source.at)).findIndex((l) => l.startsWith(`  - ${id} `));
+    if (k === -1) throw new Error(`edit: ${id} not found in ${source.name}`);
+    const line = log[source.at + 1 + k];
+    const rest = log.toSpliced(source.at + 1 + k, 1);
+    const at = target.at - (source.at < target.at ? 1 : 0);
+    const block = rest.slice(at + 1, blockEnd(rest, at));
+    const used = block.join('\n');
+    const end = at + 1 + (block.findLastIndex((l) => /^ {2}- U\d+ /.test(l)) + 1 || block.length);
+    const n = new RegExp(`^  - ${id} `, 'm').test(used) ? nextNumber(used, /^ {2}- U(\d+) /gm) : Number(id.slice(1));
+    moved = `U${n}`;
+    return rest.toSpliced(end, 0, `  - ${moved}${line.slice(line.indexOf(' ', 4))}`);
+  });
+  return { text, id: moved };
+}
+
+/**
+ * Replace the text of a decision, assumption, criterion, slice or work item; the tag of a criterion, decision or
+ * assumption (a decision's or assumption's icon with it); a criterion's `interface:` and `test:` sub-lines; all sub-lines
+ * of a decision or assumption (`subLines`). Move a work item with `slice`, a finding with `round` and `from`.
+ * Returns the new text and the finding's id after a move.
+ */
+export function editEntry(t, id, { text, interface: iface, test, tag, slice, subLines, round, from }) {
+  if (!/^(?:D|A|AC|S|W|U)\d+$/.test(id ?? ''))
+    throw new Error('edit: expected an id such as D1, A1, AC1, S1, W1 or U1');
+  const kind = id.replace(/\d+$/, '');
+  const ruled = [
+    ['interface', iface, ['AC']],
+    ['test', test, ['AC']],
+    ['tag', tag, ['AC', 'D', 'A']],
+    ['sub-lines', subLines, ['D', 'A']],
+    ['round', round, ['U']],
+    ['from', from, ['U']],
+  ];
+  for (const [key, value, kinds] of ruled)
+    if (value !== undefined && !kinds.includes(kind)) throw new Error(`edit ${id} does not take --${key}`);
+  if (kind === 'U') {
+    if (round === undefined)
+      throw new Error(from === undefined ? `edit ${id} needs --round` : 'edit: --from needs --round');
+    if (text !== undefined || slice !== undefined) throw new Error(`edit ${id} takes only --round and --from`);
+    return moveFinding(t, id, round, from);
+  }
   if (slice !== undefined) {
-    if (!id.startsWith('W')) throw new Error(`edit ${id} does not take --slice: only a work item can move`);
+    if (kind !== 'W') throw new Error(`edit ${id} does not take --slice: only a work item can move`);
     if (!hasSlices(t)) throw new Error('edit: this task has no slices to move a work item to');
   }
-  const kinds = ENTRY_TYPES.ac.tags;
+  const kinds = kind === 'AC' ? ENTRY_TYPES.ac.tags : kind === 'D' ? DECISION_TAGS : ASSUMPTION_TAGS;
   if (tag !== undefined && !kinds.includes(tag)) throw new Error(`edit ${id} --tag needs one of ${kinds.join(', ')}`);
   const lines = t.split('\n');
   const at = lines.findIndex((l) => new RegExp(`^ *- ${id} `).test(l));
   if (at === -1) throw new Error(`edit: ${id} not found`);
   if (text !== undefined || tag !== undefined) {
-    const own = id.startsWith('AC') ? `\\[(?:${kinds.join('|')})\\] ` : `${ICON_PREFIX}\\[[a-z-]+\\] `;
-    const [, lead, old, rest] = new RegExp(`^( *- ${id} )((?:${id[0] === 'W' ? `${WORK_ICON} ` : own})?)(.*)$`).exec(
+    const own = kind === 'AC' ? `\\[(?:${kinds.join('|')})\\] ` : `${ICON_PREFIX}\\[[a-z-]+\\] `;
+    const [, lead, old, rest] = new RegExp(`^( *- ${id} )((?:${kind === 'W' ? `${WORK_ICON} ` : own})?)(.*)$`).exec(
       lines[at],
     );
-    lines[at] = lead + (tag === undefined ? old : `[${tag}] `) + (text ?? rest);
+    const swapped = kind === 'AC' ? `[${tag}] ` : `${tagged(t, tag)} `;
+    lines[at] = lead + (tag === undefined ? old : swapped) + (text?.trimStart() ?? rest);
   }
+  if (subLines !== undefined)
+    lines.splice(at + 1, blockEnd(lines, at) - at - 1, ...subLines.map((l) => `  - ${subLineText(l)}`));
   for (const [key, value] of [
     ['interface', iface],
     ['test', test],
   ]) {
     if (value === undefined) continue;
-    let end = at + 1;
-    while (lines[end]?.startsWith('  ')) end++;
-    const subs = lines.slice(at + 1, end);
+    const subs = lines.slice(at + 1, blockEnd(lines, at));
     const own = subs.findIndex((l) => l.startsWith(`  - ${key}:`));
     const after = key === 'test' ? subs.findIndex((l) => l.startsWith('  - interface:')) : -1;
     if (own === -1) lines.splice(at + 1 + (after + 1), 0, `  - ${key}: ${value}`);
     else lines[at + 1 + own] = `  - ${key}: ${value}`;
   }
   const edited = lines.join('\n');
-  if (slice === undefined) return edited;
-  return changeLines(edited, 'Slices', (body) => {
-    const from = body.findIndex((l) => l.startsWith(`  - ${id} `));
-    if (from === -1) throw new Error(`edit: ${id} is not under a slice`);
-    const parent = body.findLast((l, i) => i < from && !l.startsWith('  '));
-    if (slice === 'whole' ? parent === WHOLE_BRANCH_LINE : parent.startsWith(`- ${slice} `))
-      throw new Error(`edit: ${id} is already under ${slice}`);
-    return placeUnderSlice(body.toSpliced(from, 1), slice, body[from], 'edit');
-  });
+  if (slice === undefined) return { text: edited };
+  return {
+    text: changeLines(edited, 'Slices', (body) => {
+      const old = body.findIndex((l) => l.startsWith(`  - ${id} `));
+      if (old === -1) throw new Error(`edit: ${id} is not under a slice`);
+      const parent = body.findLast((l, i) => i < old && !l.startsWith('  '));
+      if (slice === 'whole' ? parent === WHOLE_BRANCH_LINE : parent.startsWith(`- ${slice} `))
+        throw new Error(`edit: ${id} is already under ${slice}`);
+      return placeUnderSlice(body.toSpliced(old, 1), slice, body[old], 'edit');
+    }),
+  };
 }
 
 /** A new task file: the title and the kind; `fillTask` adds the rest. */
