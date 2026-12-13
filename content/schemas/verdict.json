@@ -1,7 +1,7 @@
 {
   "title": "loopwright review verdict",
   "type": "object",
-  "required": ["pass", "blocking", "undecided", "droppedCount", "siblings"],
+  "required": ["pass", "blocking", "undecided", "droppedCount", "siblings", "approach"],
   "additionalProperties": false,
   "properties": {
     "pass": { "type": "boolean", "description": "True only when blocking and undecided are both empty." },
@@ -12,9 +12,23 @@
       "type": "array",
       "description": "Other places with the same defect (fix tasks); empty otherwise. Never blocking.",
       "items": { "$ref": "#/$defs/Sibling" }
-    }
+    },
+    "approach": { "$ref": "#/$defs/Approach" }
   },
   "$defs": {
+    "Approach": {
+      "type": "object",
+      "required": ["advice", "why"],
+      "additionalProperties": false,
+      "properties": {
+        "advice": {
+          "type": "string",
+          "enum": ["patch", "replan", "none"],
+          "description": "none when blocking is empty; replan when the blocking findings cannot be fixed without reworking the plan's approach; patch otherwise."
+        },
+        "why": { "type": "string" }
+      }
+    },
     "Sibling": {
       "type": "object",
       "required": ["path", "line", "why"],
