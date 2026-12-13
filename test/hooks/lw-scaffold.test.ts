@@ -1,9 +1,10 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_CONFIG } from '../../src/core/config.js';
 import { git, makeBareRepo, runLw } from './helpers.js';
+import { readContent } from '../helpers.js';
 
 const TASK = 'tasks/2026-11-08-x.md';
 const emptyHome = () => realpathSync(mkdtempSync(join(tmpdir(), 'lw-home-')));
@@ -11,7 +12,7 @@ const homeEnv = (h: string) => ({ HOME: h, USERPROFILE: h });
 
 describe('lw.mjs lazy .loopwright creation', () => {
   it('content/hooks/default-config.json equals DEFAULT_CONFIG', () => {
-    const json = JSON.parse(readFileSync(resolve(__dirname, '../../content/hooks/default-config.json'), 'utf8'));
+    const json = JSON.parse(readContent('hooks/default-config.json'));
     expect(json).toEqual(DEFAULT_CONFIG);
   });
 

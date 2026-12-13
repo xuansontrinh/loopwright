@@ -1,9 +1,10 @@
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { PROFILES, resolveProfile } from '../src/core/profiles.js';
 import { DEFAULT_CONFIG, readConfig } from '../src/core/config.js';
+import { readContent } from './helpers.js';
 
 const cfg = (obj: unknown) => {
   const p = join(mkdtempSync(join(tmpdir(), 'lw-prof-')), 'config.json');
@@ -109,7 +110,7 @@ describe('defaults carry no efforts; config efforts are explicit', () => {
     noEffort(DEFAULT_CONFIG);
   });
   it('default-config.json has no effort maps and equals DEFAULT_CONFIG', () => {
-    const j = JSON.parse(readFileSync(resolve(__dirname, '../content/hooks/default-config.json'), 'utf8'));
+    const j = JSON.parse(readContent('hooks/default-config.json'));
     noEffort(j);
     expect(j).toEqual(DEFAULT_CONFIG);
   });

@@ -1,8 +1,7 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { contentRoot } from '../src/core/content.js';
+import { readSkill } from './helpers.js';
 
-const plan = readFileSync(contentRoot() + 'skills/loopwright-plan/SKILL.md', 'utf8');
+const plan = readSkill('plan');
 const section = (heading: RegExp) => {
   const start = plan.search(heading);
   expect(start).toBeGreaterThanOrEqual(0);

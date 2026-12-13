@@ -1,14 +1,11 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { contentRoot } from '../src/core/content.js';
+import { readContent, readSkill } from './helpers.js';
 
-const read = (p: string) => readFileSync(join(contentRoot(), p), 'utf8');
-const review = read('skills/loopwright-review/SKILL.md');
+const review = readSkill('review');
 const changeReview = review.split('**Change review.**')[1]!.split('\n3. ')[0]!;
-const reviewer = read('prompts/reviewer.md');
+const reviewer = readContent('prompts/reviewer.md');
 const fix = reviewer.split('## Fix tasks')[1]!.split('\n## ')[0]!;
-const precompact = read('hooks/precompact-instructions.mjs');
+const precompact = readContent('hooks/precompact-instructions.mjs');
 
 describe('change review safeguards', () => {
   it('never sends "none" to Build after a failed verdict and falls back to the blind pass', () => {

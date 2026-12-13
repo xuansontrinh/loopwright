@@ -1,8 +1,5 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { contentRoot } from '../src/core/content.js';
-
-const read = (rel: string) => readFileSync(contentRoot() + rel, 'utf8');
+import { readSkill } from './helpers.js';
 
 /** The Setup step that mentions headMoved, up to the next numbered step or heading. */
 function headMovedStep(skill: string): string {
@@ -18,7 +15,7 @@ describe.each([
   ['build', '## Steps'],
   ['review', '## Passes'],
 ])('loopwright-%s asks once about a moved branch', (name, nextSection) => {
-  const skill = read(`skills/loopwright-${name}/SKILL.md`);
+  const skill = readSkill(name);
   const step = headMovedStep(skill);
 
   it('reads headMoved from brief in Setup, before the first subagent runs', () => {

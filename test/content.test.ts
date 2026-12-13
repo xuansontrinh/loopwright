@@ -1,20 +1,17 @@
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { readdirSync, statSync } from 'node:fs';
+import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { contentRoot, listContent, renderTemplate } from '../src/core/content.js';
+import { listContent, renderTemplate } from '../src/core/content.js';
 import { parseAgentSource } from '../src/generate/agents.js';
+import { readContent, readRepoFile, readSkill } from './helpers.js';
 
 const ROLES = ['scout', 'tester', 'implementer', 'reviewer'];
-const read = (rel: string) => readFileSync(contentRoot() + rel, 'utf8');
-const agent = (role: string) => parseAgentSource(role, read(`agents/${role}.md`));
+const agent = (role: string) => parseAgentSource(role, readContent(`agents/${role}.md`));
 
-const SKILLS = ['flow', 'plan', 'fix', 'park', 'explore', 'test', 'build', 'review', 'done'].map(
-  (s) => `loopwright-${s}`,
-);
-const skill = (name: string) => read(`skills/${name}/SKILL.md`);
+const SKILLS = ['flow', 'plan', 'fix', 'park', 'explore', 'test', 'build', 'review', 'done'];
 function skillMeta(name: string): { name?: string; description?: string; body: string } {
-  const m = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(skill(name));
+  const m = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(readSkill(name));
   if (!m) throw new Error(`${name}: missing frontmatter`);
   const fm: Record<string, string> = {};
   for (const line of m[1]!.split('\n')) {
@@ -27,7 +24,7 @@ function skillMeta(name: string): { name?: string; description?: string; body: s
 describe('content', () => {
   it('no TODO-BODY remains in agents, prompts or schemas', () => {
     for (const sub of ['agents', 'prompts', 'schemas']) {
-      for (const f of listContent(sub)) expect(read(`${sub}/${f}`), `${sub}/${f}`).not.toContain('TODO-BODY');
+      for (const f of listContent(sub)) expect(readContent(`${sub}/${f}`), `${sub}/${f}`).not.toContain('TODO-BODY');
     }
   });
 
@@ -42,7 +39,7 @@ describe('content', () => {
   });
 
   it('reviewer prompt carries the review procedure', () => {
-    const p = read('prompts/reviewer.md');
+    const p = readContent('prompts/reviewer.md');
     for (const s of [
       'Blocking',
       'Undecided',
@@ -70,7 +67,7 @@ describe('content', () => {
   });
 
   it('shared standards file contains the comment rule verbatim', () => {
-    expect(read('prompts/standards.md')).toContain(
+    expect(readContent('prompts/standards.md')).toContain(
       'Comments explain why, briefly. State each rationale in exactly one place. Never restate what the code does.',
     );
   });
@@ -88,7 +85,7 @@ describe('content', () => {
   });
 
   it('verdict schema is valid JSON with required keys', () => {
-    const s = JSON.parse(read('schemas/verdict.json'));
+    const s = JSON.parse(readContent('schemas/verdict.json'));
     expect(s).not.toHaveProperty('$schema');
     expect(s.type).toBe('object');
     expect(s.required.sort()).toEqual(['blocking', 'droppedCount', 'pass', 'siblings', 'undecided']);
@@ -104,14 +101,14 @@ describe('content', () => {
 
   describe('skills', () => {
     it('every skill exists and no TODO-BODY remains in content/skills', () => {
-      expect(listContent('skills')).toEqual([...SKILLS].sort().map((n) => `${n}/SKILL.md`));
-      for (const f of listContent('skills')) expect(read(`skills/${f}`), f).not.toContain('TODO-BODY');
+      expect(listContent('skills')).toEqual([...SKILLS].sort().map((n) => `loopwright-${n}/SKILL.md`));
+      for (const f of listContent('skills')) expect(readContent(`skills/${f}`), f).not.toContain('TODO-BODY');
     });
 
     it('every skill name matches folder and is spec-valid', () => {
       for (const n of SKILLS) {
         const { name } = skillMeta(n);
-        expect(name).toBe(n);
+        expect(name).toBe(`loopwright-${n}`);
         expect(name).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
         expect(name!.length).toBeLessThanOrEqual(64);
       }
@@ -131,12 +128,12 @@ describe('content', () => {
 
     it('no unknown placeholders', () => {
       for (const n of SKILLS)
-        expect(() => renderTemplate(skill(n), { LW_HOME: '.agents/loopwright' }), n).not.toThrow();
+        expect(() => renderTemplate(readSkill(n), { LW_HOME: '.agents/loopwright' }), n).not.toThrow();
     });
 
     it('every skill runs lw.mjs from the worktree root and tells agents to spawn subagents', () => {
       for (const n of SKILLS) {
-        const b = skill(n);
+        const b = readSkill(n);
         expect(b, n).toContain('node "{{LW_HOME}}/hooks/lw.mjs"');
         expect(b, n).toContain('git rev-parse --show-toplevel');
         expect(b, n).toContain('spawn the');
@@ -145,7 +142,7 @@ describe('content', () => {
 
     it('dir → null inside git is not an error: lw.mjs start creates .loopwright/', () => {
       for (const n of SKILLS) {
-        const setup = skill(n).split('## Setup')[1]!.split('\n## ')[0]!;
+        const setup = readSkill(n).split('## Setup')[1]!.split('\n## ')[0]!;
         expect(setup, n).toContain('`null` inside a git repo');
         expect(setup, n).toContain('creates `.loopwright/`');
         expect(setup, n).toContain('Not a git repo → tell the user loopwright must run inside a git repo');
@@ -155,25 +152,25 @@ describe('content', () => {
 
     it('subagent-dispatching skills name their role with the spawn phrase', () => {
       const roles: Record<string, string> = {
-        'loopwright-plan': 'scout',
-        'loopwright-test': 'tester',
-        'loopwright-build': 'implementer',
-        'loopwright-review': 'reviewer',
+        plan: 'scout',
+        test: 'tester',
+        build: 'implementer',
+        review: 'reviewer',
       };
       for (const [n, role] of Object.entries(roles)) {
-        expect(skill(n), n).toContain(`spawn the \`loopwright-${role}\` subagent and wait for its result`);
+        expect(readSkill(n), n).toContain(`spawn the \`loopwright-${role}\` subagent and wait for its result`);
       }
     });
 
     const phrases: Record<string, string[]> = {
-      'loopwright-flow': [
+      flow: [
         'rebuild state',
         'loopwright/hooks/',
         'lw.mjs" status',
         '--base',
-        ...SKILLS.filter((s) => s !== 'loopwright-flow'),
+        ...SKILLS.filter((s) => s !== 'flow').map((s) => `loopwright-${s}`),
       ],
-      'loopwright-plan': [
+      plan: [
         'Assumption ledger',
         '-2',
         'high-impact',
@@ -197,8 +194,8 @@ describe('content', () => {
         'plan: confirmed',
         '--force',
       ],
-      'loopwright-test': ['lw.mjs" stage test', 'lw.mjs" brief tester', 'lockedTests', 'plan: confirmed'],
-      'loopwright-build': [
+      test: ['lw.mjs" stage test', 'lw.mjs" brief tester', 'lockedTests', 'plan: confirmed'],
+      build: [
         'lw.mjs" stage build',
         'task file path',
         'chat history',
@@ -208,7 +205,7 @@ describe('content', () => {
         'lw.mjs" resume',
         'AskUserQuestion',
       ],
-      'loopwright-review': [
+      review: [
         'lw.mjs" stage review',
         'Blocking',
         'Undecided',
@@ -234,20 +231,20 @@ describe('content', () => {
         ' -- "$PROMPT"',
         'sandbox',
       ],
-      'loopwright-done': ['AGENTS.md', 'docs/agents', '@AGENTS.md', 'set status done', 'lw.mjs" done', 'rejected'],
+      done: ['AGENTS.md', 'docs/agents', '@AGENTS.md', 'set status done', 'lw.mjs" done', 'rejected'],
     };
     it('cross-agent claude allowlist permits only read-only lw.mjs subcommands, quoted and unquoted', () => {
-      const b = skill('loopwright-review');
+      const b = readSkill('review');
       for (const sub of ['status', 'check-locks', 'fingerprint']) {
         expect(b).toContain(`Bash(node "{{LW_HOME}}/hooks/lw.mjs" ${sub})`);
         expect(b).toContain(`Bash(node {{LW_HOME}}/hooks/lw.mjs ${sub})`);
       }
       expect(b).not.toContain('lw.mjs:*');
-      expect(read('prompts/reviewer.md')).toContain('Use only `status`, `check-locks`, `fingerprint`');
+      expect(readContent('prompts/reviewer.md')).toContain('Use only `status`, `check-locks`, `fingerprint`');
     });
 
     it('review second pass is not labelled blind and the slice-lock workaround is gone', () => {
-      const b = skill('loopwright-review');
+      const b = readSkill('review');
       const second = b.split('\n').find((l) => l.includes('**Second pass**'))!;
       expect(second).toContain('Second pass.');
       expect(second).not.toContain('Blind pass');
@@ -255,8 +252,8 @@ describe('content', () => {
     });
 
     for (const [n, list] of Object.entries(phrases)) {
-      it(`${n} carries its required phrases`, () => {
-        const b = skill(n);
+      it(`loopwright-${n} carries its required phrases`, () => {
+        const b = readSkill(n);
         for (const s of list) expect(b, `${n}: ${s}`).toContain(s);
       });
     }
@@ -269,13 +266,13 @@ describe('cross-agent rename', () => {
     readdirSync(dir).flatMap((n) => (statSync(join(dir, n)).isDirectory() ? files(join(dir, n)) : [join(dir, n)]));
 
   it('review skill uses the cross-agent names and heading', () => {
-    const b = skill('loopwright-review');
+    const b = readSkill('review');
     expect(b).toContain('**Cross-agent pass**');
     expect(b).toContain('`models.crossAgentReviewer`');
   });
 
   it('docs use the new keys and README the support-table label', () => {
-    const r = readFileSync(root + 'README.md', 'utf8') + readFileSync(root + 'docs/configuration.md', 'utf8');
+    const r = readRepoFile('README.md') + readRepoFile('docs/configuration.md');
     expect(r).toContain('"crossAgentReview": "codex"');
     expect(r).toContain('"crossAgentReviewer"');
     expect(r).toContain('Cross-agent review');
@@ -291,49 +288,45 @@ describe('cross-agent rename', () => {
         .filter((n) => n.endsWith('.md'))
         .map((n) => root + 'docs/' + n),
     ];
-    for (const f of targets) expect(readFileSync(f, 'utf8'), f).not.toMatch(/cross[-_ ]?model/i);
+    for (const f of targets) expect(readRepoFile(relative(root, f)), f).not.toMatch(/cross[-_ ]?model/i);
   });
 });
 
 describe('plan skill resolves flag quoting', () => {
   it('tells the agent to write an apostrophe in the question as the shell escape', () => {
-    expect(skill('loopwright-plan')).toContain("each apostrophe in it written as `'\\''`");
+    expect(readSkill('plan')).toContain("each apostrophe in it written as `'\\''`");
   });
 });
 
 describe('effort profiles content', () => {
   it('plan skill proposes a profile and writes the profile header', () => {
-    const b = skill('loopwright-plan');
+    const b = readSkill('plan');
     expect(b).toMatch(/profile:/);
     for (const n of ['lean', 'balanced', 'thorough', 'deep']) expect(b).toContain(n);
   });
   it('plan scout spawn passes effort from lw.mjs effort scout with fallback', () => {
-    const b = skill('loopwright-plan');
+    const b = readSkill('plan');
     expect(b).toMatch(/lw\.mjs"? effort scout/);
     expect(b).toMatch(/fall ?back|falls back|reject/i);
   });
   it.each([
-    ['loopwright-test', 'tester'],
-    ['loopwright-build', 'implementer'],
-    ['loopwright-review', 'reviewer'],
-  ])('%s spawn passes effort from lw.mjs brief %s with fallback', (s, role) => {
-    const b = skill(s);
+    ['test', 'tester'],
+    ['build', 'implementer'],
+    ['review', 'reviewer'],
+  ])('loopwright-%s spawn passes effort from lw.mjs brief %s with fallback', (s, role) => {
+    const b = readSkill(s);
     expect(b).toContain(`lw.mjs" brief ${role}`);
     expect(b).toMatch(/fall ?back|falls back|reject/i);
   });
   it('README documents profiles and the subagent-only caveat', () => {
-    const r =
-      readFileSync(join(__dirname, '..', 'README.md'), 'utf8') +
-      readFileSync(join(__dirname, '..', 'docs', 'configuration.md'), 'utf8');
+    const r = readRepoFile('README.md') + readRepoFile('docs/configuration.md');
     expect(r).toContain('--profile');
     for (const n of ['lean', 'balanced', 'thorough', 'deep']) expect(r).toContain(n);
     expect(r).toMatch(/subagent/i);
     expect(r).toMatch(/main[- ]thread/i);
   });
   it('README says there is no profile config key and config.json stays free of it', () => {
-    const r =
-      readFileSync(join(__dirname, '..', 'README.md'), 'utf8') +
-      readFileSync(join(__dirname, '..', 'docs', 'configuration.md'), 'utf8');
+    const r = readRepoFile('README.md') + readRepoFile('docs/configuration.md');
     expect(r).not.toMatch(/^- `profile`:/m);
     expect(r).toMatch(
       /no `profile` (config )?key|`profile` is not a config|no profile (config )?key|config\.json[^.\n]*(never|not|free of)[^.\n]*profile/i,
@@ -344,12 +337,12 @@ describe('effort profiles content', () => {
 describe('task ids stay out of shipped work', () => {
   const RULE = 'Never write task ids (AC, D, S shorthands) into tests, code, comments, commit messages or PR drafts.';
   const files: Record<string, () => string> = {
-    'agents/tester.md': () => read('agents/tester.md'),
-    'agents/implementer.md': () => read('agents/implementer.md'),
-    'prompts/reviewer.md': () => read('prompts/reviewer.md'),
-    'skills/loopwright-test': () => skill('loopwright-test'),
-    'skills/loopwright-build': () => skill('loopwright-build'),
-    'skills/loopwright-done': () => skill('loopwright-done'),
+    'agents/tester.md': () => readContent('agents/tester.md'),
+    'agents/implementer.md': () => readContent('agents/implementer.md'),
+    'prompts/reviewer.md': () => readContent('prompts/reviewer.md'),
+    'skills/loopwright-test': () => readSkill('test'),
+    'skills/loopwright-build': () => readSkill('build'),
+    'skills/loopwright-done': () => readSkill('done'),
   };
 
   for (const [name, get] of Object.entries(files)) {
@@ -373,20 +366,15 @@ describe('workflow guards content', () => {
   };
 
   it('plan setup checks upstream without prompting for credentials', () => {
-    has(skill('loopwright-plan'), [
-      'GIT_TERMINAL_PROMPT=0 git fetch --quiet',
-      'HEAD..@{u}',
-      'origin/HEAD',
-      'sibling repo',
-    ]);
+    has(readSkill('plan'), ['GIT_TERMINAL_PROMPT=0 git fetch --quiet', 'HEAD..@{u}', 'origin/HEAD', 'sibling repo']);
   });
 
   it('plan asks high-impact questions in plain language', () => {
-    has(skill('loopwright-plan'), ['reader who does not know the code']);
+    has(readSkill('plan'), ['reader who does not know the code']);
   });
 
   it('build setup checks upstream and skips it on a fix round', () => {
-    has(skill('loopwright-build'), [
+    has(readSkill('build'), [
       'GIT_TERMINAL_PROMPT=0 git fetch --quiet',
       'HEAD..@{u}',
       'origin/HEAD',
@@ -396,7 +384,7 @@ describe('workflow guards content', () => {
   });
 
   it('build tells the user the work items the implementer changed, without stopping', () => {
-    has(skill('loopwright-build'), [
+    has(readSkill('build'), [
       'Work items part not "none"',
       'which work items it added, split, reworded or moved',
       'no stop and no question',
@@ -408,7 +396,7 @@ describe('workflow guards content', () => {
   });
 
   it('reviewer routes failing checks by whether the file is locked', () => {
-    has(read('prompts/reviewer.md'), [
+    has(readContent('prompts/reviewer.md'), [
       'on a changed file that is not locked is Blocking',
       'on a locked test file is Undecided',
     ]);
@@ -419,7 +407,7 @@ describe('workflow guards content', () => {
   });
 
   it('workflow doc lists new upstream commits as a stop', () => {
-    const doc = readFileSync(fileURLToPath(new URL('../docs/workflow.md', import.meta.url)), 'utf8');
+    const doc = readRepoFile('docs/workflow.md');
     const m = /## Where loopwright stops and waits for you\n([\s\S]*?)(\n## |$)/.exec(doc);
     expect(m).not.toBeNull();
     expect(m![1]).toContain('New upstream commits');

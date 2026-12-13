@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createTempGitRepo, readJson, runCli } from './helpers.js';
+import { createTempGitRepo, readContent, readJson, readRepoFile, runCli } from './helpers.js';
 import { DEFAULT_CONFIG } from '../src/core/config.js';
 import { parseAgentSource, renderJunieAgent } from '../src/generate/agents.js';
 import { resolveTargets } from '../src/core/targets.js';
@@ -12,8 +12,7 @@ import { removeJunieHooks, upsertJunieHooks } from '../src/install/junie-config.
 import { hookSpecs } from '../src/install/hook-wiring.js';
 
 const ROLES = ['scout', 'tester', 'implementer', 'reviewer'];
-const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
-const reviewer = () => parseAgentSource('reviewer', read('../content/agents/reviewer.md'));
+const reviewer = () => parseAgentSource('reviewer', readContent('agents/reviewer.md'));
 const frontmatter = (s: string) => /^---\n([\s\S]*?)\n---\n/.exec(s)![1];
 const featureNames = (): string[] =>
   Array.isArray(EXPERIMENTAL_FEATURES)
@@ -31,7 +30,7 @@ describe('junie config defaults', () => {
     expect((DEFAULT_CONFIG.models.junie as any).effort).toBeUndefined();
   });
   it('default-config.json deep-equals DEFAULT_CONFIG', () => {
-    expect(JSON.parse(read('../content/hooks/default-config.json'))).toEqual(DEFAULT_CONFIG);
+    expect(JSON.parse(readContent('hooks/default-config.json'))).toEqual(DEFAULT_CONFIG);
   });
 });
 
@@ -70,7 +69,7 @@ describe('renderJunieAgent', () => {
     }
     items = items.map((s) => s.replace(/^["']|["']$/g, ''));
     const source = /^tools:\s*(.*)$/m
-      .exec(frontmatter(read('../content/agents/reviewer.md')))![1]
+      .exec(frontmatter(readContent('agents/reviewer.md')))![1]
       .split(',')
       .map((s) => s.trim())
       .filter(Boolean);
@@ -266,11 +265,9 @@ describe('junie install lifecycle', () => {
     const r = run(['init', '--experimental', 'junie-hooks']);
     expect(r.stdout).toContain('Junie');
     expect(r.stdout).toContain('--config-location');
-    const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
+    const readme = readRepoFile('README.md');
     expect(readme).toContain('Junie');
     expect(readme).toContain('Experimental');
-    expect(JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).description).toContain(
-      'Junie',
-    );
+    expect(JSON.parse(readRepoFile('package.json')).description).toContain('Junie');
   });
 });

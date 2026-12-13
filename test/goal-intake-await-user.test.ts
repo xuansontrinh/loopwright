@@ -1,13 +1,11 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { contentRoot } from '../src/core/content.js';
+import { readSkill } from './helpers.js';
 
-const skill = (name: string) => readFileSync(contentRoot() + `skills/loopwright-${name}/SKILL.md`, 'utf8');
 const LW = 'node "{{LW_HOME}}/hooks/lw.mjs"';
 
 /** The "Goal intake" section, up to the next heading. */
 const intake = (name: string) => {
-  const body = skill(name);
+  const body = readSkill(name);
   const start = body.indexOf('## Goal intake');
   expect(start).toBeGreaterThan(-1);
   const next = body.indexOf('\n## ', start + 1);

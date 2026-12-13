@@ -1,9 +1,7 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { contentRoot } from '../src/core/content.js';
+import { readContent } from './helpers.js';
 
-const reviewer = readFileSync(join(contentRoot(), 'prompts/reviewer.md'), 'utf8');
+const reviewer = readContent('prompts/reviewer.md');
 const HEADING = '## Change review (round 2 or later)';
 const section = (reviewer.split(HEADING)[1] ?? '').split('\n## ')[0]!;
 const fix = reviewer.split('## Fix tasks')[1]!.split('\n## ')[0]!;

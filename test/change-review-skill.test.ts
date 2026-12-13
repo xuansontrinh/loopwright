@@ -1,9 +1,7 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { contentRoot } from '../src/core/content.js';
+import { readSkill } from './helpers.js';
 
-const review = readFileSync(join(contentRoot(), 'skills/loopwright-review/SKILL.md'), 'utf8');
+const review = readSkill('review');
 const setup = review.split('## Setup')[1]!.split('## Passes')[0]!;
 const passes = review.split('## Passes')[1]!.split('## Outcome')[0]!;
 const outcome = review.split('## Outcome')[1]!.split('## After a pass')[0]!;

@@ -1,9 +1,7 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { contentRoot } from '../src/core/content.js';
+import { readSkill } from './helpers.js';
 
-const skill = readFileSync(join(contentRoot(), 'skills/loopwright-test/SKILL.md'), 'utf8');
+const skill = readSkill('test');
 
 describe('test skill step that records each criterion test file', () => {
   it('redirects stdin from /dev/null so the call never waits on an open stdin', () => {

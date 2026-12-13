@@ -1,9 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { readRepoFile } from './helpers.js';
 
 const dir = join(__dirname, '..', '.github', 'workflows');
-const read = (f: string) => readFileSync(join(dir, f), 'utf8');
+const read = (f: string) => readRepoFile(`.github/workflows/${f}`);
 const usesLines = (f: string) =>
   read(f)
     .split('\n')

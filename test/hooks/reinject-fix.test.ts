@@ -1,9 +1,10 @@
 import { spawnSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { isolatedEnv, makeRepo, runLw } from './helpers.js';
+import { readSkill } from '../helpers.js';
 
 const { CODEX_REVIEW_WAIT } = await import(pathToFileURL(resolve(__dirname, '../../content/hooks/lib.mjs')).href);
 const HOOK = resolve(__dirname, '../../content/hooks/reinject-context.mjs');
@@ -86,7 +87,7 @@ describe('reinject-context for fix tasks', () => {
   });
 
   it('gives the Review skill the same wait reason the context restore recognizes', () => {
-    const skill = readFileSync(resolve(__dirname, '../../content/skills/loopwright-review/SKILL.md'), 'utf8');
+    const skill = readSkill('review');
     expect(skill).toContain(`lw.mjs" await-user "${CODEX_REVIEW_WAIT}"`);
   });
 

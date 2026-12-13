@@ -1,14 +1,10 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { contentRoot } from '../src/core/content.js';
+import { readContent, readSkill, readRepoFile } from './helpers.js';
 
-const read = (rel: string) => readFileSync(contentRoot() + rel, 'utf8');
-const skill = () => read('skills/loopwright-explore/SKILL.md');
-const scout = () => read('agents/scout.md');
-const doc = (rel: string) => readFileSync(join(__dirname, '..', rel), 'utf8');
+const skill = () => readSkill('explore');
+const scout = () => readContent('agents/scout.md');
 const exploreDocSection = () => {
-  const w = doc('docs/workflow.md');
+  const w = readRepoFile('docs/workflow.md');
   const m = /^#{2,3} Understanding an unfamiliar codebase\s*$/m.exec(w)!;
   return w.slice(m.index).split(/\n#{2,3} (?!Understanding)/)[0]!;
 };
@@ -165,7 +161,7 @@ describe('explore docs for the improvements', () => {
   });
 
   it('dogfood checklist has explore items for the answer pass and the dirty tree', () => {
-    const d = doc('docs/dogfood-checklist.md');
+    const d = readRepoFile('docs/dogfood-checklist.md');
     const m = /^### Explore path\s*$/m.exec(d)!;
     expect(m).toBeTruthy();
     const sec = d.slice(m.index).split(/\n#{2,3} (?!Explore path)/)[0]!;

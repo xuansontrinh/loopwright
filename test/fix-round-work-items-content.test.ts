@@ -1,14 +1,8 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { contentRoot } from '../src/core/content.js';
-import { lines } from './helpers.js';
-
-const read = (rel: string) => readFileSync(contentRoot() + rel, 'utf8');
-const doc = (rel: string) => readFileSync(join(__dirname, '..', rel), 'utf8');
+import { lines, readContent, readSkill, readRepoFile } from './helpers.js';
 
 describe('build skill fix round', () => {
-  const build = read('skills/loopwright-build/SKILL.md');
+  const build = readSkill('build');
 
   it('adds one work item per finding or deviation before spawning the implementer', () => {
     const step = lines(build, 'add work-item', /fix round/i, /finding/i);
@@ -31,7 +25,7 @@ describe('build skill fix round', () => {
 });
 
 describe('implementer file', () => {
-  const implementer = read('agents/implementer.md');
+  const implementer = readContent('agents/implementer.md');
 
   it('no longer says a fix round fix is added by the implementer', () => {
     expect(implementer).not.toContain("also for a fix round's fix");
@@ -45,15 +39,15 @@ describe('implementer file', () => {
 
 describe('docs and plan template', () => {
   it('the writer reference names --slice whole', () => {
-    expect(doc('docs/enforcement.md')).toContain('--slice whole');
+    expect(readRepoFile('docs/enforcement.md')).toContain('--slice whole');
   });
 
   it('the workflow doc says each finding a fix round fixes shows as a work item', () => {
-    expect(lines(doc('docs/workflow.md'), /fix round/i, /finding/i, /work item/i)).not.toEqual([]);
+    expect(lines(readRepoFile('docs/workflow.md'), /fix round/i, /finding/i, /work item/i)).not.toEqual([]);
   });
 
   it('the plan template says a large task work items sit under slices or the Whole branch line', () => {
-    const plan = read('skills/loopwright-plan/SKILL.md');
+    const plan = readSkill('plan');
     expect(lines(plan.slice(plan.indexOf('## Task file')), 'Whole branch', /work item/i)).not.toEqual([]);
   });
 });

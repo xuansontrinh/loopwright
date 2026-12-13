@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { createTempGitRepo, runCli, readJson } from './helpers.js';
+import { createTempGitRepo, readJson, readRepoFile, runCli } from './helpers.js';
 
 const root = join(__dirname, '..');
 
@@ -36,7 +35,7 @@ describe('cli', () => {
   });
 
   it('dist starts with shebang', () => {
-    const first = readFileSync(join(root, 'dist', 'cli.js'), 'utf8').split('\n')[0];
+    const first = readRepoFile('dist/cli.js').split('\n')[0];
     expect(first).toBe('#!/usr/bin/env node');
   });
 });

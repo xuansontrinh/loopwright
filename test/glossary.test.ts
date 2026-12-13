@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { createTempGitRepo, runCli } from './helpers.js';
+import { createTempGitRepo, readContent, runCli } from './helpers.js';
 
 const root = join(__dirname, '..');
 const ROOT_GLOSSARY = join(root, 'GLOSSARY.md');
@@ -57,13 +57,13 @@ describe('glossary files', () => {
   });
 
   it('opens by stating the one-term rule', () => {
-    const text = readFileSync(SHIPPED_GLOSSARY, 'utf8');
+    const text = readContent('prompts/glossary.md');
     const intro = text.split(/^(?:- )?\*\*/m)[0]!;
     expect(intro).toMatch(/one (?:term|word)/i);
   });
 
   it('every entry has a bold term and a one-line definition, and any Not line names a phrase', () => {
-    const entries = parseEntries(readFileSync(SHIPPED_GLOSSARY, 'utf8'));
+    const entries = parseEntries(readContent('prompts/glossary.md'));
     expect(entries.length).toBeGreaterThanOrEqual(TERMS.length);
     for (const e of entries) {
       const definition = e.head.replace(/^[\s:,.()\-–—]+/, '');
@@ -75,7 +75,7 @@ describe('glossary files', () => {
   });
 
   it('lists every agreed term', () => {
-    const terms = parseEntries(readFileSync(SHIPPED_GLOSSARY, 'utf8')).map((e) => e.term.toLowerCase());
+    const terms = parseEntries(readContent('prompts/glossary.md')).map((e) => e.term.toLowerCase());
     for (const term of TERMS) {
       expect(
         terms.some((t) => t === term || t.startsWith(`${term} `) || t.startsWith(`${term}(`)),
@@ -92,6 +92,6 @@ describe('init', () => {
     expect(r.exitCode).toBe(0);
     const installed = join(repo, '.agents/loopwright/prompts/glossary.md');
     expect(existsSync(installed)).toBe(true);
-    expect(readFileSync(installed, 'utf8')).toBe(readFileSync(SHIPPED_GLOSSARY, 'utf8'));
+    expect(readFileSync(installed, 'utf8')).toBe(readContent('prompts/glossary.md'));
   });
 });

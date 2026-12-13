@@ -1,9 +1,6 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { readRepoFile } from './helpers.js';
 
-const root = join(__dirname, '..');
-const doc = (rel: string) => readFileSync(join(root, rel), 'utf8');
 const lines = (body: string) => body.split('\n');
 const section = (body: string, heading: RegExp) => {
   const parts = body.split(/^(?=#{2,3} )/m);
@@ -12,7 +9,7 @@ const section = (body: string, heading: RegExp) => {
 const mermaid = (body: string) => [...body.matchAll(/```mermaid\n([\s\S]*?)```/g)].map((m) => m[1]!);
 
 describe('README documents the fix path', () => {
-  const readme = doc('README.md');
+  const readme = readRepoFile('README.md');
 
   it('commands table lists /loopwright-fix', () => {
     const row = lines(readme).find((l) => /^\|\s*`\/loopwright-fix`/.test(l));
@@ -34,7 +31,7 @@ describe('README documents the fix path', () => {
 });
 
 describe('workflow doc documents the fix path', () => {
-  const workflow = doc('docs/workflow.md');
+  const workflow = readRepoFile('docs/workflow.md');
 
   it('Plan chart limits the small-tier Build jump to features', () => {
     const chart = mermaid(workflow).find((c) => /Build \(small\)/.test(c));
@@ -61,7 +58,7 @@ describe('workflow doc documents the fix path', () => {
 
 describe('installation doc lists the fix skill', () => {
   it('skill list includes loopwright-fix', () => {
-    const line = lines(doc('docs/installation.md')).find((l) => l.includes('.agents/skills/loopwright-'));
+    const line = lines(readRepoFile('docs/installation.md')).find((l) => l.includes('.agents/skills/loopwright-'));
     expect(line).toBeDefined();
     expect(line).toMatch(/\bfix\b/);
   });

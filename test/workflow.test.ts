@@ -3,8 +3,9 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { readRepoFile } from './helpers.js';
 
-const PUBLISH = readFileSync(join(import.meta.dirname, '..', '.github', 'workflows', 'publish.yml'), 'utf8');
+const PUBLISH = readRepoFile('.github/workflows/publish.yml');
 
 /** The `run: |` script of the step named `name`. */
 function stepScript(name: string): string {

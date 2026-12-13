@@ -1,10 +1,9 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { contentRoot } from '../src/core/content.js';
+import { readContent, readRepoFile } from './helpers.js';
 
 const linesAbout = (text: string, word: RegExp) => text.split('\n').filter((l) => word.test(l));
-const tester = readFileSync(`${contentRoot()}agents/tester.md`, 'utf8');
-const enforcement = readFileSync(new URL('../docs/enforcement.md', import.meta.url), 'utf8');
+const tester = readContent(`agents/tester.md`);
+const enforcement = readRepoFile('docs/enforcement.md');
 
 describe('unlock in the tester instructions', () => {
   const text = linesAbout(tester, /lw\.mjs\W+unlock/).join('\n');

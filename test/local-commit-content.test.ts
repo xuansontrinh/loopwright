@@ -1,11 +1,8 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { contentRoot } from '../src/core/content.js';
+import { readSkill } from './helpers.js';
 
-const skill = (name: string) => readFileSync(`${contentRoot()}skills/loopwright-${name}/SKILL.md`, 'utf8');
-
-const review = skill('review');
-const done = skill('done');
+const review = readSkill('review');
+const done = readSkill('done');
 const afterAPass = review.split('\n## After a pass')[1]!;
 const doneCommitRegion = done.split('\n## 3. Commit message and PR description')[1]!.split(/\n## \d+\. Close/)[0]!;
 

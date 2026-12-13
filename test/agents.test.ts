@@ -1,17 +1,17 @@
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parse } from 'smol-toml';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_CONFIG, readConfig } from '../src/core/config.js';
 import { parseAgentSource, renderClaudeAgent, renderCodexAgent } from '../src/generate/agents.js';
+import { readContent, readRepoFile } from './helpers.js';
 
-const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
-const reviewer = () => parseAgentSource('reviewer', read('../content/agents/reviewer.md'));
+const reviewer = () => parseAgentSource('reviewer', readContent('agents/reviewer.md'));
 
 describe('agent generation', () => {
   it('renders the Claude reviewer golden', () => {
-    expect(renderClaudeAgent(reviewer(), 'opus')).toBe(read('./fixtures/agents/reviewer.claude.md'));
+    expect(renderClaudeAgent(reviewer(), 'opus')).toBe(readRepoFile('test/fixtures/agents/reviewer.claude.md'));
   });
 
   it('omits model for inherit in Claude output', () => {
@@ -20,7 +20,7 @@ describe('agent generation', () => {
 
   it('renders the Codex reviewer golden and parses as TOML', () => {
     const out = renderCodexAgent(reviewer(), 'inherit');
-    expect(out).toBe(read('./fixtures/agents/reviewer.codex.toml'));
+    expect(out).toBe(readRepoFile('test/fixtures/agents/reviewer.codex.toml'));
     const t = parse(out);
     expect(Object.keys(t).sort()).toEqual(['description', 'developer_instructions', 'name']);
     expect(t.name).toBe('loopwright-reviewer');

@@ -1,10 +1,8 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { contentRoot } from '../src/core/content.js';
+import { readSkill, readRepoFile } from './helpers.js';
 
-const doc = (rel: string) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8');
 const section = (text: string, heading: string) => text.split(heading)[1]!.split('\n## ')[0]!;
-const flow = readFileSync(`${contentRoot()}skills/loopwright-flow/SKILL.md`, 'utf8');
+const flow = readSkill('flow');
 
 /** A line that offers a commit: the "commit message" gate does not count, nor a line that says nothing is committed. */
 const commitLines = (text: string) =>
@@ -14,10 +12,13 @@ const commitLines = (text: string) =>
 
 describe.each([
   ['the flow skill Gates list', section(flow, '## Gates: stop and wait for the user')],
-  ['the workflow doc stop list', section(doc('docs/workflow.md'), '## Where loopwright stops and waits for you')],
+  [
+    'the workflow doc stop list',
+    section(readRepoFile('docs/workflow.md'), '## Where loopwright stops and waits for you'),
+  ],
   [
     'the dogfood checklist',
-    doc('docs/dogfood-checklist.md')
+    readRepoFile('docs/dogfood-checklist.md')
       .split('\n')
       .filter((l) => l.startsWith('- [ ]'))
       .join('\n'),
@@ -33,7 +34,7 @@ describe.each([
 });
 
 describe('the benchmark answer sheet', () => {
-  const rows = doc('docs/benchmarking.md')
+  const rows = readRepoFile('docs/benchmarking.md')
     .split('\n')
     .filter((l) => l.startsWith('|'));
 
@@ -48,10 +49,10 @@ describe('no document says loopwright never commits', () => {
   const never = /never commits|(does|do|will) not commit|doesn't commit|nothing is committed|you commit\b/i;
 
   it.each([
-    ['README.md', doc('README.md')],
-    ['docs/workflow.md', doc('docs/workflow.md')],
-    ['docs/installation.md', doc('docs/installation.md')],
-    ['docs/dogfood-checklist.md', doc('docs/dogfood-checklist.md')],
+    ['README.md', readRepoFile('README.md')],
+    ['docs/workflow.md', readRepoFile('docs/workflow.md')],
+    ['docs/installation.md', readRepoFile('docs/installation.md')],
+    ['docs/dogfood-checklist.md', readRepoFile('docs/dogfood-checklist.md')],
     ['the flow skill', flow],
   ])('%s', (_name, text) => {
     expect(text).not.toMatch(never);

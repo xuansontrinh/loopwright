@@ -1,18 +1,12 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { contentRoot } from '../src/core/content.js';
+import { readContent, readSkill, readRepoFile } from './helpers.js';
 
-const repoRoot = fileURLToPath(new URL('..', import.meta.url));
-const content = (rel: string) => readFileSync(join(contentRoot(), rel), 'utf8');
-const doc = (rel: string) => readFileSync(join(repoRoot, rel), 'utf8');
 const STANDARDS_REF = '{{LW_HOME}}/prompts/standards.md';
 const COMMENT_RULE =
   'Comments explain why, briefly. State each rationale in exactly one place. Never restate what the code does.';
 
 describe('shared standards file', () => {
-  const s = () => content('prompts/standards.md');
+  const s = () => readContent('prompts/standards.md');
 
   it('lets the repo docs on architecture and conventions win on conflict', () => {
     const text = s();
@@ -61,7 +55,7 @@ describe('shared standards file', () => {
 
 describe('no duplicated code rule', () => {
   const rule = () =>
-    content('prompts/standards.md')
+    readContent('prompts/standards.md')
       .split('\n')
       .find((l) => l.startsWith('- **No duplicated code')) ?? '';
 
@@ -87,17 +81,17 @@ describe('agents and reviewer read the standards', () => {
   it.each(['agents/tester.md', 'agents/implementer.md', 'prompts/reviewer.md'])(
     '%s references the standards file',
     (f) => {
-      expect(content(f)).toContain(STANDARDS_REF);
+      expect(readContent(f)).toContain(STANDARDS_REF);
     },
   );
 
   it.each(['agents/implementer.md', 'prompts/reviewer.md'])('%s no longer carries the comment rule sentence', (f) => {
-    expect(content(f)).not.toContain('State each rationale in exactly one place');
+    expect(readContent(f)).not.toContain('State each rationale in exactly one place');
   });
 });
 
 describe('tester standards pass', () => {
-  const t = () => content('agents/tester.md');
+  const t = () => readContent('agents/tester.md');
 
   it('runs a standards pass before the lock step', () => {
     const text = t();
@@ -115,7 +109,7 @@ describe('tester standards pass', () => {
 });
 
 describe('Test skill verification', () => {
-  const k = () => content('skills/loopwright-test/SKILL.md');
+  const k = () => readSkill('test');
 
   it('checks new test files for comments or doc blocks restating a name or criterion', () => {
     const text = k();
@@ -133,7 +127,7 @@ describe('Test skill verification', () => {
 
 describe('implementer simplify pass', () => {
   it('simplifies its diff against the base commit after the checks pass and reruns the checks', () => {
-    const text = content('agents/implementer.md');
+    const text = readContent('agents/implementer.md');
     expect(text).toMatch(/simplify pass/i);
     expect(text).toMatch(/base commit/i);
     expect(text).toMatch(/rerun the checks/i);
@@ -141,7 +135,7 @@ describe('implementer simplify pass', () => {
 });
 
 describe('reviewer standards checks', () => {
-  const r = () => content('prompts/reviewer.md');
+  const r = () => readContent('prompts/reviewer.md');
 
   it('has a duplicated-docs check proved by both locations', () => {
     const text = r();
@@ -169,7 +163,7 @@ describe('reviewer standards checks', () => {
 });
 
 describe('scout report lines', () => {
-  const body = () => content('agents/scout.md');
+  const body = () => readContent('agents/scout.md');
 
   it('Plan-mode report has Mechanisms and Layers lines', () => {
     const report = body().split('\n## Report')[1] ?? '';
@@ -186,7 +180,7 @@ describe('scout report lines', () => {
 
 describe('Plan ledger', () => {
   it('covers extending an existing mechanism vs adding something new, and environment differences as high impact', () => {
-    const text = content('skills/loopwright-plan/SKILL.md');
+    const text = readSkill('plan');
     expect(text).toMatch(/existing mechanism[\s\S]{0,200}(adding|new)/i);
     expect(text).toMatch(/environment, deployment or tenant/i);
     expect(text).toMatch(/environment, deployment or tenant[\s\S]{0,300}high-impact/i);
@@ -196,7 +190,7 @@ describe('Plan ledger', () => {
 
 describe('Done knowledge step', () => {
   it('links instead of restating a fact already in the repo docs or contract', () => {
-    const text = content('skills/loopwright-done/SKILL.md');
+    const text = readSkill('done');
     expect(text).toMatch(/already stated in[^\n]*(docs|contract)/i);
     expect(text).toMatch(/link instead of restating/i);
   });
@@ -204,11 +198,11 @@ describe('Done knowledge step', () => {
 
 describe('docs', () => {
   it('workflow names the shared standards file', () => {
-    expect(doc('docs/workflow.md')).toContain('prompts/standards.md');
+    expect(readRepoFile('docs/workflow.md')).toContain('prompts/standards.md');
   });
 
   it('enforcement describes the Test-stage check before Build and that proven standards violations block', () => {
-    const text = doc('docs/enforcement.md');
+    const text = readRepoFile('docs/enforcement.md');
     expect(text).toMatch(/standards/i);
     expect(text).toMatch(/restat[\s\S]{0,300}before Build|before Build[\s\S]{0,300}restat/i);
     expect(text).toMatch(/standards[\s\S]{0,300}block|block[\s\S]{0,300}standards/i);

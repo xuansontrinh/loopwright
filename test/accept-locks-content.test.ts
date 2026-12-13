@@ -1,14 +1,8 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { contentRoot } from '../src/core/content.js';
-import { lines } from './helpers.js';
-
-const read = (rel: string) => readFileSync(contentRoot() + rel, 'utf8');
-const doc = (rel: string) => readFileSync(join(__dirname, '..', rel), 'utf8');
+import { lines, readContent, readSkill, readRepoFile } from './helpers.js';
 
 describe('review skill accepts re-locks and restarts', () => {
-  const review = read('skills/loopwright-review/SKILL.md');
+  const review = readSkill('review');
 
   it('reads flaggedLocks from brief before the first reviewer is spawned', () => {
     expect(review).toContain('flaggedLocks');
@@ -48,7 +42,7 @@ describe('review skill accepts re-locks and restarts', () => {
 });
 
 describe('reviewer prompt treats accepted as information', () => {
-  const reviewer = read('prompts/reviewer.md');
+  const reviewer = readContent('prompts/reviewer.md');
 
   it('lists accepted in the check-locks output', () => {
     expect(lines(reviewer, 'check-locks', 'accepted', 'lockedAfterBuild')).not.toEqual([]);
@@ -70,7 +64,7 @@ describe('reviewer prompt treats accepted as information', () => {
 
 describe('build and done skills use accepted items', () => {
   it('the upstream pull path ends with accept-locks --restart carrying the pull decision as the reason', () => {
-    const build = read('skills/loopwright-build/SKILL.md');
+    const build = readSkill('build');
     const pull = lines(build, 'Upstream check');
     expect(pull).toHaveLength(1);
     const step = pull[0]!;
@@ -82,7 +76,7 @@ describe('build and done skills use accepted items', () => {
   });
 
   it('the PR draft lists accepted items with their reasons next to relockedAfterReopen', () => {
-    const done = read('skills/loopwright-done/SKILL.md');
+    const done = readSkill('done');
     const pr = lines(done, 'relockedAfterReopen', 'accepted');
     expect(pr).toHaveLength(1);
     expect(pr[0]).toMatch(/reason/i);
@@ -90,7 +84,7 @@ describe('build and done skills use accepted items', () => {
 });
 
 describe('enforcement docs describe acceptance', () => {
-  const enforcement = doc('docs/enforcement.md');
+  const enforcement = readRepoFile('docs/enforcement.md');
 
   it('says a re-lock or restart that a decision covers, or that the user dismissed, is accepted and not raised again', () => {
     const accepted = lines(enforcement, 'accept-locks').concat(lines(enforcement, /accepted/));

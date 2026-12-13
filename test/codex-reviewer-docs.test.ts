@@ -1,14 +1,12 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { contentRoot } from '../src/core/content.js';
+import { readSkill, readRepoFile } from './helpers.js';
 
-const doc = (rel: string) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8');
 const section = (text: string, heading: string) => text.split(heading)[1]!.split('\n## ')[0]!;
-const flow = readFileSync(`${contentRoot()}skills/loopwright-flow/SKILL.md`, 'utf8');
+const flow = readSkill('flow');
 
 describe('crossAgentReview codex in the docs', () => {
   it('explains Codex reviewing instead of Claude, with Claude as fallback and codex as the default', () => {
-    const lines = doc('docs/configuration.md')
+    const lines = readRepoFile('docs/configuration.md')
       .split('\n')
       .filter((l) => /crossAgentReview/.test(l) || /Codex/.test(l));
     const text = lines.join('\n');
@@ -18,12 +16,12 @@ describe('crossAgentReview codex in the docs', () => {
   });
 
   it('does not describe codex as a second reviewer next to Claude on Claude Code any more', () => {
-    expect(doc('docs/configuration.md')).not.toMatch(/both (verdicts )?must pass/i);
+    expect(readRepoFile('docs/configuration.md')).not.toMatch(/both (verdicts )?must pass/i);
   });
 });
 
 describe('where Codex reviews in the docs', () => {
-  const codexLines = doc('docs/configuration.md')
+  const codexLines = readRepoFile('docs/configuration.md')
     .split('\n')
     .filter((l) => /Codex/.test(l))
     .join('\n');
@@ -42,11 +40,11 @@ describe('where Codex reviews in the docs', () => {
   });
 
   it.each([
-    ['docs/configuration.md', doc('docs/configuration.md')],
-    ['docs/workflow.md', doc('docs/workflow.md')],
-    ['docs/enforcement.md', doc('docs/enforcement.md')],
-    ['docs/dogfood-checklist.md', doc('docs/dogfood-checklist.md')],
-    ['README.md', doc('README.md')],
+    ['docs/configuration.md', readRepoFile('docs/configuration.md')],
+    ['docs/workflow.md', readRepoFile('docs/workflow.md')],
+    ['docs/enforcement.md', readRepoFile('docs/enforcement.md')],
+    ['docs/dogfood-checklist.md', readRepoFile('docs/dogfood-checklist.md')],
+    ['README.md', readRepoFile('README.md')],
     ['the flow skill', flow],
   ])('%s mentions no throwaway copy and no codexReviewSetup', (_name, text) => {
     expect(text).not.toMatch(/throwaway copy|codexReviewSetup/i);
@@ -54,7 +52,7 @@ describe('where Codex reviews in the docs', () => {
 });
 
 describe('Codex reviewer model in the docs', () => {
-  const lines = doc('docs/configuration.md')
+  const lines = readRepoFile('docs/configuration.md')
     .split('\n')
     .filter((l) => /astra/i.test(l));
 
@@ -72,10 +70,13 @@ describe('Codex reviewer model in the docs', () => {
 
 describe.each([
   ['the flow skill Gates list', section(flow, '## Gates: stop and wait for the user')],
-  ['the workflow doc stop list', section(doc('docs/workflow.md'), '## Where loopwright stops and waits for you')],
+  [
+    'the workflow doc stop list',
+    section(readRepoFile('docs/workflow.md'), '## Where loopwright stops and waits for you'),
+  ],
   [
     'the dogfood checklist',
-    doc('docs/dogfood-checklist.md')
+    readRepoFile('docs/dogfood-checklist.md')
       .split('\n')
       .filter((l) => l.startsWith('- [ ]'))
       .join('\n'),

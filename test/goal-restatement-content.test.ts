@@ -1,8 +1,5 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { contentRoot } from '../src/core/content.js';
-
-const skill = (name: string) => readFileSync(contentRoot() + `skills/loopwright-${name}/SKILL.md`, 'utf8');
+import { readSkill } from './helpers.js';
 
 const section = (body: string, heading: string) => {
   const start = body.indexOf(heading);
@@ -11,7 +8,7 @@ const section = (body: string, heading: string) => {
   return body.slice(start, next < 0 ? undefined : next);
 };
 
-const plan = skill('plan');
+const plan = readSkill('plan');
 const input = section(plan, '## 1. Input');
 const scout = section(plan, '## 2. Scout');
 
@@ -75,12 +72,12 @@ describe('plan restates the goal before scouting', () => {
 describe('goal restatement placement across skills', () => {
   for (const name of ['plan', 'flow', 'fix']) {
     it(`loopwright-${name} goal intake carries no restatement step`, () => {
-      expect(section(skill(name), '## Goal intake')).not.toMatch(/restat/i);
+      expect(section(readSkill(name), '## Goal intake')).not.toMatch(/restat/i);
     });
   }
 
   it('the flow gates list names the goal restatement', () => {
-    const flow = skill('flow');
+    const flow = readSkill('flow');
     const gates = section(flow, '## Gates: stop and wait for the user');
     expect(gates).toMatch(/goal restatement/i);
   });

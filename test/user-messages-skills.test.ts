@@ -2,12 +2,10 @@ import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { contentRoot } from '../src/core/content.js';
-import { createTempGitRepo, runCli } from './helpers.js';
+import { createTempGitRepo, readSkill, runCli } from './helpers.js';
 
 const SKILLS = ['flow', 'plan', 'fix', 'park', 'explore', 'test', 'build', 'review', 'done'];
 const RULES_REF = '{{LW_HOME}}/prompts/user-messages.md';
-const skill = (name: string) => readFileSync(join(contentRoot(), `skills/loopwright-${name}/SKILL.md`), 'utf8');
 
 function section(text: string, heading: string): string {
   const start = text.indexOf(`\n## ${heading}`);
@@ -36,7 +34,7 @@ function expectPlainWordsFollowingRules(text: string): void {
 
 describe.each(SKILLS)('loopwright-%s rules file pointer', (name) => {
   it('tells the agent to read the rules file unless it already read it in this conversation', () => {
-    const line = skill(name)
+    const line = readSkill(name)
       .split('\n')
       .find((l) => l.includes(RULES_REF));
     expect(line).toBeDefined();
@@ -45,7 +43,7 @@ describe.each(SKILLS)('loopwright-%s rules file pointer', (name) => {
   });
 
   it('comes before the first line of Setup that talks to the user', () => {
-    const lines = skill(name).split('\n');
+    const lines = readSkill(name).split('\n');
     const pointer = lines.findIndex((l) => l.includes(RULES_REF));
     const setup = lines.indexOf('## Setup');
     const firstMessage = lines.findIndex(
@@ -58,7 +56,7 @@ describe.each(SKILLS)('loopwright-%s rules file pointer', (name) => {
 });
 
 describe('Plan shows ids and decisions in plain words', () => {
-  const plan = skill('plan');
+  const plan = readSkill('plan');
 
   it('shows the assumption ledger as a plain numbered list', () => {
     const ledger = section(plan, '3. ');
@@ -91,7 +89,7 @@ describe('Plan shows ids and decisions in plain words', () => {
 });
 
 describe('Test shows its results in plain words', () => {
-  const steps = section(skill('test'), 'Steps');
+  const steps = section(readSkill('test'), 'Steps');
 
   it('tells the user the final report in plain words, not as tests, AC counts and lock paths', () => {
     const report = steps.split('\n').find((l) => l.startsWith('5. '));
@@ -109,7 +107,7 @@ describe('Test shows its results in plain words', () => {
 
 describe('Build shows deviations in plain words', () => {
   it('shows each implementer deviation in plain words', () => {
-    const shown = section(skill('build'), 'Steps')
+    const shown = section(readSkill('build'), 'Steps')
       .split('\n')
       .filter((l) => /\bshow\b/i.test(l) && l.includes('`Deviations`'));
     expect(shown.length).toBeGreaterThan(0);
@@ -118,7 +116,7 @@ describe('Build shows deviations in plain words', () => {
 });
 
 describe('Review shows findings and cuts in plain words', () => {
-  const review = skill('review');
+  const review = readSkill('review');
 
   it('shows the blocking findings summary in plain words', () => {
     expectPlainWordsFollowingRules(block(section(review, 'Outcome'), /\*\*Blocking\*\* present/));
@@ -131,7 +129,7 @@ describe('Review shows findings and cuts in plain words', () => {
 
 describe('Flow stage update', () => {
   it('is one line in plain words that says what the next stage does for the user', () => {
-    const line = skill('flow')
+    const line = readSkill('flow')
       .split('\n')
       .find((l) => /\bone[- ]line\b/i.test(l));
     expect(line).toBeDefined();

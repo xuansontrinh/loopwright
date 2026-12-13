@@ -1,8 +1,7 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { readRepoFile } from './helpers.js';
 
-const doc = readFileSync(join(__dirname, '..', 'docs', 'benchmarking.md'), 'utf8');
+const doc = readRepoFile('docs/benchmarking.md');
 const section = doc.slice(doc.indexOf('### Replay of past reviews'));
 const sonnet = section.slice(
   section.indexOf('**Change review on Sonnet.**'),

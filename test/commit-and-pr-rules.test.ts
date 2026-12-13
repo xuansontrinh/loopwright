@@ -1,13 +1,11 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { contentRoot } from '../src/core/content.js';
+import { readContent, readRepoFile, readSkill } from './helpers.js';
 
 const RULES_REF = '{{LW_HOME}}/prompts/commit-and-pr.md';
 
-const rules = readFileSync(`${contentRoot()}prompts/commit-and-pr.md`, 'utf8');
-const skill = (name: string) => readFileSync(`${contentRoot()}skills/loopwright-${name}/SKILL.md`, 'utf8');
-const done = skill('done');
-const review = skill('review');
+const rules = readContent(`prompts/commit-and-pr.md`);
+const done = readSkill('done');
+const review = readSkill('review');
 const doneDrafting = done.split('\n## 3. Commit message and PR description')[1]!.split(/\n## Going back/)[0]!;
 const doneFollowUps = done.split('\n## 2. Parked follow-ups')[1]!.split('\n## 3.')[0]!;
 const sliceCommit = review.split('Large, after a slice review passes')[1]!.split('\n  - Approved')[0]!;
@@ -92,17 +90,15 @@ describe('Done and Review point to the commit-and-pr rules', () => {
 });
 
 describe('other files name the commit-and-pr rules', () => {
-  it.each([
-    ['content/prompts/user-messages.md', `${contentRoot()}prompts/user-messages.md`],
-    ['CLAUDE.md', `${contentRoot()}../CLAUDE.md`],
-    ['docs/installation.md', `${contentRoot()}../docs/installation.md`],
-    ['docs/enforcement.md', `${contentRoot()}../docs/enforcement.md`],
-  ])('%s mentions commit-and-pr.md', (_name, path) => {
-    expect(readFileSync(path, 'utf8')).toContain('commit-and-pr.md');
-  });
+  it.each(['content/prompts/user-messages.md', 'CLAUDE.md', 'docs/installation.md', 'docs/enforcement.md'])(
+    '%s mentions commit-and-pr.md',
+    (path) => {
+      expect(readRepoFile(path)).toContain('commit-and-pr.md');
+    },
+  );
 
   it('user-messages no longer says commit messages and PR descriptions keep their own rules', () => {
-    const text = readFileSync(`${contentRoot()}prompts/user-messages.md`, 'utf8');
+    const text = readContent(`prompts/user-messages.md`);
     expect(text).not.toMatch(/keep their own rules/);
   });
 });

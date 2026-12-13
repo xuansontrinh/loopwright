@@ -1,8 +1,7 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { readRepoFile } from './helpers.js';
 
-const workflow = readFileSync(join(__dirname, '..', 'docs/workflow.md'), 'utf8');
+const workflow = readRepoFile('docs/workflow.md');
 
 describe('fresh context docs', () => {
   it('has a heading about fresh context', () => {

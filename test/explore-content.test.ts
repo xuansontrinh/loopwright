@@ -2,10 +2,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { contentRoot } from '../src/core/content.js';
-import { createTempGitRepo, runCli } from './helpers.js';
+import { createTempGitRepo, readContent, readSkill, runCli } from './helpers.js';
 
-const read = (rel: string) => readFileSync(contentRoot() + rel, 'utf8');
-const skill = (name: string) => read(`skills/loopwright-${name}/SKILL.md`);
 const section = (body: string, heading: RegExp) => {
   const parts = body.split(/^(?=## )/m);
   return parts.find((p) => heading.test(p.split('\n')[0]!)) ?? '';
@@ -14,7 +12,7 @@ const section = (body: string, heading: RegExp) => {
 describe('explore skill', () => {
   it('exists with a spec-valid name and a real description', () => {
     expect(existsSync(contentRoot() + 'skills/loopwright-explore/SKILL.md')).toBe(true);
-    const fm = /^---\n([\s\S]*?)\n---\n/.exec(skill('explore'))![1]!;
+    const fm = /^---\n([\s\S]*?)\n---\n/.exec(readSkill('explore'))![1]!;
     expect(fm).toMatch(/^name: loopwright-explore$/m);
     const desc = /^description: (.*)$/m.exec(fm)![1]!;
     expect(desc.length).toBeGreaterThan(40);
@@ -22,7 +20,7 @@ describe('explore skill', () => {
   });
 
   it('has the standard setup and uses lw.mjs explore', () => {
-    const body = skill('explore');
+    const body = readSkill('explore');
     const setup = section(body, /^## Setup/);
     expect(setup).toContain('git rev-parse --show-toplevel');
     expect(setup).toContain('node "{{LW_HOME}}/hooks/lw.mjs" dir');
@@ -34,7 +32,7 @@ describe('explore skill', () => {
   });
 
   it('gates the outline and uses one scout per component', () => {
-    const body = skill('explore');
+    const body = readSkill('explore');
     expect(body).toMatch(/outline/i);
     expect(body).toMatch(/confirm/i);
     expect(body).toMatch(/one (read-only )?scout per component/i);
@@ -42,7 +40,7 @@ describe('explore skill', () => {
   });
 
   it('builds a claim list with path:line and gives the checker only that list', () => {
-    const body = skill('explore');
+    const body = readSkill('explore');
     expect(body).toMatch(/claim list/i);
     expect(body).toContain('path:line');
     expect(body).toMatch(/only the claim list|claim list only/i);
@@ -52,7 +50,7 @@ describe('explore skill', () => {
   });
 
   it('never edits code, runs no repo commands, resumes from disk, and withholds the copy offer mid-task', () => {
-    const body = skill('explore');
+    const body = readSkill('explore');
     expect(body).toMatch(/never (edit|edits|change|changes)[^\n]*(code|source)/i);
     expect(body).toMatch(/no repo commands|not run|never run|do not run/i);
     expect(body).toMatch(/on disk|files on disk/i);
@@ -61,7 +59,7 @@ describe('explore skill', () => {
   });
 
   it('lists the 12 walkthrough sections in order', () => {
-    const body = skill('explore');
+    const body = readSkill('explore');
     const titles = [
       'Header',
       'What this is',
@@ -86,7 +84,7 @@ describe('explore skill', () => {
   });
 
   it('states the diagram rules', () => {
-    const body = skill('explore');
+    const body = readSkill('explore');
     expect(body).toMatch(/title/i);
     expect(body).toMatch(/legend/i);
     expect(body).toMatch(/verb/i);
@@ -95,12 +93,12 @@ describe('explore skill', () => {
   });
 
   it('flow names loopwright-explore', () => {
-    expect(skill('flow')).toContain('loopwright-explore');
+    expect(readSkill('flow')).toContain('loopwright-explore');
   });
 });
 
 describe('scout explore tasks', () => {
-  const scout = () => read('agents/scout.md');
+  const scout = () => readContent('agents/scout.md');
 
   it('has an Explore tasks section with map, component and check modes', () => {
     const sec = section(scout(), /^## Explore tasks/);

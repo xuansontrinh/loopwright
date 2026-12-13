@@ -1,27 +1,25 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { contentRoot } from '../src/core/content.js';
+import { readSkill } from './helpers.js';
 
-const read = (rel: string) => readFileSync(contentRoot() + rel, 'utf8');
 const lineWith = (body: string, needle: RegExp) => body.split('\n').find((l) => needle.test(l)) ?? '';
 
 describe('a bug-like goal is never turned into a fix silently', () => {
   it('plan skill asks before switching to kind fix', () => {
-    const line = lineWith(read('skills/loopwright-plan/SKILL.md'), /looks like a bug/);
+    const line = lineWith(readSkill('plan'), /looks like a bug/);
     expect(line).toContain('never switch silently');
     expect(line).toContain('Run this as a fix (repro test first)?');
     expect(line).not.toContain('without asking');
   });
 
   it('flow skill lists the question among the gates and credits Plan after the user agrees', () => {
-    const body = read('skills/loopwright-flow/SKILL.md');
+    const body = readSkill('flow');
     expect(lineWith(body, /"run this as a fix\?" question/)).toContain('bug-like goal');
     expect(lineWith(body, /by Plan after the user agrees/)).toContain('kind: fix');
   });
 });
 
 describe('sibling gate and fix rounds in review', () => {
-  const body = read('skills/loopwright-review/SKILL.md');
+  const body = readSkill('review');
 
   it('counts rounds only after the last scope change', () => {
     const line = lineWith(body, /Round `n` =/);

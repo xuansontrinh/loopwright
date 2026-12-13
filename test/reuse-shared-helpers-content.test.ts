@@ -1,7 +1,5 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { contentRoot, readContent } from '../src/core/content.js';
+import { readContent, readSkill, readRepoFile } from './helpers.js';
 
 const step = (text: string, n: number) => {
   const match = text.match(new RegExp(`^${n}\\. [\\s\\S]*?(?=^\\d+\\. |^## |(?![\\s\\S]))`, 'm'));
@@ -57,7 +55,7 @@ describe('agent files and the standards rule', () => {
 
 describe('test stage verification', () => {
   it('sends the tester back to edit and re-lock when new tests copy existing shared helpers', () => {
-    const skill = readContent('skills/loopwright-test/SKILL.md');
+    const skill = readSkill('test');
     const line = skill.split('\n').find((l) => l.includes('Read the new test files'));
     expect(line).toBeDefined();
     expect(line).toMatch(NEAR_COPY);
@@ -69,7 +67,7 @@ describe('test stage verification', () => {
 
 describe('enforcement doc', () => {
   it('names near-copies of existing shared helpers as a Test-stage check', () => {
-    const doc = readFileSync(join(contentRoot(), '..', 'docs/enforcement.md'), 'utf8');
+    const doc = readRepoFile('docs/enforcement.md');
     const line = doc.split('\n').find((l) => l.includes('The shared standards file'));
     expect(line).toBeDefined();
     expect(line).toMatch(NEAR_COPY);

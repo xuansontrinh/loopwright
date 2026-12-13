@@ -1,18 +1,16 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { contentRoot } from '../src/core/content.js';
 import { MARKS, PROGRESS_CLOSE, PROGRESS_OPEN, SETTING_ICONS } from './hooks/task-file-fixtures.js';
+import { readSkill } from './helpers.js';
 
 const ICON = '\\p{Extended_Pictographic}\\uFE0F?';
 
-const skill = (name: string) => readFileSync(`${contentRoot()}skills/loopwright-${name}/SKILL.md`, 'utf8');
-
 /** The task file template: the lines inside the plan skill's markdown fence, which is longer than three backticks. */
 function template(): { fence: string; lines: string[] } {
-  const lines = skill('plan').split('\n');
+  const lines = readSkill('plan').split('\n');
   const open = lines.findIndex((l) => /^`{4,}markdown\s*$/.test(l));
   expect(open, 'a markdown fence of four or more backticks').toBeGreaterThanOrEqual(0);
   const fence = /^(`+)/.exec(lines[open]!)![1]!;
@@ -97,8 +95,8 @@ describe('plan skill task file template', () => {
   });
 
   it('gives a longer line target than before', () => {
-    expect(skill('plan')).not.toMatch(/~150 lines/);
-    expect(skill('plan')).toMatch(/~250 lines/);
+    expect(readSkill('plan')).not.toMatch(/~150 lines/);
+    expect(readSkill('plan')).toMatch(/~250 lines/);
   });
 });
 
@@ -112,7 +110,7 @@ describe('skills and the new layout', () => {
 
   /** Flags and pattern of every `grep -l "<pattern>"` in a skill that looks for a settings line. */
   const searches = (name: string, key: string) =>
-    [...skill(name).matchAll(/grep (-l[A-Za-z]*) (["'])(.*?)\2/g)]
+    [...readSkill(name).matchAll(/grep (-l[A-Za-z]*) (["'])(.*?)\2/g)]
       .map((m) => ({ flags: m[1]!, pattern: m[3]!.replace('<this task path>', 'tasks/x.md') }))
       .filter((s) => s.pattern.includes(key));
 
@@ -143,11 +141,13 @@ describe('skills and the new layout', () => {
   });
 
   it('the plan skill says the state tool writes the icons and numbering', () => {
-    expect(skill('plan')).toMatch(/state tool writes this layout, icons and numbering included/i);
+    expect(readSkill('plan')).toMatch(/state tool writes this layout, icons and numbering included/i);
   });
 
   it('the flow or plan skill says the state tool writes the progress list and nobody edits it by hand', () => {
-    const lines = [...skill('flow').split('\n'), ...skill('plan').split('\n')].filter((l) => /progress list/i.test(l));
+    const lines = [...readSkill('flow').split('\n'), ...readSkill('plan').split('\n')].filter((l) =>
+      /progress list/i.test(l),
+    );
     expect(lines.some((l) => /state tool|lw\.mjs/.test(l) && /hand|never edit|do not edit|not edit/i.test(l))).toBe(
       true,
     );

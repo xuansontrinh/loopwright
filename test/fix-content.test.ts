@@ -3,11 +3,9 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { contentRoot } from '../src/core/content.js';
 import { parseAgentSource } from '../src/generate/agents.js';
-import { createTempGitRepo, runCli } from './helpers.js';
+import { createTempGitRepo, readContent, readSkill, runCli } from './helpers.js';
 
-const read = (rel: string) => readFileSync(contentRoot() + rel, 'utf8');
-const skill = (name: string) => read(`skills/loopwright-${name}/SKILL.md`);
-const agentBody = (role: string) => parseAgentSource(role, read(`agents/${role}.md`)).body;
+const agentBody = (role: string) => parseAgentSource(role, readContent(`agents/${role}.md`)).body;
 const lines = (body: string) => body.split('\n');
 const linesWith = (body: string, needle: RegExp) => lines(body).filter((l) => needle.test(l));
 const section = (body: string, heading: RegExp) => {
@@ -18,7 +16,7 @@ const section = (body: string, heading: RegExp) => {
 describe('fix skill', () => {
   it('exists with a spec-valid name and a real description', () => {
     expect(existsSync(contentRoot() + 'skills/loopwright-fix/SKILL.md')).toBe(true);
-    const body = skill('fix');
+    const body = readSkill('fix');
     const fm = /^---\n([\s\S]*?)\n---\n/.exec(body)![1]!;
     expect(fm).toMatch(/^name: loopwright-fix$/m);
     const desc = /^description: (.*)$/m.exec(fm)![1]!;
@@ -27,7 +25,7 @@ describe('fix skill', () => {
   });
 
   it('has the standard setup that tolerates a missing .loopwright directory', () => {
-    const body = skill('fix');
+    const body = readSkill('fix');
     const setup = section(body, /^## Setup/);
     expect(setup).toContain('git rev-parse --show-toplevel');
     expect(setup).toContain('node "{{LW_HOME}}/hooks/lw.mjs" dir');
@@ -37,7 +35,7 @@ describe('fix skill', () => {
   });
 
   it('sets kind: fix and hands the bug report to the plan skill', () => {
-    const body = skill('fix');
+    const body = readSkill('fix');
     expect(body).toContain('kind: fix');
     expect(body).toContain('loopwright-plan');
     expect(body).toContain('loopwright-flow');
@@ -59,7 +57,7 @@ describe('fix skill', () => {
 });
 
 describe('plan skill for fixes', () => {
-  const plan = () => skill('plan');
+  const plan = () => readSkill('plan');
 
   it('puts a kind header in the task file template and treats a missing kind as feature', () => {
     const template = plan()
@@ -107,13 +105,13 @@ describe('plan skill for fixes', () => {
 
 describe('test, build and flow skills for fixes', () => {
   it('test skill skips Test for small features only', () => {
-    const l = linesWith(skill('test'), /tier: small/).join('\n');
+    const l = linesWith(readSkill('test'), /tier: small/).join('\n');
     expect(l).toMatch(/feature/);
     expect(l).toMatch(/fix/);
   });
 
   it('test skill compares the repro failure with the reported symptom', () => {
-    const body = skill('test');
+    const body = readSkill('test');
     const l = linesWith(body, /symptom|observed/i).join('\n');
     expect(l).toContain('## Bug report');
     expect(l).toMatch(/observed/);
@@ -122,7 +120,7 @@ describe('test, build and flow skills for fixes', () => {
   });
 
   it('test skill turns a missing repro into a user gate with three ways forward', () => {
-    const body = skill('test');
+    const body = readSkill('test');
     const gate = linesWith(body, /await-user/).join('\n');
     expect(gate).toMatch(/repro/i);
     expect(gate).toContain('resume');
@@ -135,28 +133,28 @@ describe('test, build and flow skills for fixes', () => {
 
   it('test skill never offers to continue without a repro', () => {
     for (const name of ['test', 'flow', 'fix']) {
-      for (const l of linesWith(skill(name), /continue without/i)) {
+      for (const l of linesWith(readSkill(name), /continue without/i)) {
         expect(l, name).toMatch(/\b(no|never|not)\b/i);
       }
     }
-    expect(skill('test')).toMatch(/no repro, no fix|no continue|never[^\n]*continue without/i);
+    expect(readSkill('test')).toMatch(/no repro, no fix|no continue|never[^\n]*continue without/i);
   });
 
   it('build skill sends a fix with no locked tests back to Test', () => {
-    const l = linesWith(skill('build'), /lockedTests/).join('\n');
+    const l = linesWith(readSkill('build'), /lockedTests/).join('\n');
     expect(l).toMatch(/fix/);
     expect(l).toContain('/loopwright-test');
     expect(l).toMatch(/small/);
   });
 
   it('flow skill runs Test for a fix at every tier', () => {
-    const l = linesWith(skill('flow'), /fix/i).join('\n');
+    const l = linesWith(readSkill('flow'), /fix/i).join('\n');
     expect(l).toMatch(/every tier|any tier|all tiers/i);
     expect(l).toContain('loopwright-test');
   });
 
   it('flow skill lists the no-repro and sibling gates', () => {
-    const gates = section(skill('flow'), /^## Gates/);
+    const gates = section(readSkill('flow'), /^## Gates/);
     expect(gates).toMatch(/no-repro|repro/i);
     expect(gates).toMatch(/sibling/i);
   });
@@ -204,7 +202,7 @@ describe('agent fix sections', () => {
   });
 
   it('reviewer prompt checks the root cause and searches for siblings', () => {
-    const fix = section(read('prompts/reviewer.md'), /Fix tasks/i);
+    const fix = section(readContent('prompts/reviewer.md'), /Fix tasks/i);
     expect(fix).not.toBe('');
     expect(fix).toContain('## Root cause');
     expect(fix).toMatch(/blocking/i);
@@ -254,7 +252,7 @@ function validate(schema: Schema, root: Schema, value: unknown): boolean {
 }
 
 describe('verdict schema siblings', () => {
-  const schema = JSON.parse(read('schemas/verdict.json')) as Schema;
+  const schema = JSON.parse(readContent('schemas/verdict.json')) as Schema;
   const base = { pass: true, blocking: [], undecided: [], droppedCount: 0 };
   const ok = (v: unknown) => validate(schema, schema, v);
 
@@ -300,7 +298,7 @@ describe('verdict schema siblings', () => {
 
 describe('review and done skills for fixes', () => {
   it('review skill asks the sibling gate after a passing verdict', () => {
-    const body = skill('review');
+    const body = readSkill('review');
     const gate = linesWith(body, /sibling/i).join('\n');
     expect(gate).toMatch(/pass/i);
     expect(gate).toContain('await-user');
@@ -309,19 +307,19 @@ describe('review and done skills for fixes', () => {
   });
 
   it('review skill chains await-user after the verdict command for siblings', () => {
-    const l = linesWith(skill('review'), /sibling/i).join('\n');
+    const l = linesWith(readSkill('review'), /sibling/i).join('\n');
     expect(l).toMatch(/verdict pass --round <n>`? && node [^\n]*await-user "siblings of the fixed bug"/);
   });
 
   it('review skill reopens plan when siblings are included and records follow-ups otherwise', () => {
-    const l = linesWith(skill('review'), /sibling/i).join('\n');
+    const l = linesWith(readSkill('review'), /sibling/i).join('\n');
     expect(l).toMatch(/reopen plan|reopen" plan|reopen <?plan/);
     expect(l).toContain('add followup');
     expect(l).toMatch(/include|also fix/i);
   });
 
   it('done skill puts root cause, repro before and after, and follow-ups in the PR draft', () => {
-    const l = linesWith(skill('done'), /root cause/i).join('\n');
+    const l = linesWith(readSkill('done'), /root cause/i).join('\n');
     expect(l).toMatch(/root cause/i);
     expect(l).toMatch(/repro/i);
     expect(l).toMatch(/failed before/i);

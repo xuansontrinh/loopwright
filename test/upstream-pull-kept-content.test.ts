@@ -1,8 +1,7 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { contentRoot } from '../src/core/content.js';
+import { readSkill } from './helpers.js';
 
-const skill = readFileSync(contentRoot() + 'skills/loopwright-build/SKILL.md', 'utf8');
+const skill = readSkill('build');
 const upstreamStep = skill.split('\n').find((l) => l.startsWith('6. Upstream check'))!;
 
 describe('loopwright-build upstream pull when the task already has commits of its own', () => {

@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { PROFILES } from '../../src/core/profiles.js';
 import { DEFAULT_CONFIG } from '../../src/core/config.js';
 import { makeRepo, runLw } from './helpers.js';
+import { readContent } from '../helpers.js';
 
 const TASK = 'tasks/2026-11-09-x.md';
 const ROLES = ['scout', 'tester', 'implementer', 'reviewer'] as const;
@@ -51,7 +52,7 @@ describe('lw.mjs effort', () => {
     expect(mirrored).toEqual(PROFILES);
   });
   it('default-config.json has no effort maps', () => {
-    const j = JSON.parse(readFileSync(resolve(__dirname, '../../content/hooks/default-config.json'), 'utf8'));
+    const j = JSON.parse(readContent('hooks/default-config.json'));
     for (const t of ['claude', 'codex', 'junie', 'crossAgentReviewer']) expect(j.models[t].effort).toBeUndefined();
   });
   it('scaffolded config.json (lw start) carries no effort maps and effort still resolves to balanced', () => {
@@ -61,8 +62,6 @@ describe('lw.mjs effort', () => {
     expect(runLw(repo, ['effort', 'scout']).stdout.trim()).toBe('medium');
   });
   it('default-config.json equals DEFAULT_CONFIG', () => {
-    expect(JSON.parse(readFileSync(resolve(__dirname, '../../content/hooks/default-config.json'), 'utf8'))).toEqual(
-      DEFAULT_CONFIG,
-    );
+    expect(JSON.parse(readContent('hooks/default-config.json'))).toEqual(DEFAULT_CONFIG);
   });
 });
