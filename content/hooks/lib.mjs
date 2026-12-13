@@ -185,17 +185,22 @@ export function sha256File(path) {
 const GITLINK = '160000';
 const NO_ENTRY = { mode: '000000', oid: '' };
 
-/** Hash of a content manifest: one entry per path whose working-tree state differs from the base commit, each with the
- * path, a kind (file, symlink, missing, dir, other) and a value (mode and git's blob id, or a link target). Submodules
- * and nested repos are flattened into it under their path, compared against the commit the base recorded for them (all
- * their files when it recorded none), so a commit inside one or a gitlink bump with the same content changes nothing. No
- * diff text is hashed, so staging or committing a file never changes the hash. */
-export function fingerprint(cwd, baseCommit) {
+/** The content manifest, sorted: one entry per path whose working-tree state differs from the base commit, each
+ * "path NUL kind NUL value NUL" with a kind (file, symlink, missing, dir, other) and a value (mode and git's blob id,
+ * or a link target). Submodules and nested repos are flattened into it under their path, compared against the commit
+ * the base recorded for them (all their files when it recorded none), so a commit inside one or a gitlink bump with
+ * the same content changes nothing. No diff text is used, so staging or committing a file never changes it. */
+export function contentEntries(cwd, baseCommit) {
   const top = gitTopLevel(cwd);
   const entries = [];
   contentManifest(top, baseCommit, '', entries, { top, common: null });
+  return entries.sort();
+}
+
+/** Hash of the content manifest (`contentEntries`). */
+export function fingerprint(cwd, baseCommit) {
   const h = createHash('sha256');
-  for (const e of entries.sort()) h.update(e);
+  for (const e of contentEntries(cwd, baseCommit)) h.update(e);
   return h.digest('hex');
 }
 
