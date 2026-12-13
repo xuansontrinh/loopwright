@@ -1827,20 +1827,8 @@ try {
         if (field(text, 'scope') === scope && field(text, 'status') === 'in-progress') open = { name, text };
       }
       const head = headSha();
-      // Paths, not a boolean, so the skill can name them. -z keeps odd names unquoted; -uall lists files inside new folders.
-      const dirty = [];
-      const entries = execFileSync('git', ['status', '--porcelain', '-z', '-uall'], {
-        cwd: top,
-        encoding: 'utf8',
-        stdio: ['ignore', 'pipe', 'pipe'],
-      })
-        .split('\0')
-        .filter(Boolean);
-      for (let i = 0; i < entries.length; i++) {
-        dirty.push(entries[i].slice(3));
-        if (/^[RC]/.test(entries[i])) i++; // renames carry the old path as the next entry
-      }
-      dirty.sort();
+      // Paths, not a boolean, so the skill can name them. The review's listing, so files inside sub-repos are named.
+      const dirty = [...new Set(contentEntries(top, head).map((e) => e.slice(0, e.indexOf('\0'))))].sort();
       let name;
       let commit;
       let resume = false;
