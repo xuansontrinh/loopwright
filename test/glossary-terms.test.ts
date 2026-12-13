@@ -1,13 +1,14 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { readContent } from './helpers.js';
 
 const root = join(__dirname, '..');
 const GLOSSARY = join(root, 'content/prompts/glossary.md');
 
 const bannedPhrases = (): string[] => {
   if (!existsSync(GLOSSARY)) return [];
-  const phrases = readFileSync(GLOSSARY, 'utf8')
+  const phrases = readContent('prompts/glossary.md')
     .split('\n')
     .map((l) => l.match(/^\s*(?:- )?Not:\s*(.+)$/))
     .flatMap((m) => (m ? m[1]!.split(/[,;]/) : []))

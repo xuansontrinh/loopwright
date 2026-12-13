@@ -1,11 +1,9 @@
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { contentRoot } from '../src/core/content.js';
 import { LW } from './hooks/helpers.js';
+import { readRepoFile, readSkill } from './helpers.js';
 
-const skill = (name: string) => readFileSync(`${contentRoot()}skills/loopwright-${name}/SKILL.md`, 'utf8');
-const enforcement = readFileSync(join(__dirname, '..', 'docs', 'enforcement.md'), 'utf8');
+const enforcement = readRepoFile('docs/enforcement.md');
 
 const lw = (args: string) => new RegExp(String.raw`lw\.mjs" ${args}`);
 const name = (words: string) => String.raw`"?${words}"?`;
@@ -62,7 +60,7 @@ const WRITER_STEPS: Record<string, RegExp[]> = {
 const WRITER_COMMANDS = ['set', 'add', 'mark', 'edit', 'section'];
 
 describe.each(Object.entries(WRITER_STEPS))('%s skill', (skillName, steps) => {
-  const body = skill(skillName);
+  const body = readSkill(skillName);
 
   it.each(steps.map((step) => [step.source.replaceAll('\\', ''), step] as const))(
     'changes the task file with %s',
@@ -84,7 +82,7 @@ describe.each(Object.entries(WRITER_STEPS))('%s skill', (skillName, steps) => {
 
 describe('skills that restart a task on a new base commit', () => {
   it.each(['plan', 'build', 'review'])('%s leaves the base commit line to start --force', (skillName) => {
-    expect(skill(skillName)).not.toMatch(/update `base commit`/);
+    expect(readSkill(skillName)).not.toMatch(/update `base commit`/);
   });
 });
 

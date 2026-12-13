@@ -1,9 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { readRepoFile } from './helpers.js';
 
-const file = join(__dirname, '..', '.github', 'workflows', 'format.yml');
-const yml = () => readFileSync(file, 'utf8');
+const yml = () => readRepoFile('.github/workflows/format.yml');
 const lines = () => yml().split('\n');
 
 describe('format workflow', () => {

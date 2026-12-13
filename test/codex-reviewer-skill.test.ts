@@ -1,8 +1,7 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { contentRoot } from '../src/core/content.js';
+import { readSkill } from './helpers.js';
 
-const skill = readFileSync(`${contentRoot()}skills/loopwright-review/SKILL.md`, 'utf8');
+const skill = readSkill('review');
 const lines = skill.split('\n');
 const section = (heading: string) => skill.split(heading)[1]!.split('\n## ')[0]!;
 const codexSection = section('## Codex as the reviewer');

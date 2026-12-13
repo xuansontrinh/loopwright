@@ -1,13 +1,10 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { contentRoot } from '../src/core/content.js';
+import { readContent } from './helpers.js';
 
-const content = (rel: string) => readFileSync(join(contentRoot(), rel), 'utf8');
 const linesMatching = (text: string, re: RegExp) => text.split('\n').filter((l) => re.test(l));
 
 describe('reviewer procedure and duplicated code', () => {
-  const reviewer = () => content('prompts/reviewer.md');
+  const reviewer = () => readContent('prompts/reviewer.md');
 
   it('lists duplicated code with both locations as proof as a candidate', () => {
     expect(reviewer()).toContain('duplicated code (proof: both locations)');
@@ -31,7 +28,7 @@ describe('reviewer procedure and duplicated code', () => {
 });
 
 describe('reviewer agent', () => {
-  const agent = () => content('agents/reviewer.md');
+  const agent = () => readContent('agents/reviewer.md');
 
   it('follows the reviewer procedure directly and ends with the JSON verdict', () => {
     expect(agent()).toContain('Read `{{LW_HOME}}/prompts/reviewer.md` and follow it exactly');

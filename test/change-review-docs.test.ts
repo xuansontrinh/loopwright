@@ -1,9 +1,7 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { readRepoFile } from './helpers.js';
 
-const read = (p: string) => readFileSync(join(__dirname, '..', p), 'utf8');
-const reviewDocs = read('docs/workflow.md').split('## Review, step by step')[1]!.split('\n## ')[0]!;
+const reviewDocs = readRepoFile('docs/workflow.md').split('## Review, step by step')[1]!.split('\n## ')[0]!;
 
 describe('change review docs', () => {
   it('say round 1 is a full review and later rounds look at the changes', () => {
@@ -14,14 +12,14 @@ describe('change review docs', () => {
   });
 
   it('say where the reviewed snapshot lives', () => {
-    const enforcement = read('docs/enforcement.md');
+    const enforcement = readRepoFile('docs/enforcement.md');
     expect(enforcement).toMatch(/git object/);
     expect(enforcement).toMatch(/nothing in your working tree/i);
   });
 
   it('are on the dogfood list, in the README and in the benchmark results', () => {
-    expect(read('docs/dogfood-checklist.md')).toMatch(/changes-only review/);
-    expect(read('README.md')).toMatch(/later rounds check only what changed/);
-    expect(read('docs/benchmarking.md')).toContain('### Replay of past reviews');
+    expect(readRepoFile('docs/dogfood-checklist.md')).toMatch(/changes-only review/);
+    expect(readRepoFile('README.md')).toMatch(/later rounds check only what changed/);
+    expect(readRepoFile('docs/benchmarking.md')).toContain('### Replay of past reviews');
   });
 });

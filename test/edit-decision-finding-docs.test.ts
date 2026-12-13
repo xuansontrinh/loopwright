@@ -1,10 +1,9 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { contentRoot } from '../src/core/content.js';
+import { readSkill, readRepoFile } from './helpers.js';
 
-const enforcement = readFileSync(new URL('../docs/enforcement.md', import.meta.url), 'utf8');
-const plan = readFileSync(`${contentRoot()}skills/loopwright-plan/SKILL.md`, 'utf8');
-const review = readFileSync(`${contentRoot()}skills/loopwright-review/SKILL.md`, 'utf8');
+const enforcement = readRepoFile('docs/enforcement.md');
+const plan = readSkill('plan');
+const review = readSkill('review');
 
 const editReference = enforcement
   .split('\n')

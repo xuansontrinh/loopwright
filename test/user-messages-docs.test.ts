@@ -1,10 +1,7 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { listContent } from '../src/core/content.js';
+import { readRepoFile } from './helpers.js';
 
-const root = join(__dirname, '..');
-const doc = (rel: string) => readFileSync(join(root, rel), 'utf8');
 const section = (text: string, heading: RegExp) => {
   const parts = text.split(/^(?=#{2,3} )/m);
   const at = parts.findIndex((p) => heading.test(p.split('\n')[0]!));
@@ -15,7 +12,7 @@ const QUESTION_CHECK_CLAUDE_ONLY = /question check[^.|;)]{0,40}Claude Code|Claud
 const RULES_FILE = 'prompts/user-messages.md';
 
 describe('README', () => {
-  const support = section(doc('README.md'), /^## Support/);
+  const support = section(readRepoFile('README.md'), /^## Support/);
   const rows = support.split('\n').filter((l) => l.startsWith('|'));
 
   it('the support table has a row for the plain-words message rules', () => {
@@ -30,7 +27,7 @@ describe('README', () => {
 });
 
 describe('enforcement doc', () => {
-  const enforcement = doc('docs/enforcement.md');
+  const enforcement = readRepoFile('docs/enforcement.md');
 
   it('counts five hooks on Claude Code and three elsewhere', () => {
     expect(enforcement).toMatch(/^Five hooks\b[^\n]*Claude Code[^\n]*three elsewhere/m);
@@ -56,7 +53,7 @@ describe('enforcement doc', () => {
 });
 
 describe('workflow doc', () => {
-  const workflow = doc('docs/workflow.md');
+  const workflow = readRepoFile('docs/workflow.md');
 
   it('names the rules file', () => {
     expect(workflow).toContain(RULES_FILE);
@@ -71,7 +68,7 @@ describe('workflow doc', () => {
 });
 
 describe('installation doc', () => {
-  const written = doc('docs/installation.md')
+  const written = readRepoFile('docs/installation.md')
     .split('\n')
     .find((l) => l.includes('.agents/loopwright/') && l.includes('hooks/'));
 
@@ -81,7 +78,7 @@ describe('installation doc', () => {
 });
 
 describe('dogfood checklist', () => {
-  const checks = doc('docs/dogfood-checklist.md')
+  const checks = readRepoFile('docs/dogfood-checklist.md')
     .split('\n')
     .filter((l) => l.startsWith('- [ ]'));
 

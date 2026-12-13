@@ -1,9 +1,7 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { contentRoot } from '../src/core/content.js';
+import { readContent } from './helpers.js';
 
-const rules = () => readFileSync(join(contentRoot(), 'prompts/user-messages.md'), 'utf8');
+const rules = () => readContent('prompts/user-messages.md');
 
 describe('user messages rules file', () => {
   it.each([

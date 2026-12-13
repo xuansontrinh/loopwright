@@ -1,16 +1,13 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { readRepoFile } from './helpers.js';
 
-const root = join(__dirname, '..');
-const doc = (rel: string) => readFileSync(join(root, rel), 'utf8');
 const sectionOf = (text: string, heading: RegExp) => {
   const parts = text.split(/^(?=#{2,3} )/m);
   return parts.find((p) => heading.test(p.split('\n')[0]!)) ?? '';
 };
 
 describe('installation doc', () => {
-  const sec = () => sectionOf(doc('docs/installation.md'), /^#{2,3} Worktrees\b/);
+  const sec = () => sectionOf(readRepoFile('docs/installation.md'), /^#{2,3} Worktrees\b/);
 
   it('keeps tasks and state per worktree, with config and manifest in the main checkout', () => {
     const s = sec();
@@ -35,7 +32,7 @@ describe('installation doc', () => {
 
 describe('workflow doc', () => {
   it('describes the handoff to a new worktree and session', () => {
-    const w = doc('docs/workflow.md');
+    const w = readRepoFile('docs/workflow.md');
     expect(w).toContain('lw.mjs tasks');
     expect(w).toContain('lw.mjs worktree');
     expect(w).toContain('lw.mjs carry');
@@ -47,7 +44,7 @@ describe('workflow doc', () => {
 
 describe('enforcement doc', () => {
   it('states that the safety net cannot see a session that never changed directory', () => {
-    const paras = doc('docs/enforcement.md').split(/\n{2,}/);
+    const paras = readRepoFile('docs/enforcement.md').split(/\n{2,}/);
     const p = paras.find((x) => /\bcd\b/.test(x) && /worktree:/.test(x));
     expect(p).toBeDefined();
     expect(p).toMatch(/refus/i);
@@ -57,7 +54,7 @@ describe('enforcement doc', () => {
 
 describe('CLAUDE.md', () => {
   it('says to start a new session in the worktree and drops the shared-state reason', () => {
-    const c = doc('CLAUDE.md');
+    const c = readRepoFile('CLAUDE.md');
     expect(c).toMatch(/start a new session in the worktree/i);
     expect(c).not.toMatch(/task state lives in the main checkout's shared/i);
   });

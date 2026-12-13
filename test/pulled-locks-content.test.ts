@@ -1,16 +1,11 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { contentRoot } from '../src/core/content.js';
-import { lines } from './helpers.js';
+import { lines, readContent, readSkill, readRepoFile } from './helpers.js';
 
-const read = (rel: string) => readFileSync(contentRoot() + rel, 'utf8');
-const doc = (rel: string) => readFileSync(join(__dirname, '..', rel), 'utf8');
 const paragraphs = (text: string, ...needles: (string | RegExp)[]) =>
   text.split(/\n\s*\n/).filter((p) => needles.every((n) => (typeof n === 'string' ? p.includes(n) : n.test(p))));
 
 describe.each(['build', 'review'])('loopwright-%s sends a pulled locked test back to the tester', (name) => {
-  const skill = read(`skills/loopwright-${name}/SKILL.md`);
+  const skill = readSkill(name);
   const step = lines(skill, 'pulledLocks').join('\n');
 
   it('reads pulledLocks from brief', () => {
@@ -36,8 +31,8 @@ describe.each(['build', 'review'])('loopwright-%s sends a pulled locked test bac
 });
 
 describe('test skill and tester agent allow the pulled re-lock', () => {
-  const test = read('skills/loopwright-test/SKILL.md');
-  const tester = read('agents/tester.md');
+  const test = readSkill('test');
+  const tester = readContent('agents/tester.md');
 
   it('test skill scopes the stage to the files in pulledLocks', () => {
     expect(lines(test, 'pulledLocks')).not.toEqual([]);
@@ -67,14 +62,14 @@ describe('docs say a pulled locked test goes back to the tester', () => {
   it.each(['docs/enforcement.md', 'docs/workflow.md'])(
     '%s says the changed test goes to the tester and is re-locked',
     (file) => {
-      const text = paragraphs(doc(file), /pull/i, /tester/i, /re-lock/i).join('\n');
+      const text = paragraphs(readRepoFile(file), /pull/i, /tester/i, /re-lock/i).join('\n');
       expect(text).toMatch(/locked test/i);
       expect(text).toMatch(/approved pull|pull you approved|pull the user approved|pulled/i);
     },
   );
 
   it('enforcement.md says it is not reported as blocking', () => {
-    const text = paragraphs(doc('docs/enforcement.md'), /pull/i, /tester/i, /re-lock/i).join('\n');
+    const text = paragraphs(readRepoFile('docs/enforcement.md'), /pull/i, /tester/i, /re-lock/i).join('\n');
     expect(text).toMatch(/not (reported as |raised as |a )?blocking|does not block|never blocks/i);
   });
 });

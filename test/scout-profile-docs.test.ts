@@ -1,25 +1,24 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { readRepoFile, readSkill } from './helpers.js';
 
-const root = join(__dirname, '..');
-const doc = (rel: string) => readFileSync(join(root, rel), 'utf8');
-const lines = (rel: string) => doc(rel).split('\n');
+const lines = (rel: string) => readRepoFile(rel).split('\n');
 
 describe('profile question docs', () => {
   it('the flow skill gate list names the profile with the restatement', () => {
-    const gate = lines('content/skills/loopwright-flow/SKILL.md').find((l) => /goal restatement/i.test(l));
+    const gate = readSkill('flow')
+      .split('\n')
+      .find((l) => /goal restatement/i.test(l));
     expect(gate).toMatch(/profile/i);
   });
 
   it('the workflow doc stops-and-waits list names the profile with the restatement', () => {
-    const w = doc('docs/workflow.md');
+    const w = readRepoFile('docs/workflow.md');
     const list = w.split('## Where loopwright stops and waits for you')[1]!.split('\n## ')[0]!;
     expect(list).toMatch(/restatement[^\n]*profile/i);
   });
 
   it('the plan chart in the workflow doc asks the profile before the scout', () => {
-    const w = doc('docs/workflow.md');
+    const w = readRepoFile('docs/workflow.md');
     const chart = w.slice(w.indexOf('in(["Goal, or an imported spec"])'));
     const restate = chart.slice(0, chart.indexOf('scout["Scout subagent'));
     expect(restate).toMatch(/profile/i);
@@ -36,7 +35,7 @@ describe('profile question docs', () => {
   });
 
   it('the configuration doc says the scout runs at the profile chosen before it', () => {
-    expect(doc('docs/configuration.md')).toMatch(
+    expect(readRepoFile('docs/configuration.md')).toMatch(
       /scout[^\n]*(profile|effort)[^\n]*chosen before|chosen before[^\n]*scout/i,
     );
   });

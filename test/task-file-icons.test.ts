@@ -1,16 +1,16 @@
-import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { contentRoot } from '../src/core/content.js';
 import { HEADING_ICONS, MARKS, SETTING_ICONS, TAG_ICONS } from './hooks/task-file-fixtures.js';
+import { readSkill } from './helpers.js';
 
 const lib: any = await import(pathToFileURL(join(contentRoot(), 'hooks', 'lib.mjs')).href);
 
 const leaves = (v: unknown): string[] =>
   typeof v === 'string' ? [v] : v && typeof v === 'object' ? Object.values(v).flatMap(leaves) : [];
 
-const plan = readFileSync(join(contentRoot(), 'skills', 'loopwright-plan', 'SKILL.md'), 'utf8');
+const plan = readSkill('plan');
 const template = (plan.split(/^`{4,}markdown\s*$/m)[1] ?? '').split(/^`{4,}\s*$/m)[0]!;
 
 describe('TASK_FILE_ICONS', () => {

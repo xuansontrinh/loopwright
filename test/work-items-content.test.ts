@@ -1,11 +1,6 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { contentRoot } from '../src/core/content.js';
-import { lines } from './helpers.js';
+import { lines, readContent, readSkill, readRepoFile } from './helpers.js';
 
-const read = (rel: string) => readFileSync(contentRoot() + rel, 'utf8');
-const doc = (rel: string) => readFileSync(join(__dirname, '..', rel), 'utf8');
 const between = (text: string, from: string, to: string) => {
   const start = text.indexOf(from);
   expect(start, `${from} in the text`).toBeGreaterThanOrEqual(0);
@@ -14,7 +9,7 @@ const between = (text: string, from: string, to: string) => {
 };
 
 describe('plan skill', () => {
-  const plan = read('skills/loopwright-plan/SKILL.md');
+  const plan = readSkill('plan');
   const template = plan.slice(plan.indexOf('## Task file'));
 
   it('template puts the Work items section between the criteria and the slices, with a flat item', () => {
@@ -43,8 +38,8 @@ describe('plan skill', () => {
 });
 
 describe('build skill and implementer file', () => {
-  const build = read('skills/loopwright-build/SKILL.md');
-  const implementer = read('agents/implementer.md');
+  const build = readSkill('build');
+  const implementer = readContent('agents/implementer.md');
 
   it('the build skill says an implementer marks each finished work item done with mark', () => {
     expect(lines(build, 'mark W<n> done', /work item/i)).not.toEqual([]);
@@ -83,7 +78,7 @@ describe('build skill and implementer file', () => {
 });
 
 describe('glossary and docs', () => {
-  const glossary = read('prompts/glossary.md');
+  const glossary = readContent('prompts/glossary.md');
 
   it('the glossary defines the work item term', () => {
     expect(glossary).toMatch(/^- \*\*work item\*\*/m);
@@ -94,7 +89,7 @@ describe('glossary and docs', () => {
   });
 
   it('the task file guide explains work items and their icons', () => {
-    const guide = between(doc('docs/workflow.md'), '## Reading the task file', '\n## What the hooks do');
+    const guide = between(readRepoFile('docs/workflow.md'), '## Reading the task file', '\n## What the hooks do');
     expect(lines(guide, /work item/i, '⬜')).not.toEqual([]);
     expect(lines(guide, /work item/i, '✅')).not.toEqual([]);
   });

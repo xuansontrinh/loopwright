@@ -1,23 +1,23 @@
-import { existsSync, lstatSync, readFileSync } from 'node:fs';
+import { existsSync, lstatSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
+import { readRepoFile } from './helpers.js';
 
 const root = join(__dirname, '..');
-const read = (p: string) => readFileSync(join(root, p), 'utf8');
 const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
 const run = (script: string) =>
   spawnSync(npm, ['run', script], { cwd: root, encoding: 'utf8', shell: process.platform === 'win32' });
 
 describe('format scripts', () => {
   it('package.json has format and format:check scripts', () => {
-    const pkg = JSON.parse(read('package.json'));
+    const pkg = JSON.parse(readRepoFile('package.json'));
     expect(pkg.scripts.format).toMatch(/prettier.*--write/);
     expect(pkg.scripts['format:check']).toMatch(/prettier.*--check/);
   });
 
   it('ci.yml runs format:check before tests', () => {
-    const ci = read('.github/workflows/ci.yml');
+    const ci = readRepoFile('.github/workflows/ci.yml');
     const fmt = ci.indexOf('npm run format:check');
     const test = ci.indexOf('npm test');
     expect(fmt).toBeGreaterThan(-1);
@@ -28,7 +28,7 @@ describe('format scripts', () => {
 describe('prettier config, no ESLint', () => {
   it('.prettierrc exists with single quotes, semicolons, trailing commas, width 120', () => {
     expect(existsSync(join(root, '.prettierrc'))).toBe(true);
-    const cfg = JSON.parse(read('.prettierrc'));
+    const cfg = JSON.parse(readRepoFile('.prettierrc'));
     expect(cfg.singleQuote).toBe(true);
     expect(cfg.semi).toBe(true);
     expect(cfg.trailingComma).toBe('all');
@@ -52,7 +52,7 @@ describe('prettier config, no ESLint', () => {
     ]) {
       expect(existsSync(join(root, f)), f).toBe(false);
     }
-    const pkg = JSON.parse(read('package.json'));
+    const pkg = JSON.parse(readRepoFile('package.json'));
     expect(pkg.scripts.lint).toBeUndefined();
     for (const s of Object.values<string>(pkg.scripts)) expect(s).not.toMatch(/eslint/);
     const names = [
@@ -66,7 +66,7 @@ describe('prettier config, no ESLint', () => {
   });
 
   it('ci.yml does not run lint', () => {
-    expect(read('.github/workflows/ci.yml')).not.toMatch(/npm run lint|eslint/);
+    expect(readRepoFile('.github/workflows/ci.yml')).not.toMatch(/npm run lint|eslint/);
   });
 });
 
@@ -75,7 +75,7 @@ describe('ignores', () => {
 
   it('.prettierignore lists generated and local dirs and AGENTS.md', () => {
     expect(existsSync(join(root, '.prettierignore'))).toBe(true);
-    const s = read('.prettierignore');
+    const s = readRepoFile('.prettierignore');
     for (const d of [...dirs, 'AGENTS.md']) expect(s, d).toMatch(new RegExp(`^/?${d.replace('.', '\\.')}/?\\s*$`, 'm'));
   });
 

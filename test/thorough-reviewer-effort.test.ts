@@ -1,9 +1,8 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { PROFILES } from '../src/core/profiles.js';
+import { readRepoFile } from './helpers.js';
 
-const docs = readFileSync(join(__dirname, '..', 'docs/configuration.md'), 'utf8');
+const docs = readRepoFile('docs/configuration.md');
 
 describe('reviewer effort on the thorough profile', () => {
   it('is high, and only deep keeps xhigh', () => {

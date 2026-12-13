@@ -1,20 +1,16 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-
-const root = join(__dirname, '..');
-const doc = (rel: string) => readFileSync(join(root, rel), 'utf8');
+import { readRepoFile } from './helpers.js';
 
 describe('explore docs', () => {
   it('README has a /loopwright-explore commands row and a pitch-line mention', () => {
-    const readme = doc('README.md');
+    const readme = readRepoFile('README.md');
     const row = readme.split('\n').find((l) => /^\|\s*`\/loopwright-explore`/.test(l));
     expect(row).toBeTruthy();
     expect(readme.split('/loopwright-explore').length - 1).toBeGreaterThanOrEqual(2);
   });
 
   it('workflow doc has the unfamiliar-codebase section', () => {
-    const w = doc('docs/workflow.md');
+    const w = readRepoFile('docs/workflow.md');
     const m = /^#{2,3} Understanding an unfamiliar codebase\s*$/m.exec(w);
     expect(m).toBeTruthy();
     const sec = w.slice(m!.index).split(/\n#{2,3} (?!Understanding)/)[0]!;
@@ -22,14 +18,14 @@ describe('explore docs', () => {
   });
 
   it('installation doc brace list includes explore', () => {
-    expect(doc('docs/installation.md')).toMatch(/loopwright-\{[^}]*\bexplore\b[^}]*\}/);
+    expect(readRepoFile('docs/installation.md')).toMatch(/loopwright-\{[^}]*\bexplore\b[^}]*\}/);
   });
 
   it('enforcement doc mentions explore', () => {
-    expect(doc('docs/enforcement.md')).toMatch(/explore/i);
+    expect(readRepoFile('docs/enforcement.md')).toMatch(/explore/i);
   });
 
   it('dogfood checklist mentions explore', () => {
-    expect(doc('docs/dogfood-checklist.md')).toMatch(/loopwright-explore|lw\.mjs explore/);
+    expect(readRepoFile('docs/dogfood-checklist.md')).toMatch(/loopwright-explore|lw\.mjs explore/);
   });
 });

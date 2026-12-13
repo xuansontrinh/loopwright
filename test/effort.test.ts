@@ -4,10 +4,9 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_CONFIG, readConfig } from '../src/core/config.js';
 import { parseAgentSource, renderClaudeAgent } from '../src/generate/agents.js';
-import { createTempGitRepo, runCli } from './helpers.js';
+import { createTempGitRepo, readContent, readSkill, runCli } from './helpers.js';
 
-const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
-const reviewer = () => parseAgentSource('reviewer', read('../content/agents/reviewer.md'));
+const reviewer = () => parseAgentSource('reviewer', readContent('agents/reviewer.md'));
 const cfg = (obj: unknown) => {
   const p = join(mkdtempSync(join(tmpdir(), 'lw-eff-')), 'config.json');
   writeFileSync(p, JSON.stringify(obj));
@@ -33,7 +32,7 @@ describe('defaults', () => {
     expect(m.crossAgentReviewer.effort).toBeUndefined();
   });
   it('default-config.json equals DEFAULT_CONFIG', () => {
-    expect(JSON.parse(read('../content/hooks/default-config.json'))).toEqual(DEFAULT_CONFIG);
+    expect(JSON.parse(readContent('hooks/default-config.json'))).toEqual(DEFAULT_CONFIG);
   });
 });
 
@@ -88,7 +87,7 @@ describe('init/update write effort', () => {
 
 describe('review skill headless effort', () => {
   it('headless claude -p call passes --effort from lw.mjs brief', () => {
-    const s = read('../content/skills/loopwright-review/SKILL.md');
+    const s = readSkill('review');
     const line = s.split('\n').find((l) => l.includes('claude -p'))!;
     expect(line).toContain('--effort');
     expect(s).toContain('`effort` from `brief`');

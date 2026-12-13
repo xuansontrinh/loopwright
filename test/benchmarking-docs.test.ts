@@ -1,8 +1,9 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { readRepoFile } from './helpers.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const fixture = join(root, 'bench', 'fixture');
@@ -18,7 +19,7 @@ function testFiles(dir: string): string[] {
 
 describe('benchmarking docs', () => {
   it('gives the report commands, the answer sheet and the fixture', () => {
-    const doc = readFileSync(join(root, 'docs', 'benchmarking.md'), 'utf8');
+    const doc = readRepoFile('docs/benchmarking.md');
     expect(doc).toContain('node scripts/usage-report.mjs');
     expect(doc).toContain('--json');
     expect(doc).toContain('## Answer sheet');
@@ -26,14 +27,14 @@ describe('benchmarking docs', () => {
   });
 
   it('is linked from the dogfood checklist and not from the README', () => {
-    expect(readFileSync(join(root, 'docs', 'dogfood-checklist.md'), 'utf8')).toContain('benchmarking.md');
-    expect(readFileSync(join(root, 'README.md'), 'utf8')).not.toContain('benchmarking.md');
+    expect(readRepoFile('docs/dogfood-checklist.md')).toContain('benchmarking.md');
+    expect(readRepoFile('README.md')).not.toContain('benchmarking.md');
   });
 });
 
 describe('benchmark fixture', () => {
   it('is a zero-dependency project with a node:test file', () => {
-    const pkg = JSON.parse(readFileSync(join(fixture, 'package.json'), 'utf8'));
+    const pkg = JSON.parse(readRepoFile('bench/fixture/package.json'));
     expect(pkg.dependencies ?? {}).toEqual({});
     expect(pkg.devDependencies ?? {}).toEqual({});
     expect(existsSync(join(fixture, 'node_modules'))).toBe(false);

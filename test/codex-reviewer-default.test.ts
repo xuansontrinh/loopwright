@@ -1,8 +1,8 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_CONFIG } from '../src/core/config.js';
-import { createTempGitRepo, readJson, runCli } from './helpers.js';
+import { createTempGitRepo, readContent, readJson, runCli } from './helpers.js';
 import { makeRepo, runLw } from './hooks/helpers.js';
 
 describe('crossAgentReview default', () => {
@@ -12,8 +12,7 @@ describe('crossAgentReview default', () => {
   });
 
   it('is codex in the default config a fresh task start writes', () => {
-    const file = new URL('../content/hooks/default-config.json', import.meta.url);
-    const config = JSON.parse(readFileSync(file, 'utf8'));
+    const config = JSON.parse(readContent('hooks/default-config.json'));
     expect(config.crossAgentReview).toBe('codex');
     expect(config.models.crossAgentReviewer.codex).toBe('gpt-6.2-astra');
   });

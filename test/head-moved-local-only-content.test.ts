@@ -1,9 +1,8 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { contentRoot } from '../src/core/content.js';
+import { readSkill } from './helpers.js';
 
 describe.each(['build', 'review'])('loopwright-%s on a moved branch with local-only commits', (name) => {
-  const skill = readFileSync(contentRoot() + `skills/loopwright-${name}/SKILL.md`, 'utf8');
+  const skill = readSkill(name);
 
   it('reads the both-kinds decision from headMoved.localOnly, not from the commit subjects', () => {
     expect(skill).toMatch(

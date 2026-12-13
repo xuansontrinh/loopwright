@@ -1,15 +1,15 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { contentRoot } from '../src/core/content.js';
+import { readSkill } from './helpers.js';
 
 const skillsDir = join(contentRoot(), 'skills');
-const skill = (name: string) => readFileSync(join(skillsDir, `loopwright-${name}`, 'SKILL.md'), 'utf8');
 const allSkills = readdirSync(skillsDir).map((d) => ({
   name: d,
-  text: readFileSync(join(skillsDir, d, 'SKILL.md'), 'utf8'),
+  text: readSkill(d.replace('loopwright-', '')),
 }));
-const setupOf = (name: string) => skill(name).split('## Setup')[1]!.split('\n## ')[0]!;
+const setupOf = (name: string) => readSkill(name).split('## Setup')[1]!.split('\n## ')[0]!;
 
 describe('stage skills read their state with one brief call', () => {
   it.each(['test', 'build', 'review', 'done'])('%s setup calls brief once and not dir, status or config', (stage) => {
@@ -38,16 +38,16 @@ describe('stage skills leave the task header stage to lw.mjs', () => {
   it.each(['test', 'build', 'review', 'done'])(
     '%s tells the agent what to do when the header was not updated',
     (stage) => {
-      expect(skill(stage)).toContain('"header": false');
+      expect(readSkill(stage)).toContain('"header": false');
     },
   );
 });
 
 describe('subagent spawns take effort from brief', () => {
   it('build, test and review no longer call the effort command for their spawn', () => {
-    expect(skill('build')).not.toMatch(/lw\.mjs" effort implementer/);
-    expect(skill('test')).not.toMatch(/lw\.mjs" effort tester/);
-    const spawn = skill('review')
+    expect(readSkill('build')).not.toMatch(/lw\.mjs" effort implementer/);
+    expect(readSkill('test')).not.toMatch(/lw\.mjs" effort tester/);
+    const spawn = readSkill('review')
       .split('\n')
       .find((l) => l.includes('Blind pass.**'))!;
     expect(spawn).toContain('`effort`');
@@ -55,6 +55,6 @@ describe('subagent spawns take effort from brief', () => {
   });
 
   it('build, test and review still fall back to spawning without effort', () => {
-    for (const s of ['build', 'test', 'review']) expect(skill(s)).toMatch(/spawn rejects `effort`/);
+    for (const s of ['build', 'test', 'review']) expect(readSkill(s)).toMatch(/spawn rejects `effort`/);
   });
 });

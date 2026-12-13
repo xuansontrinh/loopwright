@@ -1,10 +1,7 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { readRepoFile, readSkill } from './helpers.js';
 
-const root = join(__dirname, '..');
-const doc = (rel: string) => readFileSync(join(root, rel), 'utf8');
-const plan = doc('content/skills/loopwright-plan/SKILL.md');
+const plan = readSkill('plan');
 
 describe('task file names in the docs', () => {
   it('the plan skill creates the task with only the title on stdin', () => {
@@ -20,7 +17,7 @@ describe('task file names in the docs', () => {
   });
 
   it.each(['README.md', 'docs/workflow.md'])('%s shows the date and time name pattern', (rel) => {
-    expect(doc(rel)).toContain('<date>-<HH-MM>-<title>.md');
-    expect(doc(rel)).not.toMatch(/tasks\/<date>-<title>\.md/);
+    expect(readRepoFile(rel)).toContain('<date>-<HH-MM>-<title>.md');
+    expect(readRepoFile(rel)).not.toMatch(/tasks\/<date>-<title>\.md/);
   });
 });

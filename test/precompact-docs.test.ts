@@ -1,8 +1,7 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { readRepoFile } from './helpers.js';
 
-const enforcement = readFileSync(join(__dirname, '..', 'docs/enforcement.md'), 'utf8');
+const enforcement = readRepoFile('docs/enforcement.md');
 
 describe('compaction instructions docs', () => {
   it('enforcement doc lists the compaction-instructions hook as Claude Code only', () => {

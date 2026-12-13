@@ -1,11 +1,10 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parseAgentSource, renderClaudeAgent, renderJunieAgent } from '../src/generate/agents.js';
+import { readContent } from './helpers.js';
 
 // Junie's documented tool labels: https://junie.jetbrains.com/docs/junie-cli-subagents.html (Supported tool groups)
 
-const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
-const scout = () => parseAgentSource('scout', read('../content/agents/scout.md'));
+const scout = () => parseAgentSource('scout', readContent('agents/scout.md'));
 const toolList = (s: string | undefined) =>
   (s ?? '')
     .split(',')

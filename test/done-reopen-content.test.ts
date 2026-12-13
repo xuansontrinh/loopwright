@@ -1,10 +1,6 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { contentRoot } from '../src/core/content.js';
+import { readRepoFile, readSkill } from './helpers.js';
 
-const skill = (name: string) => readFileSync(`${contentRoot()}skills/loopwright-${name}/SKILL.md`, 'utf8');
-const doc = (rel: string) => readFileSync(join(__dirname, '..', rel), 'utf8');
 const section = (body: string, heading: string) => {
   const start = body.indexOf(heading);
   expect(start, `heading "${heading}"`).toBeGreaterThanOrEqual(0);
@@ -15,7 +11,7 @@ const section = (body: string, heading: string) => {
 const GO_BACK = /go(ing)? back/i;
 
 describe('going back from Done', () => {
-  const done = skill('done');
+  const done = readSkill('done');
   const reopenLine = done.split('\n').find((l) => /lw\.mjs" reopen/.test(l));
 
   it('done skill runs await-user, resume and reopen in that order and offers Plan, Test or staying in Done', () => {
@@ -53,7 +49,7 @@ describe('going back from Done', () => {
   });
 
   it('flow skill names Done in its go-back line, its await-user sentence and its Gates list', () => {
-    const flow = skill('flow');
+    const flow = readSkill('flow');
     const lines = flow.split('\n');
     expect(lines.find((l) => l.includes('reopen <plan|test>'))).toMatch(/Done/);
     expect(lines.find((l) => /await-user/.test(l) && /Test \(no-repro gate\)/.test(l))).toMatch(/Done/);
@@ -62,11 +58,11 @@ describe('going back from Done', () => {
   });
 
   it('docs name going back from Done in the stop list, the enforcement go-back section and the dogfood checklist', () => {
-    const stops = section(doc('docs/workflow.md'), '## Where loopwright stops and waits for you');
+    const stops = section(readRepoFile('docs/workflow.md'), '## Where loopwright stops and waits for you');
     expect(stops.split('\n').find((l) => GO_BACK.test(l) && /Done/.test(l))).toBeDefined();
-    const enforcement = section(doc('docs/enforcement.md'), '## Going back after Build began');
+    const enforcement = section(readRepoFile('docs/enforcement.md'), '## Going back after Build began');
     expect(enforcement).toMatch(/Done/);
-    const checklist = doc('docs/dogfood-checklist.md')
+    const checklist = readRepoFile('docs/dogfood-checklist.md')
       .split('\n')
       .filter((l) => l.startsWith('- [ ]'));
     expect(checklist.find((l) => /Done/.test(l) && /go(ing)? back|reopen/i.test(l))).toBeDefined();

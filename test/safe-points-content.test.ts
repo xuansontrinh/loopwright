@@ -1,13 +1,10 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { contentRoot } from '../src/core/content.js';
+import { readSkill } from './helpers.js';
 
-const skill = (name: string) => readFileSync(join(contentRoot(), 'skills', `loopwright-${name}`, 'SKILL.md'), 'utf8');
-const plan = skill('plan');
-const review = skill('review');
-const flow = skill('flow');
-const done = skill('done');
+const plan = readSkill('plan');
+const review = readSkill('review');
+const flow = readSkill('flow');
+const done = readSkill('done');
 
 const planConfirm = plan.split('## 7. Confirm')[1]!.split('## Fix tasks')[0]!;
 const reviewAfterPass = review.split('## After a pass')[1]!;

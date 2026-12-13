@@ -1,12 +1,9 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { contentRoot } from '../src/core/content.js';
+import { readRepoFile, readSkill } from './helpers.js';
 
-const skill = (name: string) => readFileSync(join(contentRoot(), 'skills', `loopwright-${name}`, 'SKILL.md'), 'utf8');
-const doc = (name: string) => readFileSync(join(__dirname, '..', 'docs', name), 'utf8');
-const planConfirm = skill('plan').split('## 7. Confirm')[1]!.split('## Fix tasks')[0]!;
-const reviewAfterPass = skill('review').split('## After a pass')[1]!;
+const doc = (name: string) => readRepoFile(`docs/${name}`);
+const planConfirm = readSkill('plan').split('## 7. Confirm')[1]!.split('## Fix tasks')[0]!;
+const reviewAfterPass = readSkill('review').split('## After a pass')[1]!;
 // https://code.claude.com/docs/en/cli-reference
 const COMMAND = 'claude --model sonnet "/loopwright-flow"';
 

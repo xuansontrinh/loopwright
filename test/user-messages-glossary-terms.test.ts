@@ -1,11 +1,9 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { contentRoot } from '../src/core/content.js';
+import { readContent, readRepoFile } from './helpers.js';
 
-const rules = readFileSync(join(contentRoot(), 'prompts/user-messages.md'), 'utf8');
+const rules = readContent('prompts/user-messages.md');
 const rule3 = rules.split('\n').find((l) => l.startsWith('3. '))!;
-const enforcement = readFileSync(join(__dirname, '..', 'docs/enforcement.md'), 'utf8');
+const enforcement = readRepoFile('docs/enforcement.md');
 
 describe('glossary terms in messages to the user', () => {
   it('rule 3 lets brackets carry names only: files, functions and task ids', () => {

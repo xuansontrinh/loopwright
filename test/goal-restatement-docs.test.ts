@@ -1,14 +1,11 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { readRepoFile } from './helpers.js';
 
-const root = join(__dirname, '..');
-const doc = (rel: string) => readFileSync(join(root, rel), 'utf8');
-const lines = (rel: string) => doc(rel).split('\n');
+const lines = (rel: string) => readRepoFile(rel).split('\n');
 
 describe('goal restatement docs', () => {
   it('the plan chart in the workflow doc restates the goal before the scout', () => {
-    const w = doc('docs/workflow.md');
+    const w = readRepoFile('docs/workflow.md');
     const chart = w.slice(w.indexOf('in(["Goal, or an imported spec"])'));
     const restate = chart.search(/restat/i);
     expect(restate).toBeGreaterThan(-1);
@@ -16,7 +13,7 @@ describe('goal restatement docs', () => {
   });
 
   it('the workflow doc stops-and-waits list names the restatement', () => {
-    const w = doc('docs/workflow.md');
+    const w = readRepoFile('docs/workflow.md');
     const list = w.split('## Where loopwright stops and waits for you')[1]!.split('\n## ')[0]!;
     expect(list).toMatch(/restat/i);
   });

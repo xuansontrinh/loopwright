@@ -2,10 +2,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { contentRoot } from '../src/core/content.js';
-import { createTempGitRepo, runCli } from './helpers.js';
+import { createTempGitRepo, readSkill, runCli } from './helpers.js';
 
-const read = (rel: string) => readFileSync(contentRoot() + rel, 'utf8');
-const skill = (name: string) => read(`skills/loopwright-${name}/SKILL.md`);
 const section = (body: string, heading: RegExp) => {
   const parts = body.split(/^(?=## )/m);
   return parts.find((p) => heading.test(p.split('\n')[0]!)) ?? '';
@@ -14,7 +12,7 @@ const section = (body: string, heading: RegExp) => {
 describe('park skill', () => {
   it('exists with a spec-valid name and a real description', () => {
     expect(existsSync(contentRoot() + 'skills/loopwright-park/SKILL.md')).toBe(true);
-    const fm = /^---\n([\s\S]*?)\n---\n/.exec(skill('park'))![1]!;
+    const fm = /^---\n([\s\S]*?)\n---\n/.exec(readSkill('park'))![1]!;
     expect(fm).toMatch(/^name: loopwright-park$/m);
     const desc = /^description: (.*)$/m.exec(fm)![1]!;
     expect(desc.length).toBeGreaterThan(40);
@@ -22,7 +20,7 @@ describe('park skill', () => {
   });
 
   it('has the standard setup', () => {
-    const setup = section(skill('park'), /^## Setup/);
+    const setup = section(readSkill('park'), /^## Setup/);
     expect(setup).toContain('git rev-parse --show-toplevel');
     expect(setup).toContain('node "{{LW_HOME}}/hooks/lw.mjs" dir');
     expect(setup).toContain('`null` inside a git repo');
@@ -31,7 +29,7 @@ describe('park skill', () => {
   });
 
   it('parks through lw.mjs park without touching the current task or starting the new one', () => {
-    const body = skill('park');
+    const body = readSkill('park');
     expect(body).toContain('lw.mjs" park');
     expect(body).toContain('--blocks');
     expect(body).toMatch(/title/i);
@@ -48,14 +46,14 @@ describe('park skill', () => {
   });
 
   it('asks one blocking question recommending no, and suggests another worktree when blocking', () => {
-    const body = skill('park');
+    const body = readSkill('park');
     expect(body).toMatch(/block/i);
     expect(body).toMatch(/recommend[^\n]*"?no"?/i);
     expect(body).toMatch(/new worktree/i);
   });
 
   it('pauses with await-user and resume only when the active task is in build or review', () => {
-    const body = skill('park');
+    const body = readSkill('park');
     expect(body).toContain('await-user');
     expect(body).toContain('resume');
     expect(body).toMatch(/build/i);
@@ -64,7 +62,7 @@ describe('park skill', () => {
 });
 
 describe('done skill and parked follow-ups', () => {
-  const done = () => skill('done');
+  const done = () => readSkill('done');
 
   it('lists stubs whose found while names this task', () => {
     expect(done()).toMatch(/found while/);
@@ -94,7 +92,7 @@ describe('done skill and parked follow-ups', () => {
 
 describe('flow and plan pick up proposed stubs', () => {
   it('flow lists proposed stubs on resume and offers start, drop or a new task', () => {
-    const body = skill('flow');
+    const body = readSkill('flow');
     expect(body).toMatch(/status: proposed/);
     expect(body).toMatch(/start/i);
     expect(body).toMatch(/drop/i);
@@ -102,11 +100,11 @@ describe('flow and plan pick up proposed stubs', () => {
   });
 
   it('flow names loopwright-park', () => {
-    expect(skill('flow')).toContain('loopwright-park');
+    expect(readSkill('flow')).toContain('loopwright-park');
   });
 
   it('plan lists proposed stubs when invoked without a goal and offers start, drop or a new task', () => {
-    const body = skill('plan');
+    const body = readSkill('plan');
     expect(body).toMatch(/status: proposed/);
     expect(body).toMatch(/without a goal|no goal/i);
     expect(body).toMatch(/drop/i);
@@ -114,7 +112,7 @@ describe('flow and plan pick up proposed stubs', () => {
   });
 
   it('plan fills a started stub in place, keeping found while, blocks and kind', () => {
-    const body = skill('plan');
+    const body = readSkill('plan');
     expect(body).toMatch(/in place/i);
     expect(body).toMatch(/found while/);
     expect(body).toMatch(/blocks/);

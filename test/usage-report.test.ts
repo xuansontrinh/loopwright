@@ -4,13 +4,13 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { readRepoFile } from './helpers.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const script = join(root, 'scripts', 'usage-report.mjs');
 const fixtures = join(root, 'test', 'fixtures', 'transcripts');
 const mainPath = join(fixtures, 'main.jsonl');
-const main = readFileSync(mainPath, 'utf8');
+const main = readRepoFile('test/fixtures/transcripts/main.jsonl');
 
 // The script is plain .mjs without types, so load it untyped.
 const mod: any = await import(pathToFileURL(script).href);
@@ -93,7 +93,7 @@ describe('parseTranscript', () => {
   });
 
   it('reports no skipped lines for a clean transcript', () => {
-    const clean = readFileSync(join(fixtures, 'main', 'subagents', 'agent-a1.jsonl'), 'utf8');
+    const clean = readRepoFile('test/fixtures/transcripts/main/subagents/agent-a1.jsonl');
     const r = parseTranscript(clean);
     expect(r.skipped).toBe(0);
     expect(r.messages.map((m: any) => m.id)).toEqual(['s1', 's2']);

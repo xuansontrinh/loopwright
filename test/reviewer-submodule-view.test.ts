@@ -1,9 +1,7 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { contentRoot } from '../src/core/content.js';
+import { readContent } from './helpers.js';
 
-const reviewer = readFileSync(join(contentRoot(), 'prompts/reviewer.md'), 'utf8');
+const reviewer = readContent('prompts/reviewer.md');
 const inputs = reviewer.split('\n## Inputs')[1]!.split('\n## ')[0]!;
 const baseViewLine = inputs.split('\n').find((line) => line.includes('review-diff --base'));
 
