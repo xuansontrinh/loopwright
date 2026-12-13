@@ -2,7 +2,7 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { allowFile, commitAll } from './fingerprint-submodule-helpers.js';
-import { git, makeBareRepo, makeRepo, runLw, startReviewTask } from './helpers.js';
+import { git, makeBareRepo, makeRepo, nestedRepo, runLw, startReviewTask } from './helpers.js';
 import { DIR, SUB_REPO_KINDS, repoWithSubRepo, verdict } from './review-sub-repo-helpers.js';
 
 const fileDiff = (path: string) => `diff --git a/${path} b/${path}`;
@@ -12,12 +12,6 @@ const reviewDiff = (repo: string, ...args: string[]) => {
   const r = runLw(repo, ['review-diff', ...args]);
   expect(r.code, r.stderr).toBe(0);
   return r.stdout;
-};
-
-const initRepoAt = (path: string) => {
-  mkdirSync(path);
-  git(path, ['init', '-q', '-b', 'main']);
-  writeFileSync(join(path, 'n.txt'), 'n1\n');
 };
 
 const workRepoWithTask = () => {
@@ -37,7 +31,7 @@ const emptyFolderInPlaceOfSubmodule = () => {
 describe('lw.mjs review-diff --base with sub-repos in unusual states', () => {
   it('shows the files of a nested repo that has no commit yet', () => {
     const repo = workRepoWithTask();
-    initRepoAt(join(repo, DIR));
+    nestedRepo(join(repo, DIR), 'n.txt', false);
     const out = reviewDiff(repo, '--base');
     expect(out).toContain(fileDiff(`${DIR}/n.txt`));
     expect(out).toContain('+n1');
@@ -102,8 +96,7 @@ describe('review-diff finds sub-repos the way the fingerprint does', () => {
   it('shows the files of a nested repo that replaced a file of the base', () => {
     const repo = workRepoWithTask();
     rmSync(join(repo, 'a.txt'));
-    initRepoAt(join(repo, 'a.txt'));
-    commitAll(join(repo, 'a.txt'), 'init');
+    nestedRepo(join(repo, 'a.txt'), 'n.txt');
     expect(reviewDiff(repo, '--base')).toContain(fileDiff('a.txt/n.txt'));
     verdict(repo);
     writeFileSync(join(repo, 'a.txt', 'n.txt'), 'n2\n');
@@ -117,7 +110,7 @@ describe('review-diff finds sub-repos the way the fingerprint does', () => {
     writeFileSync(join(repo, 'f'), 'file\n');
     git(repo, ['add', 'f']);
     rmSync(join(repo, 'f'));
-    initRepoAt(join(repo, 'f'));
+    nestedRepo(join(repo, 'f'), 'n.txt', false);
     expect(reviewDiff(repo, '--base')).toContain(fileDiff('f/n.txt'));
   });
 

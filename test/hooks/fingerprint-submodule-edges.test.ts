@@ -1,17 +1,18 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   addSubmodule,
   allDistinct,
+  allowFile,
   commitAll,
   fingerprintsAfterEdits,
   fp,
   parentWithSubmodule,
 } from './fingerprint-submodule-helpers.js';
-import { git, makeBareRepo } from './helpers.js';
+import { git, makeBareRepo, nestedRepo } from './helpers.js';
 
 /** A bare repo and its base commit. */
 const repoWithBase = () => {
@@ -85,14 +86,6 @@ describe('fingerprint of paths git cannot read the plain way', () => {
   });
 });
 
-/** Makes `path` a repo of its own holding one committed `file`. */
-const nestedRepo = (path: string, file: string) => {
-  mkdirSync(path);
-  git(path, ['init', '-q', '-b', 'main']);
-  writeFileSync(join(path, file), 'content\n');
-  commitAll(path, 'init');
-};
-
 const stageAfter = (change: (sub: string) => void) => {
   const source = makeBareRepo();
   writeFileSync(join(source, 'b.txt'), 'b\n');
@@ -136,6 +129,17 @@ describe('fingerprint after a submodule present at the base is removed', () => {
   });
 });
 
+describe('fingerprint after a tracked file is untracked with git rm --cached and kept on disk', () => {
+  it('changes when it is untracked and is restored when it is added back', () => {
+    const { parent, base } = repoWithBase();
+    const clean = fp(parent, base);
+    git(parent, ['rm', '-q', '--cached', 'a.txt']);
+    expect(fp(parent, base)).not.toBe(clean);
+    git(parent, ['add', 'a.txt']);
+    expect(fp(parent, base)).toBe(clean);
+  });
+});
+
 describe('fingerprint after a submodule present at the base is untracked with its folder kept', () => {
   it('changes when git rm --cached is staged and when it is committed', () => {
     const { parent, base } = parentWithSubmodule();
@@ -145,6 +149,76 @@ describe('fingerprint after a submodule present at the base is untracked with it
     expect(staged).not.toBe(clean);
     git(parent, ['commit', '-q', '-m', 'drop sub']);
     expect(fp(parent, base)).toBe(staged);
+  });
+});
+
+describe('fingerprint after an uninitialized submodule present at the base is untracked', () => {
+  const freshClone = () => {
+    const { parent } = parentWithSubmodule();
+    const clone = join(mkdtempSync(join(tmpdir(), 'clone-')), 'clone');
+    git(parent, ['clone', '-q', parent, clone]);
+    return { clone, base: git(clone, ['rev-parse', 'HEAD']) };
+  };
+
+  it('changes when git rm --cached is staged and is restored when it is reset', () => {
+    const { clone, base } = freshClone();
+    const clean = fp(clone, base);
+    git(clone, ['rm', '-q', '--cached', 'sub']);
+    expect(fp(clone, base)).not.toBe(clean);
+    git(clone, ['reset', '-q', 'sub']);
+    expect(fp(clone, base)).toBe(clean);
+  });
+
+  it('changes when the folder holds only a git-ignored file', () => {
+    const { clone, base } = freshClone();
+    writeFileSync(join(clone, '.gitignore'), '*.log\n');
+    git(clone, ['add', '.gitignore']);
+    const clean = fp(clone, base);
+    writeFileSync(join(clone, 'sub', 'x.log'), 'log\n');
+    git(clone, ['rm', '-q', '--cached', 'sub']);
+    expect(fp(clone, base)).not.toBe(clean);
+  });
+});
+
+describe('fingerprint after a file is touched without a content change', () => {
+  it('stays the same while git does not refresh the index itself', () => {
+    const { parent, base } = repoWithBase();
+    git(parent, ['config', 'diff.autoRefreshIndex', 'false']);
+    const clean = fp(parent, base);
+    const later = new Date(Date.now() + 60_000);
+    utimesSync(join(parent, 'a.txt'), later, later);
+    expect(fp(parent, base)).toBe(clean);
+  });
+});
+
+describe('fingerprint of an initialized submodule inside a submodule', () => {
+  it('follows each edit inside it and ignores a commit made inside it', () => {
+    const middle = makeBareRepo();
+    addSubmodule(middle, makeBareRepo(), 'inner');
+    commitAll(middle, 'add inner');
+    const { parent, base } = parentWithSubmodule(middle);
+    allowFile(join(parent, 'sub'), ['submodule', 'update', '-q', '--init']);
+    const seen = fingerprintsAfterEdits(parent, base, 'sub/inner/a.txt', ['two\n', 'three\n']);
+    allDistinct(seen);
+    commitAll(join(parent, 'sub', 'inner'), 'commit inside the inner submodule');
+    expect(fp(parent, base)).toBe(seen[2]);
+  });
+});
+
+describe('fingerprint of a former submodule that is now a plain tracked folder', () => {
+  it('honors the .gitignore inside it and still follows its tracked files', () => {
+    const { parent, base } = parentWithSubmodule();
+    const sub = join(parent, 'sub');
+    git(parent, ['rm', '-q', '--cached', 'sub']);
+    rmSync(join(sub, '.git'));
+    writeFileSync(join(sub, '.gitignore'), 'build/\n');
+    commitAll(parent, 'make sub a plain folder');
+    mkdirSync(join(sub, 'build'));
+    const [clean, ignored] = fingerprintsAfterEdits(parent, base, 'sub/build/out', ['one\n']);
+    expect(ignored).toBe(clean);
+    writeFileSync(join(sub, 'build', 'out'), 'two\n');
+    expect(fp(parent, base)).toBe(clean);
+    allDistinct(fingerprintsAfterEdits(parent, base, 'sub/a.txt', ['two\n', 'three\n']));
   });
 });
 

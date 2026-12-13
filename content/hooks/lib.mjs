@@ -236,7 +236,16 @@ function gatherChanges(dir, base, orHead) {
       },
     );
   parseRaw(
-    run(['diff', '--raw', '-z', '--no-renames', '--no-relative', '--no-ext-diff', '--ignore-submodules=all']),
+    run([
+      'diff',
+      '--raw',
+      '--no-abbrev',
+      '-z',
+      '--no-renames',
+      '--no-relative',
+      '--no-ext-diff',
+      '--ignore-submodules=all',
+    ]),
     (path, entry) => {
       candidates.add(path);
       if (entry.mode !== '000000') index.set(path, entry);
@@ -329,7 +338,12 @@ function contentManifest(dir, base, prefix, out, ctx) {
     const st = statOf(path);
     // A base path the index dropped while something git would track again is still there changes the manifest, so
     // `git rm --cached` breaks a passing review and adding the path back restores it.
-    if (haveBase && droppedFromIndex.has(path) && st && (!st.isDirectory() || lstatOrNull(join(abs, '.git'))))
+    if (
+      haveBase &&
+      droppedFromIndex.has(path) &&
+      st &&
+      (!st.isDirectory() || b.mode === GITLINK || lstatOrNull(join(abs, '.git')))
+    )
       put(path, 'untracked');
     if (!st) {
       if (b.mode !== '000000') put(path, 'missing');
@@ -340,7 +354,7 @@ function contentManifest(dir, base, prefix, out, ctx) {
       toHash.push([path, b, fileMode(st, b)]);
     } else if (st.isDirectory()) {
       if (b.mode !== '000000' && b.mode !== GITLINK) put(path, 'dir'); // a file or symlink of the base is gone
-      const kind = subRepoKind(abs, b.mode === GITLINK || index.get(path)?.mode === GITLINK, ctx);
+      const kind = subRepoKind(abs, index.get(path)?.mode === GITLINK, ctx);
       if (kind === 'repo') subRepos.push([path, b.mode === GITLINK ? b.oid : null]);
       else if (kind === 'loose') looseFolders.push(path);
     } else put(path, 'other'); // never opened: a FIFO or device would block the hook

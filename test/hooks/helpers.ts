@@ -47,6 +47,17 @@ export function makeRepo(): string {
   return dir;
 }
 
+/** Makes `path` a repo of its own holding `file`, committed unless `commit` is false. */
+export function nestedRepo(path: string, file: string, commit = true): void {
+  mkdirSync(path);
+  git(path, ['init', '-q', '-b', 'main']);
+  writeFileSync(join(path, file), 'n1\n');
+  if (commit) {
+    git(path, ['add', '-A']);
+    git(path, ['commit', '-q', '-m', 'init']);
+  }
+}
+
 export function scaffoldLoopwright(dir: string): void {
   const lw = join(dir, '.loopwright');
   mkdirSync(join(lw, 'state'), { recursive: true });
