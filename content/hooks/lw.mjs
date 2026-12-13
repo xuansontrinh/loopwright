@@ -54,6 +54,9 @@ import {
   markEntry,
   setSetting,
   skeleton,
+  ID_SECTIONS,
+  mapSections,
+  sectionsText,
   writeSection,
 } from './task-file.mjs';
 
@@ -513,7 +516,7 @@ const WHOLE_BRANCH = 'whole branch';
 
 /** The slice a stage works on, picked like the stage skills do: Test the first todo, Build and Review the first tested, none left open → the whole branch. */
 function currentSlice(text, stage) {
-  const slices = [...text.matchAll(SLICE_ENTRY)];
+  const slices = [...sectionsText(text, ID_SECTIONS.S).matchAll(SLICE_ENTRY)];
   if (!['test', 'build', 'review'].includes(stage) || !slices.length) return undefined;
   const open =
     slices.find((m) => m[2] === (stage === 'test' ? 'todo' : 'tested')) ?? slices.find((m) => m[2] !== 'passed');
@@ -586,7 +589,8 @@ function progressLines(state, text) {
       ]
     : [[`Plan ${planMark}`, ...shown].join(' → ')];
 
-  const slices = [...text.matchAll(SLICE_ENTRY)];
+  const sliceText = sectionsText(text, ID_SECTIONS.S);
+  const slices = [...sliceText.matchAll(SLICE_ENTRY)];
   const tail = steps.at(-1);
   // After a passing review the Now line keeps naming that slice until the next Test starts.
   const current = finished ? undefined : currentSlice(text, state.stage);
@@ -608,8 +612,8 @@ function progressLines(state, text) {
   const scope = slices.length
     ? at === -1 && live !== WHOLE_BRANCH
       ? ''
-      : (new RegExp(`^${scopeLine}(?:\\r?\\n {2}.*)*`, 'm').exec(text)?.[0] ?? '')
-    : text;
+      : (new RegExp(`^${scopeLine}(?:\\r?\\n {2}.*)*`, 'm').exec(sliceText)?.[0] ?? '')
+    : sectionsText(text, ID_SECTIONS.W);
   const items = scope.match(/^ *- W\d+ /gm)?.length;
   const doneItems = scope.match(new RegExp(`^ *- W\\d+ ${TASK_FILE_ICONS.tags.passed}`, 'gm'))?.length ?? 0;
   const facts = [
@@ -635,7 +639,7 @@ function repairIcons(text) {
   const { settings, headings, tags } = TASK_FILE_ICONS;
   const at = text.search(/^## /m);
   const split = at === -1 ? text.length : at;
-  return (
+  const headed =
     text
       .slice(0, split)
       .replace(new RegExp(`^${ICON_PREFIX}([a-z][a-z -]*):`, 'gm'), (all, key) =>
@@ -645,11 +649,18 @@ function repairIcons(text) {
       .slice(split)
       .replace(new RegExp(`^## ${ICON_PREFIX}(.+?)(?=[ \\t]*$)`, 'gm'), (all, name) =>
         Object.hasOwn(headings, name) ? `## ${headings[name]} ${name}` : all,
-      )
-      .replace(new RegExp(`^(- [ADS]\\d+) ${ICON_PREFIX}\\[([a-z-]+)\\]`, 'gm'), (all, id, tag) =>
-        Object.hasOwn(tags, tag) ? `${id} ${tags[tag]} [${tag}]` : all,
-      )
-      .replace(new RegExp(`^( *- W\\d+) (?!${WORK_ICON})`, 'gm'), (_, id) => `${id} ${tags.todo} `)
+      );
+  const tagged = ['D', 'A', 'S'].reduce(
+    (acc, letter) =>
+      mapSections(acc, ID_SECTIONS[letter], (body) =>
+        body.replace(new RegExp(`^(- ${letter}\\d+) ${ICON_PREFIX}\\[([a-z-]+)\\]`, 'gm'), (all, id, tag) =>
+          Object.hasOwn(tags, tag) ? `${id} ${tags[tag]} [${tag}]` : all,
+        ),
+      ),
+    headed,
+  );
+  return mapSections(tagged, ID_SECTIONS.W, (body) =>
+    body.replace(new RegExp(`^( *- W\\d+) (?!${WORK_ICON})`, 'gm'), (_, id) => `${id} ${tags.todo} `),
   );
 }
 
