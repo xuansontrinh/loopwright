@@ -2,11 +2,10 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { contentRoot } from '../src/core/content.js';
+import { lines } from './helpers.js';
 
 const read = (rel: string) => readFileSync(contentRoot() + rel, 'utf8');
 const doc = (rel: string) => readFileSync(join(__dirname, '..', rel), 'utf8');
-const lines = (text: string, ...needles: (string | RegExp)[]) =>
-  text.split('\n').filter((l) => needles.every((n) => (typeof n === 'string' ? l.includes(n) : n.test(l))));
 const paragraphs = (text: string, ...needles: (string | RegExp)[]) =>
   text.split(/\n\s*\n/).filter((p) => needles.every((n) => (typeof n === 'string' ? p.includes(n) : n.test(p))));
 
