@@ -398,7 +398,7 @@ describe('workflow guards content', () => {
   it('build tells the user the work items the implementer changed, without stopping', () => {
     has(skill('loopwright-build'), [
       'Work items part not "none"',
-      'which work items it added, split or reworded',
+      'which work items it added, split, reworded or moved',
       'no stop and no question',
     ]);
   });

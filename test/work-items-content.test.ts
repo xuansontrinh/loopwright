@@ -58,8 +58,8 @@ describe('build skill and implementer file', () => {
   it.each([
     ['build skill', build],
     ['implementer file', implementer],
-  ])('the %s says the implementer may add, split or reword work items', (_, text) => {
-    expect(lines(text, /work item/i, /split/i, /reword/i)).not.toEqual([]);
+  ])('the %s says the implementer may add, split, reword or move work items', (_, text) => {
+    expect(lines(text, /work item/i, /split/i, /reword/i, /\bmove\b/)).not.toEqual([]);
   });
 
   it.each([

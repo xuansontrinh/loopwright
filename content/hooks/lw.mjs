@@ -1163,13 +1163,24 @@ try {
     }
     case 'edit': {
       const file = writerTarget('edit', rest);
-      const opts = { interface: flag(rest, '--interface'), test: flag(rest, '--test'), tag: flag(rest, '--tag') };
+      const opts = {
+        interface: flag(rest, '--interface'),
+        test: flag(rest, '--test'),
+        tag: flag(rest, '--tag'),
+        slice: flag(rest, '--slice'),
+      };
       refuseUnused(cmd, rest.slice(1));
       const lines = inputLines();
       if (lines.length > 1) fail(`loopwright: edit takes one line of new text on stdin, got ${lines.length}`);
       opts.text = lines[0];
-      if (opts.text === undefined && opts.interface === undefined && opts.test === undefined && opts.tag === undefined)
-        fail('loopwright: edit needs the new text on stdin, or --interface, --test or --tag');
+      if (
+        opts.text === undefined &&
+        opts.interface === undefined &&
+        opts.test === undefined &&
+        opts.tag === undefined &&
+        opts.slice === undefined
+      )
+        fail('loopwright: edit needs the new text on stdin, or --interface, --test, --tag or --slice');
       editTask(file, (t) => editEntry(t, rest[0], opts));
       break;
     }
