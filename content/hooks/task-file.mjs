@@ -108,6 +108,19 @@ const ENTRY_TYPES = {
 export const WHOLE_BRANCH_LINE = '- Whole branch';
 export const ENTRY_NAMES = Object.keys(ENTRY_TYPES);
 
+const hasSlices = (t) => headingRe('Slices').test(t) && /^- S\d+ /m.test(sectionBody(t, 'Slices'));
+
+/** `lines` with `line` added at the end of the slice's (or the Whole branch line's) block; `who` prefixes the error. */
+function placeUnderSlice(lines, slice, line, who) {
+  const wholeBranch = slice === 'whole';
+  if (wholeBranch && !lines.includes(WHOLE_BRANCH_LINE)) lines = [...lines, WHOLE_BRANCH_LINE];
+  const at = lines.findIndex((l) => (wholeBranch ? l === WHOLE_BRANCH_LINE : l.startsWith(`- ${slice} `)));
+  if (at === -1) throw new Error(`${who}: no slice '${slice}'`);
+  let end = at + 1;
+  while (lines[end]?.startsWith('  ')) end++;
+  return lines.toSpliced(end, 0, line);
+}
+
 /**
  * Append the next-numbered entry of `type`. `opts` holds the flags given, `input` the stdin lines: the first is the
  * entry's text, the rest become sub-lines. Returns the new text and the entry's id, when it has one.
@@ -145,7 +158,7 @@ export function addEntry(t, type, opts, input) {
     };
   } else if (type === 'work-item') {
     id = `W${nextNumber(t, /^ *- W(\d+) /gm)}`;
-    const sliced = headingRe('Slices').test(t) && /^- S\d+ /m.test(sectionBody(t, 'Slices'));
+    const sliced = hasSlices(t);
     if (sliced !== (opts.slice !== undefined))
       throw new Error(
         sliced
@@ -153,16 +166,10 @@ export function addEntry(t, type, opts, input) {
           : `add work-item: no slice '${opts.slice}'`,
       );
     section = sliced ? 'Slices' : spec.section;
-    change = (lines) => {
-      if (!sliced) return [...lines, `- ${id} ${TODO} ${text}`];
-      const wholeBranch = opts.slice === 'whole';
-      if (wholeBranch && !lines.includes(WHOLE_BRANCH_LINE)) lines = [...lines, WHOLE_BRANCH_LINE];
-      const slice = lines.findIndex((l) => (wholeBranch ? l === WHOLE_BRANCH_LINE : l.startsWith(`- ${opts.slice} `)));
-      if (slice === -1) throw new Error(`add work-item: no slice '${opts.slice}'`);
-      let end = slice + 1;
-      while (lines[end]?.startsWith('  ')) end++;
-      return lines.toSpliced(end, 0, `  - ${id} ${TODO} ${text}`);
-    };
+    change = (lines) =>
+      sliced
+        ? placeUnderSlice(lines, opts.slice, `  - ${id} ${TODO} ${text}`, 'add work-item')
+        : [...lines, `- ${id} ${TODO} ${text}`];
   } else if (type === 'round') {
     change = (log) => {
       const rounds = log
@@ -208,8 +215,8 @@ export function markEntry(t, id, state) {
   return t.replace(line, () => `- ${id} ${tagged(t, state)}`);
 }
 
-/** Replace the text of a decision, assumption, criterion, slice or work item, a criterion's tag, and/or its `interface:` and `test:` sub-lines. */
-export function editEntry(t, id, { text, interface: iface, test, tag }) {
+/** Replace the text of a decision, assumption, criterion, slice or work item, a criterion's tag, and/or its `interface:` and `test:` sub-lines; move a work item with `slice`. */
+export function editEntry(t, id, { text, interface: iface, test, tag, slice }) {
   if (!/^(?:D|A|AC|S|W)\d+$/.test(id ?? '')) throw new Error('edit: expected an id such as D1, A1, AC1, S1 or W1');
   for (const [key, value] of [
     ['interface', iface],
@@ -217,6 +224,10 @@ export function editEntry(t, id, { text, interface: iface, test, tag }) {
     ['tag', tag],
   ])
     if (value !== undefined && !id.startsWith('AC')) throw new Error(`edit ${id} does not take --${key}`);
+  if (slice !== undefined) {
+    if (!id.startsWith('W')) throw new Error(`edit ${id} does not take --slice: only a work item can move`);
+    if (!hasSlices(t)) throw new Error('edit: this task has no slices to move a work item to');
+  }
   const kinds = ENTRY_TYPES.ac.tags;
   if (tag !== undefined && !kinds.includes(tag)) throw new Error(`edit ${id} --tag needs one of ${kinds.join(', ')}`);
   const lines = t.split('\n');
@@ -242,7 +253,16 @@ export function editEntry(t, id, { text, interface: iface, test, tag }) {
     if (own === -1) lines.splice(at + 1 + (after + 1), 0, `  - ${key}: ${value}`);
     else lines[at + 1 + own] = `  - ${key}: ${value}`;
   }
-  return lines.join('\n');
+  const edited = lines.join('\n');
+  if (slice === undefined) return edited;
+  return changeLines(edited, 'Slices', (body) => {
+    const from = body.findIndex((l) => l.startsWith(`  - ${id} `));
+    if (from === -1) throw new Error(`edit: ${id} is not under a slice`);
+    const parent = body.findLast((l, i) => i < from && !l.startsWith('  '));
+    if (slice === 'whole' ? parent === WHOLE_BRANCH_LINE : parent.startsWith(`- ${slice} `))
+      throw new Error(`edit: ${id} is already under ${slice}`);
+    return placeUnderSlice(body.toSpliced(from, 1), slice, body[from], 'edit');
+  });
 }
 
 /** A new task file: the title and the kind; `fillTask` adds the rest. */
