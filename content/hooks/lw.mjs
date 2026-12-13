@@ -1170,7 +1170,7 @@ try {
       if (subLines !== -1) rest.splice(subLines, 1);
       refuseUnused(cmd, rest.slice(1));
       const lines = inputLines();
-      if (subLines !== -1) opts.subLines = lines.map((l) => l.trim().replace(/^- /, ''));
+      if (subLines !== -1) opts.subLines = lines;
       else if (lines.length > 1) fail(`loopwright: edit takes one line of new text on stdin, got ${lines.length}`);
       else opts.text = lines[0];
       if (Object.values(opts).every((v) => v === undefined))

@@ -121,6 +121,9 @@ function placeUnderSlice(lines, slice, line, who) {
   return lines.toSpliced(end, 0, line);
 }
 
+/** A stdin line as a sub-line's text: trimmed, without a leading `- `. */
+const subLineText = (l) => l.trim().replace(/^- /, '');
+
 /**
  * Append the next-numbered entry of `type`. `opts` holds the flags given, `input` the stdin lines: the first is the
  * entry's text, the rest become sub-lines. Returns the new text and the entry's id, when it has one.
@@ -133,11 +136,12 @@ export function addEntry(t, type, opts, input) {
     throw new Error(`add ${type} needs --tag, one of ${spec.tags.join(', ')}`);
   if (!input.length) throw new Error(`add ${type} needs its text on stdin`);
   if ((spec.nested || type === 'work-item') && input.length > 1) throw new Error(`add ${type} takes one line of text`);
-  const [text, ...more] = input;
+  const [first, ...more] = input;
+  const text = first.trimStart();
   const subs = [
     ...(opts.interface === undefined ? [] : [`interface: ${opts.interface}`]),
     ...(opts.test === undefined ? [] : [`test: ${opts.test}`]),
-    ...more,
+    ...more.map(subLineText),
   ].map((l) => `  - ${l}`);
   let id;
   const number = (letters) => `${letters}${nextNumber(t, new RegExp(`^- ${letters}(\\d+) `, 'gm'))}`;
@@ -293,9 +297,10 @@ export function editEntry(t, id, { text, interface: iface, test, tag, slice, sub
       lines[at],
     );
     const swapped = kind === 'AC' ? `[${tag}] ` : `${tagged(t, tag)} `;
-    lines[at] = lead + (tag === undefined ? old : swapped) + (text ?? rest);
+    lines[at] = lead + (tag === undefined ? old : swapped) + (text?.trimStart() ?? rest);
   }
-  if (subLines !== undefined) lines.splice(at + 1, blockEnd(lines, at) - at - 1, ...subLines.map((l) => `  - ${l}`));
+  if (subLines !== undefined)
+    lines.splice(at + 1, blockEnd(lines, at) - at - 1, ...subLines.map((l) => `  - ${subLineText(l)}`));
   for (const [key, value] of [
     ['interface', iface],
     ['test', test],
