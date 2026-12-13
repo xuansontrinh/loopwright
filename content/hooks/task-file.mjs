@@ -208,22 +208,27 @@ export function markEntry(t, id, state) {
   return t.replace(line, () => `- ${id} ${tagged(t, state)}`);
 }
 
-/** Replace the text of a decision, assumption, criterion, slice or work item, and/or its `interface:` and `test:` sub-lines. */
-export function editEntry(t, id, { text, interface: iface, test }) {
+/** Replace the text of a decision, assumption, criterion, slice or work item, a criterion's tag, and/or its `interface:` and `test:` sub-lines. */
+export function editEntry(t, id, { text, interface: iface, test, tag }) {
   if (!/^(?:D|A|AC|S|W)\d+$/.test(id ?? '')) throw new Error('edit: expected an id such as D1, A1, AC1, S1 or W1');
   for (const [key, value] of [
     ['interface', iface],
     ['test', test],
+    ['tag', tag],
   ])
     if (value !== undefined && !id.startsWith('AC')) throw new Error(`edit ${id} does not take --${key}`);
+  const kinds = ENTRY_TYPES.ac.tags;
+  if (tag !== undefined && !kinds.includes(tag)) throw new Error(`edit ${id} --tag needs one of ${kinds.join(', ')}`);
   const lines = t.split('\n');
   const at = lines.findIndex((l) => new RegExp(`^ *- ${id} `).test(l));
   if (at === -1) throw new Error(`edit: ${id} not found`);
-  if (text !== undefined)
-    lines[at] =
-      new RegExp(`^ *- ${id} (?:${id[0] === 'W' ? `${WORK_ICON} ` : `${ICON_PREFIX}\\[[a-z-]+\\] `})?`).exec(
-        lines[at],
-      )[0] + text;
+  if (text !== undefined || tag !== undefined) {
+    const own = id.startsWith('AC') ? `\\[(?:${kinds.join('|')})\\] ` : `${ICON_PREFIX}\\[[a-z-]+\\] `;
+    const [, lead, old, rest] = new RegExp(`^( *- ${id} )((?:${id[0] === 'W' ? `${WORK_ICON} ` : own})?)(.*)$`).exec(
+      lines[at],
+    );
+    lines[at] = lead + (tag === undefined ? old : `[${tag}] `) + (text ?? rest);
+  }
   for (const [key, value] of [
     ['interface', iface],
     ['test', test],

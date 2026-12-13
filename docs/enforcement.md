@@ -42,7 +42,7 @@ The skills change the task file only through `lw.mjs`, so the tool owns numberin
 
 `lw.mjs mark <id> <state>` (a word after the state is refused) sets a slice to `todo`, `tested` or `passed`, and `lw.mjs mark W<n> todo|done` sets a work item.
 
-`lw.mjs edit <id>` (a word after the id is refused) replaces the text of a decision, assumption, criterion, slice or work item from stdin, or one sub-line with `--test` or `--interface`; given together, the wording and the sub-lines change in one call. Stdin with more than one non-blank line is refused, and so is `--test` or `--interface` on anything but an acceptance criterion.
+`lw.mjs edit <id>` (a word after the id is refused) replaces the text of a decision, assumption, criterion, slice or work item from stdin, or one sub-line with `--test` or `--interface`; given together, the wording and the sub-lines change in one call. Stdin with more than one non-blank line is refused, and so is `--test`, `--interface` or `--tag` on anything but an acceptance criterion. `--tag repro` or `--tag regression` swaps a criterion's kind tag in place, or adds it after the id when the line has none; it needs no stdin text and combines with new text and the sub-line flags in one call.
 
 `lw.mjs section <name> --set|--append` replaces or extends the body of a free-text section (Goal, Bug report, Root cause, Evidence, Notes for Done, Follow-ups and the others of the template) from stdin, and adds the heading with its icon, in the template's order, when it is missing. A word after the name is refused, and so is `--set` with no text.
 
