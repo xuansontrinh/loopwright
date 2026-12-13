@@ -25,6 +25,7 @@ import {
   contentEntries,
   fingerprint,
   flatTrees,
+  foldersLeftOut,
   gitTopLevel,
   loopwrightDir,
   loopwrightPath,
@@ -1362,8 +1363,18 @@ try {
       requireWorkingBranch();
       const names = (args, env) => gitOut(['-c', 'core.quotePath=false', 'diff', '--name-only', ...args], env);
       if (prepare) {
-        gitOut(['add', '-A']);
+        const leftOut = foldersLeftOut(cwd);
+        gitOut(['add', '-A', '--', ':/', ...leftOut.map((f) => `:(top,exclude,literal)${f.path}`)]);
         process.stdout.write(names(['--cached']) + '\n');
+        if (leftOut.length) {
+          const reason = (f) =>
+            f.kind === 'worktree'
+              ? 'a linked worktree of this repo'
+              : `a nested git repo that is not a submodule; run \`git submodule add\` for it to commit it`;
+          process.stdout.write(
+            `left out of the commit:\n${leftOut.map((f) => `${f.path}: ${reason(f)}`).join('\n')}\n`,
+          );
+        }
         break;
       }
       const message = readInput().trim();
