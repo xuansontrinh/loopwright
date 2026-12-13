@@ -1163,25 +1163,27 @@ try {
     }
     case 'edit': {
       const file = writerTarget('edit', rest);
-      const opts = {
-        interface: flag(rest, '--interface'),
-        test: flag(rest, '--test'),
-        tag: flag(rest, '--tag'),
-        slice: flag(rest, '--slice'),
-      };
+      const opts = Object.fromEntries(
+        ['interface', 'test', 'tag', 'slice', 'round', 'from'].map((name) => [name, flag(rest, `--${name}`)]),
+      );
+      const subLines = rest.indexOf('--sub-lines');
+      if (subLines !== -1) rest.splice(subLines, 1);
       refuseUnused(cmd, rest.slice(1));
       const lines = inputLines();
-      if (lines.length > 1) fail(`loopwright: edit takes one line of new text on stdin, got ${lines.length}`);
-      opts.text = lines[0];
-      if (
-        opts.text === undefined &&
-        opts.interface === undefined &&
-        opts.test === undefined &&
-        opts.tag === undefined &&
-        opts.slice === undefined
-      )
-        fail('loopwright: edit needs the new text on stdin, or --interface, --test, --tag or --slice');
-      editTask(file, (t) => editEntry(t, rest[0], opts));
+      if (subLines !== -1) opts.subLines = lines.map((l) => l.trim().replace(/^- /, ''));
+      else if (lines.length > 1) fail(`loopwright: edit takes one line of new text on stdin, got ${lines.length}`);
+      else opts.text = lines[0];
+      if (Object.values(opts).every((v) => v === undefined))
+        fail(
+          'loopwright: edit needs the new text on stdin, or --interface, --test, --tag, --slice, --sub-lines, --round or --from',
+        );
+      let id;
+      editTask(file, (t) => {
+        const edited = editEntry(t, rest[0], opts);
+        id = edited.id;
+        return edited.text;
+      });
+      if (id) out({ id });
       break;
     }
     case 'section': {

@@ -73,6 +73,7 @@ Once the outcome is known (after the user's undecided answers) and before the ve
 `<pass|fail> — <k> blocking, <m> undecided, <d> dropped — <key finding one-liners>; <skipped-pass notes>`
 On Claude Code, end the notes with the reviewer of each pass that ran, in order: `reviewers: blind Codex, second pass Claude (fallback: <reason>)`. A pass Codex failed names Claude with the reason, so a round where Codex ran one pass and Claude the other is recorded as it happened.
 Large tier: add `--scope S<k>` for a slice and `--scope whole` for the whole-branch review. A change review puts `changes only` in the notes part of its round line.
+A finding recorded under the wrong round moves with `node "{{LW_HOME}}/hooks/lw.mjs" edit U<k> --round <round> </dev/null` (`--from <round>` when it is not in the last round; it keeps its number when the target round does not use it and prints the id it ends up with); quotes of a renumbered finding in fix work items are fixed with `edit W<n>` using that id.
 
 ## After a pass
 

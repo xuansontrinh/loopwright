@@ -50,9 +50,9 @@ describe('edit --tag on an acceptance criterion', () => {
     refused(repo, ['edit', 'AC1', '--tag', 'bogus'], /edit AC1 --tag needs one of repro, regression/);
   });
 
-  it('refuses --tag on a decision', () => {
+  it('refuses --tag on a slice', () => {
     const { repo } = writerTask(BODY);
-    refused(repo, ['edit', 'D1', '--tag', 'asked'], /edit D1 does not take --tag/);
+    refused(repo, ['edit', 'S1', '--tag', 'asked'], /edit S1 does not take --tag/);
   });
 
   it('keeps the tag when only the wording changes', () => {
