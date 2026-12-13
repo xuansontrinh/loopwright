@@ -24,8 +24,8 @@ import {
   MAX_BUFFER,
   PROFILES,
   TASK_FILE_ICONS,
-  alternateObjects,
   fingerprint,
+  flatTrees,
   gitTopLevel,
   loopwrightDir,
   loopwrightPath,
@@ -37,7 +37,6 @@ import {
   settingValue,
   sha256File,
   statePath,
-  workingTree,
   worktreeId,
   writeFileAtomic,
   writeState,
@@ -722,7 +721,13 @@ function configOrDefault(command) {
   }
 }
 
-const gitOut = (args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+const gitOut = (args, env) =>
+  execFileSync('git', args, {
+    cwd,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+    env: { ...process.env, ...env },
+  }).trim();
 
 /** The worktree a task header names: `worktree: <path> (branch <name>)`. */
 function namedWorktree(header) {
@@ -1350,21 +1355,23 @@ try {
         rest.filter((a) => a !== '--prepare'),
       );
       requireWorkingBranch();
-      const names = (...args) => gitOut(['-c', 'core.quotePath=false', 'diff', '--name-only', ...args]);
+      const names = (args, env) => gitOut(['-c', 'core.quotePath=false', 'diff', '--name-only', ...args], env);
       if (prepare) {
         gitOut(['add', '-A']);
-        process.stdout.write(names('--cached') + '\n');
+        process.stdout.write(names(['--cached']) + '\n');
         break;
       }
       const message = readInput().trim();
       if (!message) fail('loopwright: commit requires the message on stdin');
-      if (!names('--cached')) fail('loopwright: commit has nothing in the index to commit; run commit --prepare first');
+      if (!names(['--cached']))
+        fail('loopwright: commit has nothing in the index to commit; run commit --prepare first');
       const { dir, id, state } = requireState();
-      const before = workingTree(cwd);
+      const before = flatTrees(cwd, [null]).trees[0];
       const r = spawnSync('git', ['commit', '-F', '-'], { cwd, encoding: 'utf8', input: message });
       if (r.status !== 0) fail(`loopwright: git commit failed\n${r.stdout}${r.stderr}`.trimEnd());
       // A hook that rewrote a file changed content after the review, so the files it touched are named.
-      const rewritten = names(before, workingTree(cwd));
+      const after = flatTrees(cwd, [null]);
+      const rewritten = names([before, after.trees[0]], { GIT_ALTERNATE_OBJECT_DIRECTORIES: after.alternates });
       const commit = gitOut(['rev-parse', 'HEAD']).slice(0, 7);
       note(state, 'commit', commit);
       writeState(dir, id, state);
@@ -1397,7 +1404,7 @@ try {
       state.verdict = { pass: result === 'pass', fingerprint: fingerprint(cwd, state.baseCommit), round };
       // The reviewed code as a git tree, so the next round can look only at what changed since (review-diff).
       try {
-        state.reviewed = { tree: workingTree(cwd), round };
+        state.reviewed = { tree: flatTrees(cwd, [null]).trees[0], round };
       } catch (err) {
         delete state.reviewed;
         process.stderr.write(
@@ -1412,20 +1419,24 @@ try {
       break;
     }
     case 'review-diff': {
-      const stat = rest.includes('--stat');
-      if (stat) rest.splice(rest.indexOf('--stat'), 1);
+      const [stat, base] = ['--stat', '--base'].map((flagName) => {
+        const at = rest.indexOf(flagName);
+        if (at !== -1) rest.splice(at, 1);
+        return at !== -1;
+      });
       refuseUnused(
         cmd,
         rest.filter((w) => w.startsWith('--')),
       );
       const { state } = requireState();
       const snapshot = usableSnapshot(state);
-      if (!snapshot) fail('loopwright: no reviewed snapshot; run a full review');
+      if (!base && !snapshot) fail('loopwright: no reviewed snapshot; run a full review');
       // Numstat, not stat: git cuts long paths to `...` when stdout is not a terminal, and the paths are reused.
       // Stdout streams straight through, so a large diff never fills a buffer. Paths are relative to the worktree root.
       // The working tree's objects go to a temporary folder, because a Codex reviewer's sandbox keeps `.git/objects` read-only.
       const objects = mkdtempSync(join(tmpdir(), 'lw-objects-'));
       try {
+        const { trees, alternates } = flatTrees(cwd, base ? [state.baseCommit, null] : [null], objects);
         execFileSync(
           'git',
           [
@@ -1440,15 +1451,14 @@ try {
             '--no-textconv',
             '--no-renames',
             ...(stat ? ['--numstat'] : []),
-            snapshot.tree,
-            workingTree(cwd, objects),
+            ...(base ? trees : [snapshot.tree, trees[0]]),
             '--',
             ...rest,
           ],
           {
             cwd: gitTopLevel(cwd),
             stdio: ['ignore', 'inherit', 'pipe'],
-            env: { ...process.env, GIT_ALTERNATE_OBJECT_DIRECTORIES: alternateObjects(objects) },
+            env: { ...process.env, GIT_ALTERNATE_OBJECT_DIRECTORIES: alternates },
           },
         );
       } finally {

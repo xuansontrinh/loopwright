@@ -10,9 +10,7 @@ const fix = reviewer.split('## Fix tasks')[1]!.split('\n## ')[0]!;
 
 describe('change review in the reviewer procedure', () => {
   it('lets the reviewer run review-diff', () => {
-    expect(reviewer).toContain(
-      'Use only `status`, `check-locks`, `fingerprint` and, in a change review, `review-diff`',
-    );
+    expect(reviewer).toContain('Use only `status`, `check-locks`, `fingerprint` and `review-diff`');
   });
 
   it('applies only when the caller asks, and sits before the fix-task rules', () => {

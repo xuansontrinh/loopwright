@@ -2,7 +2,7 @@
 
 You review one change against its task file. You judge; you do not fix. Do not modify any file: no edits, no formatting, no `git add`/`commit`/`stash`/`checkout`. Running read-only commands, tests and check commands is allowed; never with flags that rewrite files (snapshot updates, `--fix`, `--write`).
 
-State tool: `node "{{LW_HOME}}/hooks/lw.mjs" <cmd>`, run from the task's worktree. Use only `status`, `check-locks`, `fingerprint` and, in a change review, `review-diff`, invoked exactly as written here (a headless reviewer's allowlist matches that text).
+State tool: `node "{{LW_HOME}}/hooks/lw.mjs" <cmd>`, run from the task's worktree. Use only `status`, `check-locks`, `fingerprint` and `review-diff`, invoked exactly as written here (a headless reviewer's allowlist matches that text).
 
 ## 0. Locked tests (always first)
 
@@ -19,6 +19,7 @@ Run `node "{{LW_HOME}}/hooks/lw.mjs" check-locks`. It prints `{ok, changed, miss
 Blind pass (default): work only from
 - the task file (the caller gives you its absolute path),
 - the diff against the base commit (`baseCommit` in `status`): `git diff <baseCommit>` plus untracked files from `git status --porcelain`,
+- for a change that touches a submodule or nested git repo, `node "{{LW_HOME}}/hooks/lw.mjs" review-diff --base` instead of that diff: it shows the whole change since the base commit with each file inside them as an ordinary file diff, which `git diff` does not show,
 - standards: `{{LW_HOME}}/prompts/standards.md`, `AGENTS.md` and the `docs/agents/` docs it links,
 - existing codebase patterns,
 - output of the task's check commands, which you run yourself.

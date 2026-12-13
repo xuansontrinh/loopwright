@@ -3,12 +3,12 @@
 Five hooks (plain Node scripts, no dependencies) are wired by default on Claude Code, three elsewhere:
 
 - **Locked-test guard** (PreToolUse): during Build, blocks edit tools on locked test files.
-- **Stop gate** (Stop): in Build or Review, blocks finishing unless a passing verdict matches the current working-tree fingerprint. It blocks at most 3 times per stage, then lets the stop through with a warning, so it cannot deadlock a session. It stands down while the agent is waiting for your decision.
+- **Stop gate** (Stop): in Build or Review, blocks finishing unless a passing verdict matches the current working-tree fingerprint, a hash of the changed files' contents that also covers files inside submodules and nested git repos. It blocks at most 3 times per stage, then lets the stop through with a warning, so it cannot deadlock a session. It stands down while the agent is waiting for your decision.
 - **Context restore** (SessionStart after compaction): re-prints goal, stage, decisions and next step from the task file.
 - **Compaction instructions** (PreCompact, Claude Code only): while a task is active, tells compaction to keep the task file path, the stage, any open question, unresolved review findings and decisions not yet in the task file, and to re-read the task file afterwards.
 - **Question check** (PreToolUse on `AskUserQuestion`, Claude Code only): while a task is active, sends a question back for a rewrite when it names a task id with no plain description before it. See [Plain words in messages to you](#plain-words-in-messages-to-you).
 
-Each verdict also records the reviewed code as a git object in the repo's object store, so the next review round can see what changed. Nothing in your working tree, index or branches changes, and if git has cleaned the object up, the next round is a full review.
+Each verdict also records the reviewed code as a git object in the repo's object store, so the next review round can see what changed; files inside submodules and nested git repos are recorded as ordinary files under their path, and `lw.mjs review-diff --base` shows the whole change since the base commit the same way. Nothing in your working tree, index or branches changes, and if git has cleaned the object up, the next round is a full review.
 
 ## Plain words in messages to you
 
@@ -48,7 +48,7 @@ The skills change the task file only through `lw.mjs`, so the tool owns numberin
 
 `lw.mjs park` writes its follow-up line through the same writer, so it follows the same layout rule.
 
-The other `lw.mjs` commands refuse input they would ignore in the same way, with a message naming it, exit 1 and nothing written: a word after the ones a command takes (`stage`, `branch`, `verdict`, `brief`, `effort`, `adopt`, `keep-base`, `codex-review`, `commit`), any argument to a command that takes none (`dir`, `resume`, `status`, `done`, `config`, `fingerprint`, `check-locks`, `tasks`, `carry`), an unknown `--flag` in `accept-locks`. `park` and `worktree` take the title, and `await-user` and `reopen` the reason, as one quoted word and refuse a second word; `worktree --stub` refuses `--kind`; `review-diff` refuses a `--` word other than `--stat`; `brief` refuses `--tool` unless the role is `reviewer` and the value `claude`. The installer refuses extra words after its command, and `uninstall` refuses `--profile`, `--experimental`, `--no-hook` and `--no-symlink`. `commit --prepare`, `park` and `worktree --stub` never read stdin, so an open stdin does not hold them.
+The other `lw.mjs` commands refuse input they would ignore in the same way, with a message naming it, exit 1 and nothing written: a word after the ones a command takes (`stage`, `branch`, `verdict`, `brief`, `effort`, `adopt`, `keep-base`, `codex-review`, `commit`), any argument to a command that takes none (`dir`, `resume`, `status`, `done`, `config`, `fingerprint`, `check-locks`, `tasks`, `carry`), an unknown `--flag` in `accept-locks`. `park` and `worktree` take the title, and `await-user` and `reopen` the reason, as one quoted word and refuse a second word; `worktree --stub` refuses `--kind`; `review-diff` refuses a `--` word other than `--stat` and `--base`; `brief` refuses `--tool` unless the role is `reviewer` and the value `claude`. The installer refuses extra words after its command, and `uninstall` refuses `--profile`, `--experimental`, `--no-hook` and `--no-symlink`. `commit --prepare`, `park` and `worktree --stub` never read stdin, so an open stdin does not hold them.
 
 ## Going back after Build began
 

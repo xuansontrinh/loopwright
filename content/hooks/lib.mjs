@@ -2,11 +2,14 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
+  accessSync,
+  constants,
   copyFileSync,
   existsSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   readlinkSync,
   realpathSync,
@@ -17,7 +20,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { basename, delimiter, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /** Mirror of PROFILES in src/core/profiles.ts (a test pins them equal). */
@@ -179,88 +182,349 @@ export function sha256File(path) {
   return createHash('sha256').update(readFileSync(path)).digest('hex');
 }
 
+const GITLINK = '160000';
+const NO_ENTRY = { mode: '000000', oid: '' };
+
+/** Hash of a content manifest: one entry per path whose working-tree state differs from the base commit, each with the
+ * path, a kind (file, symlink, missing, dir, other) and a value (mode and git's blob id, or a link target). Submodules
+ * and nested repos are flattened into it under their path, compared against the commit the base recorded for them (all
+ * their files when it recorded none), so a commit inside one or a gitlink bump with the same content changes nothing. No
+ * diff text is hashed, so staging or committing a file never changes the hash. */
 export function fingerprint(cwd, baseCommit) {
-  const h = createHash('sha256');
   const top = gitTopLevel(cwd);
-  const run = (args) =>
-    execFileSync('git', ['-c', 'core.quotePath=false', ...args], {
-      cwd: top,
-      maxBuffer: MAX_BUFFER,
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
-  const diff = (...extra) =>
-    run([
-      'diff',
-      ...extra,
-      '--no-color',
-      '--no-ext-diff',
-      '--no-textconv',
-      '--no-renames',
-      '--no-relative',
-      '--src-prefix=a/',
-      '--dst-prefix=b/',
-      baseCommit,
-    ]);
-  // Files new since the base are hashed by content like untracked ones, so adding them to the index or committing
-  // them never changes the fingerprint.
-  h.update(diff('--binary', '--full-index', '--diff-filter=a'));
-  const added = diff('--name-only', '-z', '--diff-filter=A').toString().split('\0');
-  const others = run(['ls-files', '--others', '--exclude-standard', '-z']).toString().split('\0');
-  const files = [...new Set([...added, ...others])].filter(Boolean).sort();
-  for (const f of files) {
-    h.update(f + '\0');
-    try {
-      // Never follow or open anything but a regular file: a FIFO or device would block the hook.
-      const p = join(top, f);
-      const st = lstatSync(p);
-      if (st.isFile()) h.update(readFileSync(p));
-      else if (st.isSymbolicLink()) h.update('symlink\0' + readlinkSync(p));
-    } catch {
-      /* unreadable or vanished: path alone contributes */
-    }
-  }
+  const entries = [];
+  contentManifest(top, baseCommit, '', entries, { top, common: null });
+  const h = createHash('sha256');
+  for (const e of entries.sort()) h.update(e);
   return h.digest('hex');
 }
 
-/** A folder as one entry of GIT_ALTERNATE_OBJECT_DIRECTORIES, a path list split at ':' (';' on Windows) unless an entry is double-quoted. */
-export const alternateObjects = (folder) => JSON.stringify(folder);
+/** The paths of the checkout at `dir` that may differ from `base`: base against index, index against working tree,
+ * untracked paths and gitlinks. With no base (or none that is a commit) every indexed path is a candidate. `orHead`
+ * lets a base commit missing from the repo fall back to its own HEAD: a submodule's recorded commit can be absent. */
+function gatherChanges(dir, base, orHead) {
+  const run = (args, input) =>
+    execFileSync('git', ['-c', 'core.quotePath=false', ...args], {
+      cwd: dir,
+      maxBuffer: MAX_BUFFER,
+      input,
+      env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' },
+      stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
+    }).toString();
+  const candidates = new Set();
+  const nested = new Set(); // untracked folders git lists with a trailing slash: nested repos
+  const baseOf = new Map(); // path -> mode and id the base holds, for paths the index differs on
+  const index = new Map(); // path -> mode and id of the index entry
+  const droppedFromIndex = new Set(); // base paths the index no longer holds
+  // Raw diff output, "<:srcmode dstmode srcid dstid status>\0<path>\0" per path.
+  const parseRaw = (raw, onEntry) => {
+    const tokens = raw.split('\0');
+    for (let i = 0; i + 1 < tokens.length; i += 2) {
+      const [srcMode, , srcId, , status] = tokens[i].slice(1).split(' ');
+      onEntry(tokens[i + 1], { mode: srcMode, oid: srcId }, status);
+    }
+  };
+  const rev = base && orHead ? firstCommit(dir, [base, 'HEAD']) : base;
+  const haveBase = !!rev;
+  if (rev)
+    parseRaw(
+      run(['diff-index', '--cached', '--raw', '-z', '--no-renames', '--ignore-submodules=none', rev]),
+      (path, entry, status) => {
+        baseOf.set(path, entry);
+        if (status === 'D') droppedFromIndex.add(path);
+        candidates.add(path);
+      },
+    );
+  parseRaw(
+    run([
+      'diff',
+      '--raw',
+      '--no-abbrev',
+      '-z',
+      '--no-renames',
+      '--no-relative',
+      '--no-ext-diff',
+      '--ignore-submodules=all',
+    ]),
+    (path, entry) => {
+      candidates.add(path);
+      if (entry.mode !== '000000') index.set(path, entry);
+    },
+  );
+  // Untracked paths and gitlinks come out of one listing. With no base every indexed file is a candidate; otherwise
+  // the index lines are not split, only the gitlink ones.
+  const listing = '\0' + run(['ls-files', '-z', '-t', '-s', '-c', '-o', '--exclude-standard']);
+  const lineAt = (start) => {
+    const end = listing.indexOf('\0', start + 1);
+    return listing.slice(start + 1, end === -1 ? undefined : end);
+  };
+  const takeIndexLine = (line) => {
+    const rest = line.slice(2);
+    const tab = rest.indexOf('\t');
+    const [mode, oid] = rest.slice(0, tab).split(' ');
+    index.set(rest.slice(tab + 1), { mode, oid });
+    candidates.add(rest.slice(tab + 1));
+  };
+  const takeUntracked = (path) => (path.endsWith('/') ? nested.add(path.slice(0, -1)) : candidates.add(path));
+  if (!haveBase) {
+    for (const line of listing.split('\0')) {
+      if (line[0] === '?') takeUntracked(line.slice(2));
+      else if (line) takeIndexLine(line);
+    }
+  } else {
+    for (let at = listing.indexOf('\0? '); at !== -1; at = listing.indexOf('\0? ', at + 1))
+      takeUntracked(lineAt(at).slice(2));
+    for (let at = listing.indexOf(' 160000 '); at !== -1; at = listing.indexOf(' 160000 ', at + 1)) {
+      const lineStart = listing.lastIndexOf('\0', at);
+      if (at - lineStart === 2) takeIndexLine(lineAt(lineStart));
+    }
+  }
+  for (const path of nested) candidates.add(path);
+  return { run, candidates, baseOf, index, droppedFromIndex, haveBase };
+}
 
-/** Tree id of the working tree as it is now: the files in the user's index (force-added ignored files too) plus
- * untracked files that are not ignored, the same set the fingerprint covers. Built in a temporary index seeded from a
- * copy of the user's index (or HEAD when there is none), so the user's index and working tree are never written.
- * With `objects` (a writable folder), new objects go there and the repository's own are only read, for a caller whose
- * sandbox keeps `.git/objects` read-only; the tree id is then valid only with `objects` as an alternate. */
-export function workingTree(cwd, objects) {
+/** Lstat of a path of the checkout at `dir`; null when it is gone or sits under a symlinked or replaced folder: git
+ * treats it as gone, and nothing is read through the link. */
+function checkoutStat(dir) {
+  const realDirs = new Map();
+  const underRealDirs = (path) => {
+    for (let i = path.indexOf('/'); i !== -1; i = path.indexOf('/', i + 1)) {
+      const folder = path.slice(0, i);
+      if (!realDirs.has(folder)) realDirs.set(folder, !!lstatOrNull(join(dir, folder))?.isDirectory());
+      if (!realDirs.get(folder)) return false;
+    }
+    return true;
+  };
+  return (path) => (underRealDirs(path) ? lstatOrNull(join(dir, path)) : null);
+}
+
+/** What the folder `abs` is to its parent repo: 'repo' (a submodule or nested repo, hashed on its own), 'worktree' (a
+ * linked worktree of the parent's own repo, never part of its change), 'loose' (a gitlink whose folder has no repo: an
+ * uninitialized submodule, whose stray files still count) or null. */
+function subRepoKind(abs, gitlink, ctx) {
+  const dotGit = lstatOrNull(join(abs, '.git'));
+  if (!dotGit) return gitlink ? 'loose' : null;
+  return gitlink || !isLinkedWorktree(abs, dotGit, ctx) ? 'repo' : 'worktree';
+}
+
+function contentManifest(dir, base, prefix, out, ctx) {
+  const { run, candidates, baseOf, index, droppedFromIndex, haveBase } = gatherChanges(dir, base, !!prefix);
+  const baseEntry = (path) => (haveBase ? (baseOf.get(path) ?? index.get(path) ?? NO_ENTRY) : NO_ENTRY);
+
+  const put = (path, kind, value = '') => out.push(`${prefix}${path}\0${kind}\0${value}\0`);
+  const statOf = checkoutStat(dir);
+  // Where core.fileMode or core.symlinks is false the file system cannot tell an exec bit or a link: the base says.
+  let limits = null;
+  const fileMode = (st, b) => {
+    if (!limits) {
+      let config = '';
+      try {
+        config = run(['config', '--type=bool', '--get-regexp', '^core\\.(filemode|symlinks)$']);
+      } catch {
+        /* neither is set */
+      }
+      limits = { fileMode: /^core\.filemode false$/m.test(config), symlinks: /^core\.symlinks false$/m.test(config) };
+    }
+    if (limits.symlinks && b.mode === '120000') return b.mode;
+    if (limits.fileMode && (b.mode === '100644' || b.mode === '100755')) return b.mode;
+    return st.mode & 0o100 ? '100755' : '100644';
+  };
+  const toHash = [];
+  const subRepos = [];
+  const looseFolders = []; // folders of uninitialized submodules: files put into one anyway count
+  for (const path of candidates) {
+    const b = baseEntry(path);
+    const abs = join(dir, path);
+    const st = statOf(path);
+    // A base path the index dropped while something git would track again is still there changes the manifest, so
+    // `git rm --cached` breaks a passing review and adding the path back restores it.
+    if (
+      haveBase &&
+      droppedFromIndex.has(path) &&
+      st &&
+      (!st.isDirectory() || b.mode === GITLINK || lstatOrNull(join(abs, '.git')))
+    )
+      put(path, 'untracked');
+    if (!st) {
+      if (b.mode !== '000000') put(path, 'missing');
+    } else if (st.isSymbolicLink()) {
+      const target = readlinkSync(abs);
+      if (!(b.mode === '120000' && blobId(Buffer.from(target), b.oid) === b.oid)) put(path, 'symlink', target);
+    } else if (st.isFile()) {
+      toHash.push([path, b, fileMode(st, b)]);
+    } else if (st.isDirectory()) {
+      if (b.mode !== '000000' && b.mode !== GITLINK) put(path, 'dir'); // a file or symlink of the base is gone
+      const kind = subRepoKind(abs, index.get(path)?.mode === GITLINK, ctx);
+      if (kind === 'repo') subRepos.push([path, b.mode === GITLINK ? b.oid : null]);
+      else if (kind === 'loose') looseFolders.push(path);
+    } else put(path, 'other'); // never opened: a FIFO or device would block the hook
+  }
+  for (const folder of looseFolders)
+    for (const f of readdirSync(join(dir, folder), { recursive: true })) {
+      const path = `${folder}/${f.split('\\').join('/')}`;
+      const st = lstatOrNull(join(dir, path));
+      if (st?.isFile()) toHash.push([path, NO_ENTRY, fileMode(st, NO_ENTRY)]);
+      else if (st?.isSymbolicLink()) put(path, 'symlink', readlinkSync(join(dir, path)));
+      else if (st && !st.isDirectory()) put(path, 'other');
+    }
+  // One hash-object for every regular file gives git's own blob ids (clean filters, line endings), so an unchanged
+  // file matches the base. --stdin-paths reads one path per line, unquoting a leading '"' and dropping a trailing CR,
+  // and dies on a file it cannot open: such paths have their raw bytes hashed instead. A file nobody can read
+  // contributes its name only.
+  const readable = (path) => {
+    try {
+      accessSync(join(dir, path), constants.R_OK);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  const lineSafe = toHash.filter(([path]) => !/\n|\r$|^"/.test(path) && readable(path));
+  const ids = lineSafe.length
+    ? run(['hash-object', '--stdin-paths'], lineSafe.map(([path]) => path).join('\n') + '\n')
+        .trim()
+        .split('\n')
+    : [];
+  const idOf = new Map(lineSafe.map(([path], i) => [path, ids[i]]));
+  for (const [path, b, mode] of toHash) {
+    let oid = idOf.get(path);
+    if (!oid) {
+      try {
+        oid = blobId(readFileSync(join(dir, path)), b.oid);
+      } catch {
+        put(path, 'unreadable', mode);
+        continue;
+      }
+    }
+    if (!(b.mode === mode && b.oid === oid)) put(path, 'file', `${mode} ${oid}`);
+  }
+  for (const [path, recorded] of subRepos) contentManifest(join(dir, path), recorded, `${prefix}${path}/`, out, ctx);
+}
+
+function lstatOrNull(path) {
+  try {
+    return lstatSync(path);
+  } catch {
+    return null;
+  }
+}
+
+/** Git's blob id of `buf`, a sha256 one when `like` (an id of the same repo) has 64 hex digits. */
+function blobId(buf, like) {
+  const algorithm = like.length === 64 ? 'sha256' : 'sha1';
+  return createHash(algorithm).update(`blob ${buf.length}\0`).update(buf).digest('hex');
+}
+
+/** Whether `subDir` is another working tree of the checkout's own repo (a `.git` file, as in .claude/worktrees). Another session's work there is not part of this change. */
+function isLinkedWorktree(subDir, dotGit, ctx) {
+  if (!dotGit.isFile()) return false;
+  const common = (cwd) => resolve(git(cwd, ['rev-parse', '--path-format=absolute', '--git-common-dir']));
+  try {
+    ctx.common ??= common(ctx.top);
+    return common(subDir) === ctx.common;
+  } catch {
+    return false;
+  }
+}
+
+/** Folders as GIT_ALTERNATE_OBJECT_DIRECTORIES: a path list split at ':' (';' on Windows) unless an entry is double-quoted. */
+export const alternateObjects = (...folders) => folders.map((f) => JSON.stringify(f)).join(delimiter);
+
+/** Tree ids for the repo at `cwd`, one per entry of `revs`: the working tree as it is now for `null`, a commit's tree
+ * for a commit id. Each tree holds every submodule and nested repo as its own files under its path (for a commit: the
+ * commit each submodule recorded, or its HEAD when that is missing; a nested repo has no content there), so a diff of
+ * two trees shows file changes inside them. The working tree is the files in the user's index (force-added ignored
+ * files too) plus untracked files that are not ignored, the same set the fingerprint covers. Built in temporary
+ * indexes seeded from copies of the user's, so the user's indexes and working trees are never written.
+ * With `objects` (a writable folder), new objects go there and the repositories' own are only read, for a caller whose
+ * sandbox keeps `.git/objects` read-only. `alternates` is what a git command that reads the trees needs as
+ * GIT_ALTERNATE_OBJECT_DIRECTORIES: a submodule's unchanged blobs stay in its own object store. */
+export function flatTrees(cwd, revs, objects) {
   const top = gitTopLevel(cwd);
-  // A linked worktree's index lives under .git/worktrees/<name>/; git prints the path relative to `top`.
-  const userIndex = resolve(top, git(top, ['rev-parse', '--git-path', 'index']));
+  const ctx = { top, common: null, target: objects ?? objectsDir(top), dirs: new Set() };
+  const trees = revs.map((rev) => flatTree(top, rev, ctx));
+  return { trees, alternates: alternateObjects(ctx.target, ...ctx.dirs) };
+}
+
+// A linked worktree keeps its objects in the common git dir; git prints the path relative to `dir`.
+const objectsDir = (dir) => resolve(dir, git(dir, ['rev-parse', '--git-path', 'objects']));
+
+/** The first of `revs` that is a commit in the repo at `dir`, as a commit id; null when none is. */
+function firstCommit(dir, revs) {
+  for (const rev of revs.filter(Boolean)) {
+    try {
+      return git(dir, ['rev-parse', '--verify', '-q', `${rev}^{commit}`]);
+    } catch {
+      /* not a commit here: try the next */
+    }
+  }
+  return null;
+}
+
+function flatTree(dir, rev, ctx) {
+  const own = objectsDir(dir);
+  if (own !== ctx.target) ctx.dirs.add(own);
   const tmp = mkdtempSync(join(tmpdir(), 'lw-index-'));
   const index = join(tmp, 'index');
-  const objectEnv = objects
-    ? {
-        GIT_OBJECT_DIRECTORY: objects,
-        GIT_ALTERNATE_OBJECT_DIRECTORIES: alternateObjects(
-          resolve(top, git(top, ['rev-parse', '--git-path', 'objects'])),
-        ),
-      }
-    : {};
   const run = (args) =>
     execFileSync('git', args, {
-      cwd: top,
+      cwd: dir,
       encoding: 'utf8',
       maxBuffer: MAX_BUFFER,
       stdio: ['ignore', 'pipe', 'pipe'],
-      env: { ...process.env, ...objectEnv, GIT_INDEX_FILE: index },
+      env: {
+        ...process.env,
+        GIT_OBJECT_DIRECTORY: ctx.target,
+        GIT_ALTERNATE_OBJECT_DIRECTORIES: alternateObjects(...ctx.dirs),
+        GIT_INDEX_FILE: index,
+      },
     }).trim();
   try {
-    if (existsSync(userIndex)) {
-      copyFileSync(userIndex, index);
-      // Keep the source mtime: git trusts an entry's stat data unless the entry is as new as the index file
-      // (racy check), so a fresh mtime on the copy would hide a same-size edit made just after the entry was written.
-      const st = statSync(userIndex);
-      utimesSync(index, st.atime, st.mtime);
-    } else run(['read-tree', 'HEAD']);
-    run(['add', '-A']);
+    if (rev) run(['read-tree', rev]);
+    else {
+      const userIndex = resolve(dir, git(dir, ['rev-parse', '--git-path', 'index']));
+      if (existsSync(userIndex)) {
+        copyFileSync(userIndex, index);
+        // Keep the source mtime: git trusts an entry's stat data unless the entry is as new as the index file
+        // (racy check), so a fresh mtime on the copy would hide a same-size edit made just after the entry was written.
+        const st = statSync(userIndex);
+        utimesSync(index, st.atime, st.mtime);
+      } else if (firstCommit(dir, ['HEAD'])) run(['read-tree', 'HEAD']);
+    }
+
+    // Sub-repos: found the way the fingerprint finds them. In a commit's tree they are its gitlinks; in the working
+    // tree, any path that is a folder with a repo in it, whatever the index holds there.
+    const statOf = checkoutStat(dir);
+    const probes = []; // [path, is a gitlink, commit the tree records or null]
+    if (rev)
+      for (const line of run(['ls-files', '-z', '-s']).split('\0'))
+        if (line.startsWith(`${GITLINK} `)) probes.push([line.slice(line.indexOf('\t') + 1), true, line.split(' ')[1]]);
+    if (!rev) {
+      const { candidates, index: indexed } = gatherChanges(dir, null, false);
+      for (const path of candidates) probes.push([path, indexed.get(path)?.mode === GITLINK, null]);
+    }
+    const subRepos = [];
+    const dropped = []; // index entries that go: each sub-repo's
+    const loose = []; // gitlinks of uninitialized submodule folders that hold files: the files count instead
+    const outside = []; // paths `add` must skip: sub-repos, and linked worktrees of this repo
+    for (const [path, gitlink, recorded] of probes) {
+      if (!statOf(path)?.isDirectory()) continue;
+      const kind = subRepoKind(join(dir, path), gitlink, ctx);
+      if (kind === 'repo') {
+        subRepos.push([path, recorded]);
+        dropped.push(path);
+      }
+      if (kind === 'repo' || kind === 'worktree') outside.push(path);
+      else if (kind === 'loose' && !rev && readdirSync(join(dir, path)).length) loose.push(path);
+    }
+    if (loose.length) run(['update-index', '--force-remove', '--', ...loose]);
+    if (!rev) run(['add', '-A', '--', '.', ...outside.map((p) => `:(exclude,literal)${p}`)]);
+    if (dropped.length) run(['update-index', '--force-remove', '--', ...dropped]);
+    for (const [path, recorded] of subRepos) {
+      const subDir = join(dir, path);
+      const subRev = rev ? firstCommit(subDir, [recorded, 'HEAD']) : null;
+      if (!rev || subRev) run(['read-tree', `--prefix=${path}/`, flatTree(subDir, subRev, ctx)]);
+    }
     return run(['write-tree']);
   } finally {
     rmSync(tmp, { recursive: true, force: true });
