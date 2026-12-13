@@ -88,7 +88,7 @@ describe('content', () => {
     const s = JSON.parse(readContent('schemas/verdict.json'));
     expect(s).not.toHaveProperty('$schema');
     expect(s.type).toBe('object');
-    expect(s.required.sort()).toEqual(['blocking', 'droppedCount', 'pass', 'siblings', 'undecided']);
+    expect(s.required.sort()).toEqual(['approach', 'blocking', 'droppedCount', 'pass', 'siblings', 'undecided']);
     expect(s.additionalProperties).toBe(false);
     expect(s.properties.droppedCount).toEqual({ type: 'integer' });
     const f = s.$defs.Finding;

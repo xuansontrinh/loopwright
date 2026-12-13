@@ -112,11 +112,16 @@ flowchart TD
     second --> cross{"Headless cross-agent<br/>review set?"}
     cross -- "yes" --> xa["Headless review by the other CLI.<br/>A missing or failing CLI is skipped, never blocks"]
     cross -- "no" --> merge
-    xa --> merge["Merge verdicts: union of blocking,<br/>union of undecided, sum of dropped"]
+    xa --> merge["Merge verdicts: union of blocking,<br/>union of undecided, sum of dropped,<br/>advice: replan wins over patch"]
     merge --> b{"Blocking<br/>findings?"}
-    b -- "yes" --> cap{"Fix rounds used<br/>= cap?"}
+    b -- "yes" --> chk["Check each blocking finding:<br/>cited lines, proof, named decisions.<br/>One it doubts: you choose fix or dismiss"]
+    chk --> adv{"Advice replan, or the check<br/>says the approach is wrong?"}
+    adv -- "yes" --> goback{{"You choose: go back to Plan, or patch"}}
+    goback -- "back to Plan" --> replan(["Plan again, with a fresh<br/>fix-round budget"])
+    goback -- "patch" --> cap
+    adv -- "no" --> cap{"Fix rounds used<br/>= cap?"}
     cap -- "no" --> fail["Record verdict fail"] --> build(["Build fix round<br/>then Review round n+1"])
-    cap -- "yes" --> stop{{"Stop: you decide what to do<br/>with the blocking findings left"}}
+    cap -- "yes" --> stop{{"Stop: you decide what to do with the<br/>blocking findings left, or go back to Plan"}}
     b -- "no" --> u{"Undecided<br/>findings?"}
     u -- "yes" --> ask{{"Each one asked: fix or dismiss"}}
     ask -- "any fix" --> cap
@@ -124,6 +129,8 @@ flowchart TD
     u -- "no" --> pass["Record verdict pass<br/>bound to the working-tree fingerprint"]
     pass --> after(["Done, or the next slice if large"])
 ```
+
+Each verdict carries one piece of advice from the reviewer: patch the findings, or go back to Plan because they cannot be fixed without reworking the plan's approach, with a reason. In a later round the reviewer leans toward going back to Plan when a blocking finding repeats the place or kind of an earlier one. Before a fix round starts, loopwright checks each blocking finding itself against the code it cites, its proof and any decision it names, without running the tests. A finding it doubts is real comes to you as fix or dismiss, one at a time, and a dismissal is logged with your reason. When the advice is to go back to Plan, or the check says the approach is wrong, you choose between going back to Plan and patching; when both say patch, the fix round starts and the update states the advice.
 
 Round 1 of each scope (the task, a slice, the whole branch, or the first round after going back) is a full review: the reviewer sees the task file and the whole diff and nothing else. Later rounds review the changes since the last review, plus the code they touch, and confirm that the earlier findings are fixed. When loopwright cannot tell what changed (there is no record of the last review, or the earlier findings are no longer at hand), it runs a full review instead. The one-line result tells you when a round looked only at the changes.
 
@@ -153,7 +160,8 @@ Start a new session this way rather than typing `/model` inside the old one: `/m
 - The goal restatement and the effort profile before the scout, each high-impact question, the low-impact batch, the tier and settings proposal, and the final plan confirmation.
 - The keep-or-stub question: when an answer, or something Plan proposes itself, goes beyond the goal, you choose whether to keep it in this task or save it as a stub to plan later.
 - Tester `Uncovered` or `Needs` items, and implementer `Deviations`.
-- Each undecided review finding, and the fix-round cap being reached.
+- Each undecided review finding, each blocking finding loopwright doubts is real (fix or dismiss), and the fix-round cap being reached.
+- Blocking review findings that show the approach is wrong: when the reviewer advises it or loopwright's own check says so, you choose between going back to Plan and patching.
 - On a large task, the slice commit question after each slice review passes (commit the files added to git's index with the shown message, or not; an untracked nested git repo or a linked worktree of this repo is left out and named, with a `git submodule add` hint), then the slice boundary question while another slice remains.
 - A commit refused because the branch is not a working branch, at a slice or at Done: you choose a new branch (a suggested name you may change) or skip the commit.
 - A commit that fails, at a slice or at Done: git's error is shown and you choose retry, skip (the changes stay added to git's index and the task goes on) or commit it yourself.

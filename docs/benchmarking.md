@@ -46,6 +46,8 @@ Give the same answer at the same gate in both runs.
 | Moved branch (new commits on the upstream branch) | Pulled, leave them out |
 | New-branch question (commit refused on a blocked branch) | Skip |
 | Undecided review finding | Fix it |
+| Blocking finding Review doubts is real (fix or dismiss) | Fix it |
+| Blocking findings that show a wrong approach (go back to Plan, or patch) | Patch |
 | Fix-round cap reached | Stop the run and note it; do not compare it |
 | Done: `AGENTS.md` or docs proposals | Decline each |
 | Done: commit message and PR draft, and the commit question | Accept the draft; decline the commit |

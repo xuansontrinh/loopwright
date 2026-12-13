@@ -51,7 +51,14 @@ export const catalog = (...entries: CatalogEntry[]) =>
     }),
   });
 
-export const validVerdict = { pass: true, blocking: [], undecided: [], droppedCount: 0, siblings: [] };
+export const validVerdict = {
+  pass: true,
+  blocking: [],
+  undecided: [],
+  droppedCount: 0,
+  siblings: [],
+  approach: { advice: 'none', why: 'nothing blocks' },
+};
 
 // The fake answers from env vars: FAKE_DOCTOR_OUT/EXIT/SLEEP for `doctor`, FAKE_MODELS_OUT for `debug models`,
 // FAKE_EXEC_VERDICT/EXIT/HANG/PID_FILE for `exec`. Every call is appended to the calls log as one JSON line.

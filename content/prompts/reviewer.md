@@ -53,6 +53,7 @@ Second pass: only when the caller hands you the implementer's report. Verify eac
    - **Undecided** — high impact, not confirmed, but backed by proof. The user decides fix or dismiss.
    - Everything else (no proof, or impact below high) is dropped. Count it in `droppedCount`; do not describe it. `droppedCount` is a non-negative integer.
 7. **Verdict rule.** `pass` is true only when `blocking` and `undecided` are both empty. Undecided findings go to the user; only they can resolve them.
+8. **Approach advice.** Set `approach` once per verdict, not per finding. `advice` is `none` when `blocking` is empty. Otherwise it is `patch` (the findings can be fixed in place) or `replan` (the findings cannot be fixed without reworking the plan's approach, for example because they share one cause in the design), and `why` gives the reason in a sentence. With `none`, `why` says nothing blocks.
 
 ## Change review (round 2 or later)
 
@@ -62,7 +63,8 @@ Applies only when the caller says "Change review". The whole diff was reviewed i
 - Scope: the output of `node "{{LW_HOME}}/hooks/lw.mjs" review-diff` (the diff between the code as last reviewed and the working tree, new files included), plus the code those changed lines call or are called by. Read the task file as in a blind pass. Do not review again the parts of the diff against the base commit that `review-diff` does not show.
 - Each earlier Blocking finding: check that the change fixes it. Not fixed, or fixed only in appearance (the symptom hidden, the check weakened) → report it again as Blocking, with proof from the current code.
 - Each earlier Undecided finding: check whether it still applies. Still applies → report it again as Undecided, with its location updated. No longer applies → leave it out.
-- Then run Procedure steps 3 to 7 over the changed lines: anything the change introduced or broke, including in code it did not touch. Run the check commands.
+- Lean toward `replan` when a blocking finding repeats the place or kind of an earlier round's finding: patching has not held.
+- Then run Procedure steps 3 to 8 over the changed lines: anything the change introduced or broke, including in code it did not touch. Run the check commands.
 - If the `review-diff` output is cut off, run `review-diff --stat` and then `review-diff <path>` file by file, so every changed line is read.
 - If `review-diff` fails, do a full blind pass instead. A change is never passed on a diff you could not read.
 
@@ -90,8 +92,8 @@ If a high-impact candidate hinges on intent the task file does not settle, make 
 
 ## Output
 
-Output exactly one JSON object matching `{{LW_HOME}}/schemas/verdict.json`, with nothing before or after it: no prose, no code fence. `siblings` is always present: `[]` unless this is a fix task and you found siblings. Shape:
+Output exactly one JSON object matching `{{LW_HOME}}/schemas/verdict.json`, with nothing before or after it: no prose, no code fence. `siblings` is always present: `[]` unless this is a fix task and you found siblings. `approach` is always present. Shape:
 
 ```
-{"pass": false, "blocking": [{"location": "src/a.ts:42", "expectation": "AC2 empty input returns []", "proof": "npm test: a.test.ts 'empty input' expected [] got undefined", "impact": "high", "confidence": "high"}], "undecided": [], "droppedCount": 3, "siblings": []}
+{"pass": false, "blocking": [{"location": "src/a.ts:42", "expectation": "AC2 empty input returns []", "proof": "npm test: a.test.ts 'empty input' expected [] got undefined", "impact": "high", "confidence": "high"}], "undecided": [], "droppedCount": 3, "siblings": [], "approach": {"advice": "patch", "why": "the failure is one missed branch, not the design"}}
 ```
