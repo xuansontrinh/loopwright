@@ -466,6 +466,29 @@ function firstCommit(dir, revs) {
   return null;
 }
 
+/** The folders of the working tree at `dir` that hold a repo or sit as a gitlink: [path, is a gitlink, subRepoKind]. */
+function workTreeFolders(dir, ctx) {
+  const statOf = checkoutStat(dir);
+  const { candidates, index } = gatherChanges(dir, null, false);
+  const found = [];
+  for (const path of candidates) {
+    if (!statOf(path)?.isDirectory()) continue;
+    const gitlink = index.get(path)?.mode === GITLINK;
+    found.push([path, gitlink, subRepoKind(join(dir, path), gitlink, ctx)]);
+  }
+  return found;
+}
+
+/** The folders `git add -A` in the checkout of `cwd` must skip: untracked nested repos and linked worktrees of this
+ * repo, as `{ path, kind }` with kind 'repo' or 'worktree'. Registered submodules and gitlinks the index holds stay. */
+export function foldersLeftOut(cwd) {
+  const top = gitTopLevel(cwd);
+  const ctx = { top, common: null, target: null, dirs: new Set() };
+  return workTreeFolders(top, ctx)
+    .filter(([, gitlink, kind]) => !gitlink && (kind === 'repo' || kind === 'worktree'))
+    .map(([path, , kind]) => ({ path, kind }));
+}
+
 function flatTree(dir, rev, ctx) {
   const own = objectsDir(dir);
   if (own !== ctx.target) ctx.dirs.add(own);
@@ -500,21 +523,20 @@ function flatTree(dir, rev, ctx) {
     // Sub-repos: found the way the fingerprint finds them. In a commit's tree they are its gitlinks; in the working
     // tree, any path that is a folder with a repo in it, whatever the index holds there.
     const statOf = checkoutStat(dir);
-    const probes = []; // [path, is a gitlink, commit the tree records or null]
+    const probes = []; // [path, is a gitlink, commit the tree records or null, kind]
     if (rev)
       for (const line of run(['ls-files', '-z', '-s']).split('\0'))
-        if (line.startsWith(`${GITLINK} `)) probes.push([line.slice(line.indexOf('\t') + 1), true, line.split(' ')[1]]);
-    if (!rev) {
-      const { candidates, index: indexed } = gatherChanges(dir, null, false);
-      for (const path of candidates) probes.push([path, indexed.get(path)?.mode === GITLINK, null]);
-    }
+        if (line.startsWith(`${GITLINK} `)) {
+          const path = line.slice(line.indexOf('\t') + 1);
+          if (statOf(path)?.isDirectory())
+            probes.push([path, true, line.split(' ')[1], subRepoKind(join(dir, path), true, ctx)]);
+        }
+    if (!rev) for (const [path, gitlink, kind] of workTreeFolders(dir, ctx)) probes.push([path, gitlink, null, kind]);
     const subRepos = [];
     const dropped = []; // index entries that go: each sub-repo's
     const loose = []; // gitlinks of uninitialized submodule folders that hold files: the files count instead
     const outside = []; // paths `add` must skip: sub-repos, and linked worktrees of this repo
-    for (const [path, gitlink, recorded] of probes) {
-      if (!statOf(path)?.isDirectory()) continue;
-      const kind = subRepoKind(join(dir, path), gitlink, ctx);
+    for (const [path, , recorded, kind] of probes) {
       if (kind === 'repo') {
         subRepos.push([path, recorded]);
         dropped.push(path);

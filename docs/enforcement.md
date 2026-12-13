@@ -24,7 +24,7 @@ Limits:
 
 ## Code standards
 
-`lw.mjs commit --prepare` and `commit` refuse to commit unless the branch is a working branch, before anything is added to git's index; see [Where commits are made](configuration.md#where-commits-are-made). A refused commit offers a new working branch (`lw.mjs branch`) or skipping the commit.
+`lw.mjs commit --prepare` and `commit` refuse to commit unless the branch is a working branch, before anything is added to git's index; see [Where commits are made](configuration.md#where-commits-are-made). A refused commit offers a new working branch (`lw.mjs branch`) or skipping the commit. `commit --prepare` leaves out untracked nested git repos and linked worktrees of this repo, which git cannot share as plain files, and names them under `left out of the commit:` with the reason.
 
 Commit messages, PR descriptions and follow-up issue text follow `prompts/commit-and-pr.md`, which the Done and Review skills point to; like the standards, it is enforced by prompts, not by a hook.
 

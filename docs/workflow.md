@@ -154,7 +154,7 @@ Start a new session this way rather than typing `/model` inside the old one: `/m
 - The keep-or-stub question: when an answer, or something Plan proposes itself, goes beyond the goal, you choose whether to keep it in this task or save it as a stub to plan later.
 - Tester `Uncovered` or `Needs` items, and implementer `Deviations`.
 - Each undecided review finding, and the fix-round cap being reached.
-- On a large task, the slice commit question after each slice review passes (commit the files added to git's index with the shown message, or not), then the slice boundary question while another slice remains.
+- On a large task, the slice commit question after each slice review passes (commit the files added to git's index with the shown message, or not; an untracked nested git repo or a linked worktree of this repo is left out and named, with a `git submodule add` hint), then the slice boundary question while another slice remains.
 - A commit refused because the branch is not a working branch, at a slice or at Done: you choose a new branch (a suggested name you may change) or skip the commit.
 - A commit that fails, at a slice or at Done: git's error is shown and you choose retry, skip (the changes stay added to git's index and the task goes on) or commit it yourself.
 - New upstream commits found before Plan and Build (Build asks only when they touch the task's files or feature).
