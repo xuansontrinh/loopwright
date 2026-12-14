@@ -28,14 +28,14 @@ export const DEFAULT_CONFIG: LoopwrightConfig = {
       implementer: 'sonnet',
       reviewer: 'opus',
     },
-    codex: { scout: 'inherit', tester: 'inherit', implementer: 'inherit', reviewer: 'inherit' },
+    codex: { scout: 'inherit', tester: 'inherit', implementer: 'inherit', reviewer: 'astra' },
     junie: {
       scout: 'opus',
       tester: 'sonnet',
       implementer: 'sonnet',
       reviewer: 'gpt',
     },
-    crossAgentReviewer: { claude: 'opus', codex: 'gpt-6.2-astra' },
+    crossAgentReviewer: { claude: 'opus', codex: 'astra' },
   },
 };
 

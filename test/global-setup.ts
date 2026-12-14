@@ -1,6 +1,6 @@
-import { mkdtempSync, readdirSync, realpathSync, rmSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 
 const PREFIX = 'lw-test-run-';
 
@@ -36,5 +36,12 @@ export default function setup(): () => void {
   removeDeadRunRoots(base);
   const root = mkdtempSync(join(base, `${PREFIX}${process.pid}-`));
   for (const key of ['TMPDIR', 'TEMP', 'TMP']) process.env[key] = root;
+  // A codex that always fails comes first on PATH, so no test reaches the real one; tests that need a listing use their own PATH.
+  const bin = join(root, 'no-codex');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'codex'), '#!/bin/sh\nexit 1\n');
+  chmodSync(join(bin, 'codex'), 0o755);
+  writeFileSync(join(bin, 'codex.cmd'), '@exit /b 1\r\n');
+  process.env['PATH'] = `${bin}${delimiter}${process.env['PATH'] ?? ''}`;
   return () => remove(root);
 }

@@ -56,13 +56,14 @@ describe('Codex reviewer model in the docs', () => {
     .split('\n')
     .filter((l) => /astra/i.test(l));
 
-  it('names gpt-6.2-astra as the default model', () => {
-    expect(lines.some((l) => /gpt-6\.2-astra/.test(l) && /default/i.test(l))).toBe(true);
+  it('names astra as the default model', () => {
+    const entry = lines.filter((l) => l.startsWith('- `models.crossAgentReviewer.codex`'));
+    expect(entry.some((l) => /default is `astra`/.test(l))).toBe(true);
   });
 
-  it('explains the fallback to another astra model and then to the Claude reviewer', () => {
+  it('explains the fallback to the newest listed model of the family and then to the Claude reviewer', () => {
     const text = lines.join('\n');
-    expect(text).toMatch(/another astra|other astra|newest astra|astra model/i);
+    expect(text).toMatch(/another astra|other astra|newest astra|astra model|newest[^\n]*family/i);
     expect(text).toMatch(/fall ?back|falls? to|instead/i);
     expect(text).toMatch(/Claude/);
   });

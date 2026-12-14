@@ -16,14 +16,14 @@ export function createTempGitRepo(prefix = 'lw-'): string {
 export function runCli(
   cwd: string,
   args: string[],
-  opts: { home?: string; input?: string } = {},
+  opts: { home?: string; input?: string; env?: Record<string, string> } = {},
 ): { stdout: string; stderr: string; exitCode: number } {
   const home = opts.home ?? mkdtempSync(join(tmpdir(), 'lw-home-'));
   const r = spawnSync('node', [join(root, 'dist', 'cli.js'), ...args], {
     cwd,
     input: opts.input,
     encoding: 'utf8',
-    env: { ...process.env, NO_COLOR: '1', HOME: home, USERPROFILE: home },
+    env: { ...process.env, NO_COLOR: '1', HOME: home, USERPROFILE: home, ...opts.env },
   });
   return { stdout: r.stdout ?? '', stderr: r.stderr ?? '', exitCode: r.status ?? 1 };
 }

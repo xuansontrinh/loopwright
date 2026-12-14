@@ -35,16 +35,16 @@ export const doctor = (checks: Check[], overallStatus = 'ok') =>
 export const withStatus = (id: string, status: string) =>
   okChecks.map((c) => (c.id === id ? { ...c, status, summary: `${id} is ${status}` } : c));
 
-type CatalogEntry = string | { slug: string; levels?: string[] };
+type CatalogEntry = string | { slug: string; levels?: string[]; visibility?: 'list' | 'hide' };
 
 /** The shape `codex debug models` prints; an entry with `levels` lists them as supported_reasoning_levels. */
 export const catalog = (...entries: CatalogEntry[]) =>
   JSON.stringify({
     models: entries.map((e) => {
-      const { slug, levels } = typeof e === 'string' ? { slug: e, levels: undefined } : e;
+      const { slug, levels, visibility = 'list' } = typeof e === 'string' ? { slug: e } : e;
       return {
         slug,
-        visibility: 'list',
+        visibility,
         supported_in_api: true,
         ...(levels && { supported_reasoning_levels: levels.map((effort) => ({ effort, description: effort })) }),
       };
@@ -174,4 +174,12 @@ export function briefReviewer(
   const r = runLw(repo, ['brief', 'reviewer', ...(claudeTool ? ['--tool', 'claude'] : [])], undefined, env);
   expect(r.code).toBe(0);
   return JSON.parse(r.stdout);
+}
+
+/** `brief reviewer` for a repo whose codex answers doctor with healthy checks and `debug models` with `models`. */
+export function reviewerWithModels(codexModel: string, models: string, profile = 'balanced') {
+  const { PATH, calls } = codexEnv(true);
+  const env = { PATH, FAKE_DOCTOR_OUT: doctor(okChecks), FAKE_MODELS_OUT: models };
+  const { reviewer } = briefReviewer(startedRepo({ codexModel, profile }), env);
+  return { reviewer, debugCalls: readCalls(calls).filter((c) => c.argv[0] === 'debug') };
 }

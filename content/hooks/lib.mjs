@@ -1,5 +1,5 @@
 // Loopwright hook runtime library. Only node:* imports.
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
   accessSync,
@@ -94,6 +94,33 @@ export const CODEX_REVIEW_WAIT_NOTE =
   'A background Codex review (lw.mjs codex-review) is running: no user answer is pending. Resume when its completion notice arrives (run lw.mjs resume).';
 
 export const MAX_BUFFER = 1024 * 1024 * 1024;
+
+const versionOf = (slug) => (/\d+(?:\.\d+)*/.exec(slug)?.[0] ?? '0').split('.').map(Number);
+const newerFirst = (a, b) => {
+  const [x, y] = [versionOf(a.slug), versionOf(b.slug)];
+  for (let i = 0; i < Math.max(x.length, y.length); i++)
+    if ((x[i] ?? 0) !== (y[i] ?? 0)) return (y[i] ?? 0) - (x[i] ?? 0);
+  return 0;
+};
+
+/**
+ * The entry of `codex debug models` (`listed`, entries with a string slug) that `configured` names: a model slug
+ * listed exactly (hidden or not), else the newest visible model of a family. A name without a digit is a family
+ * (`astra` matches gpt-6.3-astra, not gpt-6.3-astral); a slug not listed falls back to the family named by its last
+ * digit-free dash part (gpt-6.9-sol: sol). Undefined when nothing matches.
+ */
+export function pickCodexModel(listed, configured) {
+  const exact = listed.find((m) => m.slug === configured);
+  if (exact) return exact;
+  const family = /\d/.test(configured)
+    ? configured
+        .split('-')
+        .filter((p) => !/\d/.test(p))
+        .at(-1)
+    : configured;
+  if (!family) return undefined;
+  return listed.filter((m) => m.visibility !== 'hide' && m.slug.split('-').includes(family)).sort(newerFirst)[0];
+}
 
 function git(cwd, args) {
   return execFileSync('git', args, { cwd, stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8' }).trim();
@@ -634,4 +661,54 @@ export function repoRelative(cwd, p, platform = process.platform) {
   const rel = relative(top, abs).split(sep).join('/');
   // Windows paths are case-insensitive: fold so Test/T.test.ts matches a locked test/t.test.ts.
   return platform === 'win32' ? rel.toLowerCase() : rel;
+}
+
+/** The codex file on PATH (with PATHEXT's extensions on Windows), or null. */
+function findCodex() {
+  const exts = process.platform === 'win32' ? (process.env.PATHEXT ?? '.EXE;.CMD').split(';') : [''];
+  for (const dir of (process.env.PATH ?? '').split(delimiter))
+    for (const ext of exts) if (existsSync(join(dir, `codex${ext}`))) return join(dir, `codex${ext}`);
+  return null;
+}
+
+/**
+ * [command, args, options] that start codex; throws with code ENOENT when it is not installed. An npm install exposes it
+ * on Windows as codex.cmd, which Node starts only through a shell:
+ * https://nodejs.org/api/child_process.html#spawning-bat-and-cmd-files-on-windows
+ * cmd.exe expands %name% even inside double quotes, so such an argument is refused there instead of quoted.
+ */
+export function codexCommand(args) {
+  if (process.platform !== 'win32') return ['codex', args, {}];
+  const file = findCodex();
+  if (!file) throw Object.assign(new Error('codex not found on PATH'), { code: 'ENOENT' });
+  if (!/\.(cmd|bat)$/i.test(file)) return [file, args, {}];
+  const percent = args.find((a) => a.includes('%'));
+  if (percent) throw new Error(`an argument for codex.cmd holds %, which cmd.exe would expand: ${percent}`);
+  return [`"${file}" ${args.map((a) => `"${a.replaceAll('"', '\\"')}"`).join(' ')}`, [], { shell: true }];
+}
+
+/** The entries with a string slug that `codex debug models` lists, as `{ models }`, or `{ why }` it failed. */
+export function listCodexModels(cwd) {
+  const r = codexSync(cwd, ['debug', 'models']);
+  if (r.error?.code === 'ENOENT') return { why: 'codex not found on PATH' };
+  if (r.error) return { why: `codex debug models failed: ${r.error.message}` };
+  if (r.status !== 0) return { why: `codex debug models failed (exit ${r.status ?? r.signal})` };
+  let models;
+  try {
+    models = JSON.parse(r.stdout ?? '').models;
+  } catch {
+    models = undefined;
+  }
+  if (!Array.isArray(models)) return { why: 'codex debug models did not print a model list' };
+  return { models: models.filter((m) => typeof m?.slug === 'string') };
+}
+
+/** A short codex call (`doctor`, `debug models`); `debug models` prints over 1 MB, past Node's default maxBuffer. */
+export function codexSync(cwd, args) {
+  try {
+    const [command, argv, shell] = codexCommand(args);
+    return spawnSync(command, argv, { ...shell, cwd, encoding: 'utf8', timeout: 30_000, maxBuffer: MAX_BUFFER });
+  } catch (error) {
+    return { error };
+  }
 }
