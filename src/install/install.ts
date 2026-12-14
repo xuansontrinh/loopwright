@@ -10,6 +10,7 @@ import { hookCommand, hookSpecs } from './hook-wiring.js';
 import { mergeClaudeHooks } from './claude-settings.js';
 import { removeJunieHooks, upsertJunieHooks } from './junie-config.js';
 import { MANAGED_HOOK_HINT } from './hook-wiring.js';
+import { codexModelResolver } from './codex-models.js';
 import { renderCodexHookBlock, upsertCodexBlock } from './codex-config.js';
 import { applyLink, SymlinkUnavailableError, type LinkAction } from './symlink.js';
 import { pruneEmptyDirs, pruneStops } from '../utils/fs.js';
@@ -83,6 +84,14 @@ export function planWiring(targets: Targets, opts: CommandOptions): WiringPlan[]
   return plans;
 }
 
+/** One codex resolver for a run that installs twice (preview, then apply): codex is asked and warned about once. */
+export const newCodexResolver = (targets: Targets, config: LoopwrightConfig) =>
+  codexModelResolver(
+    targets.root,
+    Object.values(config.models.codex).filter((v): v is string => typeof v === 'string'),
+    (role, why) => log.warn(`Codex ${role} agent gets no model line: ${why}`),
+  );
+
 /** Install every file under content/ plus agents and hook wiring. Returns whether anything changed. */
 export async function installAll(
   targets: Targets,
@@ -90,6 +99,7 @@ export async function installAll(
   config: LoopwrightConfig,
   opts: CommandOptions,
   link: LinkAction = 'skip',
+  resolveCodex = newCodexResolver(targets, config),
 ): Promise<boolean> {
   const wiring = planWiring(targets, opts);
   let changed = false;
@@ -119,9 +129,10 @@ export async function installAll(
       join(targets.claudeAgentsDir, `${src.name}.md`),
       renderClaudeAgent(src, config.models.claude[role] ?? 'inherit', config.models.claude.effort?.[role]),
     );
+    const codex = resolveCodex(role, config.models.codex[role] ?? 'inherit');
     await put(
       join(targets.codexAgentsDir, `${src.name}.toml`),
-      renderCodexAgent(src, config.models.codex[role] ?? 'inherit', config.models.codex.effort?.[role]),
+      renderCodexAgent(src, codex.model ?? 'inherit', config.models.codex.effort?.[role]),
     );
     await put(
       join(targets.junieAgentsDir, `${src.name}.md`),

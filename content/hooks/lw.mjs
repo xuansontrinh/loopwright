@@ -12,14 +12,13 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { basename, delimiter, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { isatty } from 'node:tty';
 import { fileURLToPath } from 'node:url';
 import {
   CODEX_REVIEW_WAIT,
   ICON_PREFIX,
-  MAX_BUFFER,
   PROFILES,
   TASK_FILE_ICONS,
   contentEntries,
@@ -31,6 +30,10 @@ import {
   loopwrightPath,
   mainLoopwrightPath,
   mainWorktreeRoot,
+  codexCommand,
+  codexSync,
+  listCodexModels,
+  pickCodexModel,
   readState,
   realpathLoose,
   repoRelative,
@@ -193,43 +196,9 @@ function effortFor(role, badProfile = fail, flagged) {
 // https://developers.openai.com/codex/config-reference (model_reasoning_effort, shell_environment_policy.exclude).
 const IS_WINDOWS = process.platform === 'win32';
 
-/** The codex file on PATH (with PATHEXT's extensions on Windows), or null. */
-function findCodex() {
-  const exts = IS_WINDOWS ? (process.env.PATHEXT ?? '.EXE;.CMD').split(';') : [''];
-  for (const dir of (process.env.PATH ?? '').split(delimiter))
-    for (const ext of exts) if (existsSync(join(dir, `codex${ext}`))) return join(dir, `codex${ext}`);
-  return null;
-}
-
-/**
- * [command, args, options] that start codex; throws with code ENOENT when it is not installed. An npm install exposes it
- * on Windows as codex.cmd, which Node starts only through a shell:
- * https://nodejs.org/api/child_process.html#spawning-bat-and-cmd-files-on-windows
- * cmd.exe expands %name% even inside double quotes, so such an argument is refused there instead of quoted.
- */
-function codexCommand(args) {
-  if (!IS_WINDOWS) return ['codex', args, {}];
-  const file = findCodex();
-  if (!file) throw Object.assign(new Error('codex not found on PATH'), { code: 'ENOENT' });
-  if (!/\.(cmd|bat)$/i.test(file)) return [file, args, {}];
-  const percent = args.find((a) => a.includes('%'));
-  if (percent) throw new Error(`an argument for codex.cmd holds %, which cmd.exe would expand: ${percent}`);
-  return [`"${file}" ${args.map((a) => `"${a.replaceAll('"', '\\"')}"`).join(' ')}`, [], { shell: true }];
-}
-
-/** A short codex call (`doctor`, `debug models`); `debug models` prints over 1 MB, past Node's default maxBuffer. */
-function codexSync(args) {
-  try {
-    const [command, argv, shell] = codexCommand(args);
-    return spawnSync(command, argv, { ...shell, cwd, encoding: 'utf8', timeout: 30_000, maxBuffer: MAX_BUFFER });
-  } catch (error) {
-    return { error };
-  }
-}
-
 /** Why Codex cannot be the reviewer right now, or null when `codex doctor` shows credentials and the provider fine. */
 function codexNotReady() {
-  const r = codexSync(['doctor', '--json']);
+  const r = codexSync(cwd, ['doctor', '--json']);
   if (r.error?.code === 'ENOENT') return 'codex not found on PATH';
   if (r.error?.code === 'ETIMEDOUT') return 'codex doctor timed out after 30 seconds';
   if (r.error) return `codex doctor failed: ${r.error.message}`;
@@ -248,36 +217,18 @@ function codexNotReady() {
 }
 
 const CODEX_EFFORTS = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'];
-const versionOf = (slug) => (/\d+(?:\.\d+)*/.exec(slug)?.[0] ?? '0').split('.').map(Number);
-const newerFirst = (a, b) => {
-  const [x, y] = [versionOf(a.slug), versionOf(b.slug)];
-  for (let i = 0; i < Math.max(x.length, y.length); i++)
-    if ((x[i] ?? 0) !== (y[i] ?? 0)) return (y[i] ?? 0) - (x[i] ?? 0);
-  return 0;
-};
-
 /**
  * The Codex model and reasoning effort for the reviewer, or `why` it cannot review: the configured model when
- * `codex debug models` lists it, else the newest astra model; the profile's effort, else the nearest lower one the
+ * `codex debug models` lists it, else the newest listed model of its family (a family name such as `astra` picks the newest); the profile's effort, else the nearest lower one the
  * model supports. `inherit` keeps Codex's own model and checks nothing.
  */
 function codexSettings(configured, profileEffort) {
   const wanted = profileEffort === 'max' ? 'xhigh' : profileEffort;
   if (configured === 'inherit') return { effort: wanted };
-  const r = codexSync(['debug', 'models']);
-  if (r.error || r.status !== 0)
-    return { why: `codex debug models failed: ${r.error?.message ?? `exit ${r.status ?? r.signal}`}` };
-  let models;
-  try {
-    models = JSON.parse(r.stdout).models;
-  } catch {
-    models = undefined;
-  }
-  if (!Array.isArray(models)) return { why: 'codex debug models did not print a model list' };
-  const listed = models.filter((m) => typeof m?.slug === 'string');
-  const chosen =
-    listed.find((m) => m.slug === configured) ?? listed.filter((m) => m.slug.includes('astra')).sort(newerFirst)[0];
-  if (!chosen) return { why: `codex lists no astra model (configured: ${configured})` };
+  const { models: listed, why } = listCodexModels(cwd);
+  if (why) return { why };
+  const chosen = pickCodexModel(listed, configured);
+  if (!chosen) return { why: `codex lists no model for ${configured}` };
   const levels = (Array.isArray(chosen.supported_reasoning_levels) ? chosen.supported_reasoning_levels : [])
     .map((l) => CODEX_EFFORTS.indexOf(l?.effort))
     .filter((i) => i !== -1)

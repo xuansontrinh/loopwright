@@ -14,7 +14,7 @@
       "scout": "inherit",
       "tester": "inherit",
       "implementer": "inherit",
-      "reviewer": "inherit"
+      "reviewer": "astra"
     },
     "junie": {
       "scout": "opus",
@@ -24,7 +24,7 @@
     },
     "crossAgentReviewer": {
       "claude": "opus",
-      "codex": "gpt-6.2-astra"
+      "codex": "astra"
     }
   }
 }

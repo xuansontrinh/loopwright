@@ -6,15 +6,15 @@ import { createTempGitRepo, readContent, readJson, runCli } from './helpers.js';
 import { makeRepo, runLw } from './hooks/helpers.js';
 
 describe('crossAgentReview default', () => {
-  it('is codex with gpt-6.2-astra as the Codex reviewer model in DEFAULT_CONFIG', () => {
+  it('is codex with astra as the Codex reviewer model in DEFAULT_CONFIG', () => {
     expect(DEFAULT_CONFIG.crossAgentReview).toBe('codex');
-    expect(DEFAULT_CONFIG.models.crossAgentReviewer.codex).toBe('gpt-6.2-astra');
+    expect(DEFAULT_CONFIG.models.crossAgentReviewer.codex).toBe('astra');
   });
 
   it('is codex in the default config a fresh task start writes', () => {
     const config = JSON.parse(readContent('hooks/default-config.json'));
     expect(config.crossAgentReview).toBe('codex');
-    expect(config.models.crossAgentReviewer.codex).toBe('gpt-6.2-astra');
+    expect(config.models.crossAgentReviewer.codex).toBe('astra');
   });
 
   it('is written to config.json by a fresh install', () => {
@@ -22,7 +22,7 @@ describe('crossAgentReview default', () => {
     expect(runCli(repo, ['init']).exitCode).toBe(0);
     const config = readJson(join(repo, '.loopwright/config.json'));
     expect(config.crossAgentReview).toBe('codex');
-    expect(config.models.crossAgentReviewer.codex).toBe('gpt-6.2-astra');
+    expect(config.models.crossAgentReviewer.codex).toBe('astra');
   });
 
   it('counts as codex in brief when config.json has no crossAgentReview', () => {

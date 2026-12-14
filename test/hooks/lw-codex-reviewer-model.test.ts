@@ -1,12 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { briefReviewer, catalog, codexEnv, doctor, okChecks, readCalls, startedRepo } from './fake-codex.js';
-
-function modelFor(configured: string, models: string, profile = 'balanced') {
-  const { PATH, calls } = codexEnv(true);
-  const env = { PATH, FAKE_DOCTOR_OUT: doctor(okChecks), FAKE_MODELS_OUT: models };
-  const b = briefReviewer(startedRepo({ codexModel: configured, profile }), env);
-  return { reviewer: b.reviewer, debugCalls: readCalls(calls).filter((c) => c.argv[0] === 'debug') };
-}
+import { catalog, reviewerWithModels as modelFor } from './fake-codex.js';
 
 describe.skipIf(process.platform === 'win32')('brief reviewer model', () => {
   it('is the configured model when codex lists it', () => {
