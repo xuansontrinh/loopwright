@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { runLw } from './helpers.js';
-import { headingsOf, refused, sectionOf, taskText, write } from './lw-write-helpers.js';
+import { headingsOf, sectionOf, taskText, write } from './lw-write-helpers.js';
 import { WORK_ITEMS_HEADING, flatTask, slicedTask } from './work-items-fixtures.js';
 
 const addItem = (repo: string, text: string, ...flags: string[]) => write(repo, ['add', 'work-item', ...flags], text);

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, it } from 'vitest';
 import { refused } from './lw-write-helpers.js';
 import { flatTask } from './work-items-fixtures.js';
 

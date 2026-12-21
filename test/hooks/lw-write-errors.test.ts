@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { runLw } from './helpers.js';
-import { refused, write, writerTask } from './lw-write-helpers.js';
+import { refused, writerTask } from './lw-write-helpers.js';
 
 describe('writer command refusals', () => {
   it('add decision refuses a missing or unknown tag', () => {
