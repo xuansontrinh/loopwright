@@ -106,6 +106,7 @@ Codex and Junie CLI support is work in progress.
 - [Configuration](docs/configuration.md): models, fix rounds, cross-agent review, effort profiles (`lean`, `balanced`, `thorough`, `deep`; set with `--profile`), experimental features.
 - [Workflow in detail](docs/workflow.md): the full flow with charts: slices, the Plan and Review stages, and where it waits for you.
 - [Enforcement and its limits](docs/enforcement.md): what the hooks block, and what they cannot.
+- [Start a role from another tool](docs/headless-launch.md): the permission rules for running one role headless with `claude -p --agent`, and how to see denied calls.
 - [Dogfood checklist](docs/dogfood-checklist.md): a manual end-to-end test run.
 
 ## Contributing

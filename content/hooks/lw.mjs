@@ -1925,10 +1925,16 @@ try {
       out(state);
       break;
     }
-    default:
-      fail(
-        'loopwright: usage: lw.mjs <dir|start|set|add|mark|edit|section|stage|reopen|lock|unlock|check-locks|accept-locks|keep-base|fingerprint|codex-review|commit|branch|verdict|review-diff|await-user|resume|park|explore|status|config|brief|tasks|adopt|worktree|carry|effort|done>',
-      );
+    default: {
+      const usage =
+        'loopwright: usage: lw.mjs <dir|start|set|add|mark|edit|section|stage|reopen|lock|unlock|check-locks|accept-locks|keep-base|fingerprint|codex-review|commit|branch|verdict|review-diff|await-user|resume|park|explore|status|config|brief|tasks|adopt|worktree|carry|effort|done>';
+      if (cmd === '--help' || cmd === '-h') {
+        refuseUnused(cmd, rest);
+        process.stdout.write(usage + '\n');
+        break;
+      }
+      fail(usage);
+    }
   }
 } catch (err) {
   fail(`loopwright: ${err instanceof Error ? err.message : String(err)}`);

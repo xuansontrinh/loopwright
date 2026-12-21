@@ -1,0 +1,151 @@
+# Start a loopwright role from another tool
+
+Another tool or script can start one loopwright role (`loopwright-scout`, `loopwright-tester`, `loopwright-implementer` or `loopwright-reviewer`) as a headless Claude Code session with `claude -p --agent`. A headless session cannot ask you to approve a command, so it denies every call that no rule allows. A role that is started without its rules cannot run the formatter, lock its tests or record a work item. The launches below were run for real on Claude Code 2.1.353.
+
+This page shows the rules each role needs, how to check them before a real launch, and how to see what was denied. The roles themselves are described in [Workflow in detail](workflow.md); what stops a role from editing locked tests is described in [Enforcement and its limits](enforcement.md).
+
+## Launch a role
+
+Requirements: Claude Code, loopwright installed (the role files in `.claude/agents/`), an active task, and a shell that runs `bash`.
+
+1. Go to the worktree root and name the state tool once. The locked tests and the task file are found from the root, so start every launch there. A global install keeps the state tool in your home folder; a repo-mode install keeps it in the repo, so use only the `LW` line for your install. The JSON output of each launch goes to a folder outside the working tree, so it never becomes part of the change that is reviewed and committed:
+
+   ```bash
+   ROOT=$(git rev-parse --show-toplevel) && cd "$ROOT" || exit 1
+   LW="$HOME/.config/loopwright/hooks/lw.mjs"   # global install
+   # LW=".agents/loopwright/hooks/lw.mjs"       # repo-mode install: use this line instead
+   OUT=$(mktemp -d)
+   ```
+
+2. Set the stage the role works in. No role changes the stage itself, so the caller does it before the launch:
+
+   ```bash
+   node "$LW" stage test    # before the tester; `stage build` before the implementer
+   ```
+
+3. Run the [preflight](#try-a-read-only-preflight-first) with the role's rules.
+4. Run the role's launch from [Rules per role](#rules-per-role), with the task file path in the prompt:
+
+   ```bash
+   PROMPT="Task file: $ROOT/.loopwright/$(node "$LW" status | node -pe 'JSON.parse(require("fs").readFileSync(0, "utf8")).task'). Read and list files with Read, Grep and Glob, never with cat, ls or head. Run git in the current folder without -C. Run each command on its own, without pipes or ;."
+   ```
+
+5. [Read the denied calls](#read-the-denied-calls) in the JSON output, and change the rules when one is a command the role needs.
+
+Every launch keeps the hooks on. The locked-test guard applies to the role, and the stop gate stands down for these four roles so the run ends with its report.
+
+### Try a read-only preflight first
+
+A short run with the role's own rules that runs only `dir`, `status` and `check-locks`. It changes nothing. Run the role's launch from [Rules per role](#rules-per-role) with this prompt:
+
+```bash
+PROMPT=$(cat <<EOF
+This is a permission check the caller set up on purpose. Run these three commands, one command per line, and nothing else. Then show what each one printed.
+node "$LW" dir
+node "$LW" status
+node "$LW" check-locks
+EOF
+)
+```
+
+Start the role for real only when the preflight passes: no call was [denied](#read-the-denied-calls), and the result shows the output of all three commands. A role can answer without running them. Otherwise, fix the rule for any denied call and run the preflight again. Read the result text with:
+
+```bash
+node -pe 'JSON.parse(require("fs").readFileSync(0, "utf8")).result' < "$OUT/run.json"
+```
+
+### Read the denied calls
+
+Each launch asks for `--output-format json`. The result lists every refused call under `permission_denials`; an empty list means nothing was refused:
+
+```bash
+node -pe 'JSON.stringify(JSON.parse(require("fs").readFileSync(0, "utf8")).permission_denials, null, 2)' < "$OUT/run.json"
+```
+
+A rule matches the exact text of the command. Give one command per line, with no trailing punctuation: `check-locks .` is refused by the state tool and does not match the `check-locks` rule, so the call is denied.
+
+## Rules per role
+
+Each launch writes its JSON output to `$OUT/run.json`. Rules that take arguments end in `:*`, which allows the command followed by anything. Every state tool command is allowed in two forms, quoted and unquoted, because an agent may type the path either way; the single quotes around the quoted rules close around `$LW` so that the shell inserts the path. Each launch therefore runs in a subshell that splits only at line ends and does not expand wildcards, so a space in the state tool path does not cut a quoted rule in two. The check commands are the example repo's: replace `npm run format:check`, `npm run typecheck`, `npm test` and `npx vitest run` (one test file) with the commands from your task file's `checks` line and your test runner.
+
+### scout
+
+Read-only. It reads files, reads git history and runs the repo's test commands. Add `WebSearch` and `WebFetch` only when the goal needs the web.
+
+```bash
+( IFS=$'\n'; set -f
+claude -p --agent loopwright-scout --output-format json \
+  --allowedTools "Read" "Grep" "Glob" \
+  'Bash(node "'$LW'" dir)' "Bash(node $LW dir)" \
+  'Bash(node "'$LW'" status)' "Bash(node $LW status)" \
+  'Bash(node "'$LW'" check-locks)' "Bash(node $LW check-locks)" \
+  "Bash(git diff:*)" "Bash(git status:*)" "Bash(git log:*)" "Bash(git show:*)" "Bash(git blame:*)" \
+  "Bash(npm test:*)" "Bash(npx vitest run:*)" \
+  --disallowedTools "Edit" "Write" "MultiEdit" "NotebookEdit" \
+  -- "$PROMPT" < /dev/null > "$OUT/run.json" )
+```
+
+### tester
+
+Edits and writes test files, runs the checks and the formatter, then locks the tests. `lock` and `unlock` work only in the Test stage.
+
+```bash
+( IFS=$'\n'; set -f
+claude -p --agent loopwright-tester --output-format json \
+  --allowedTools "Read" "Grep" "Glob" "Edit" "Write" \
+  'Bash(node "'$LW'" dir)' "Bash(node $LW dir)" \
+  'Bash(node "'$LW'" status)' "Bash(node $LW status)" \
+  'Bash(node "'$LW'" check-locks)' "Bash(node $LW check-locks)" \
+  'Bash(node "'$LW'" lock:*)' "Bash(node $LW lock:*)" \
+  'Bash(node "'$LW'" unlock:*)' "Bash(node $LW unlock:*)" \
+  "Bash(git diff:*)" "Bash(git status:*)" "Bash(git log:*)" \
+  "Bash(npm run format:check)" "Bash(npm run format)" "Bash(npm run typecheck)" "Bash(npm test:*)" "Bash(npx vitest run:*)" \
+  -- "$PROMPT" < /dev/null > "$OUT/run.json" )
+```
+
+### implementer
+
+Edits source and its own tests, runs the checks, and records work items. It is never allowed `lock`, `unlock`, `stage` or `reopen`, and it gets one deny rule for each locked test, so it cannot edit or overwrite one even when the hooks are off or not installed (the `Edit` rule also stops `Write` on that path). The locked tests come from `lockedTests` in `status`, as paths relative to the worktree root, and a deny rule beats an allow rule. Each path stays one rule, even with a space in it. A task with no locked tests, such as a small one, gets no deny rule; the launch stops only when `status` fails or its locked tests cannot be read:
+
+```bash
+STATUS=$(node "$LW" status) || exit 1
+LOCKED=$(printf '%s' "$STATUS" | node -e 'for (const t of JSON.parse(require("fs").readFileSync(0, "utf8")).lockedTests) console.log(process.argv[1] + "/" + t.path)' "${ROOT#/}") || exit 1
+
+( IFS=$'\n'; set -f
+DENY=()
+[ -z "$LOCKED" ] || DENY=(--disallowedTools $(printf 'Edit(//%s)\n' $LOCKED))
+claude -p --agent loopwright-implementer --output-format json \
+  --allowedTools "Read" "Grep" "Glob" "Edit" "Write" "MultiEdit" \
+  'Bash(node "'$LW'" dir)' "Bash(node $LW dir)" \
+  'Bash(node "'$LW'" status)' "Bash(node $LW status)" \
+  'Bash(node "'$LW'" check-locks)' "Bash(node $LW check-locks)" \
+  'Bash(node "'$LW'" mark:*)' "Bash(node $LW mark:*)" \
+  'Bash(node "'$LW'" add work-item:*)' "Bash(node $LW add work-item:*)" \
+  'Bash(node "'$LW'" edit:*)' "Bash(node $LW edit:*)" \
+  "Bash(git diff:*)" "Bash(git status:*)" "Bash(git log:*)" "Bash(git ls-files:*)" \
+  "Bash(npm run format:check)" "Bash(npm run typecheck)" "Bash(npm test:*)" "Bash(npx vitest run:*)" \
+  "${DENY[@]}" \
+  -- "$PROMPT" < /dev/null > "$OUT/run.json" )
+```
+
+The deny rules start with `//`, which Claude Code reads as an absolute path from the filesystem root. The subshell keeps a locked test path with a space in one deny rule too. `exit 1` stops a script; in an interactive shell, stop by hand when one of those two lines fails.
+
+### reviewer
+
+Judges the change and returns a verdict in the JSON of `schemas/verdict.json`. Every file edit tool is denied. `review-diff` takes arguments (`--base`, `--stat`, paths), so its rule is a prefix rule.
+
+```bash
+( IFS=$'\n'; set -f
+claude -p --agent loopwright-reviewer --output-format json \
+  --json-schema "$(cat "$(dirname "$LW")/../schemas/verdict.json")" \
+  --allowedTools "Read" "Grep" "Glob" \
+  'Bash(node "'$LW'" dir)' "Bash(node $LW dir)" \
+  'Bash(node "'$LW'" status)' "Bash(node $LW status)" \
+  'Bash(node "'$LW'" check-locks)' "Bash(node $LW check-locks)" \
+  'Bash(node "'$LW'" fingerprint)' "Bash(node $LW fingerprint)" \
+  'Bash(node "'$LW'" review-diff:*)' "Bash(node $LW review-diff:*)" \
+  "Bash(git diff:*)" "Bash(git status:*)" "Bash(git log:*)" \
+  "Bash(npm run format:check)" "Bash(npm run typecheck)" "Bash(npm test:*)" "Bash(npx vitest run:*)" \
+  --disallowedTools "Edit" "Write" "MultiEdit" "NotebookEdit" \
+  -- "$PROMPT" < /dev/null > "$OUT/run.json" )
+```
