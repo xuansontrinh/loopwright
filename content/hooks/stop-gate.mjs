@@ -14,6 +14,9 @@ import {
 } from './lib.mjs';
 
 const CAP = 3;
+const ROLE_AGENTS = new Set(['implementer', 'tester', 'reviewer', 'scout'].map((role) => `loopwright-${role}`));
+const toolAt = process.argv.indexOf('--tool');
+const onClaude = toolAt !== -1 && process.argv[toolAt + 1] === 'claude';
 
 exitIfHooksOff();
 
@@ -30,6 +33,11 @@ try {
   // A backgrounded subagent (e.g. the reviewer) is still working: the turn ends to wait for it, not to quit.
   // Claude re-invokes the agent when it finishes, and that Stop carries no running tasks, so the gate applies then.
   if (Array.isArray(input.background_tasks) && input.background_tasks.some((t) => t && t.status === 'running')) allow();
+  // A Claude Code session started as one of loopwright's roles (`claude -p --agent loopwright-implementer`) is a
+  // delegated worker: none of them records the passing verdict that satisfies this gate (the main thread does), so
+  // blocking it only spends the main session's retries. Any other agent name, such as a user's own main agent, stays gated.
+  // Claude Code puts the --agent name in every hook's `agent_type`: https://code.claude.com/docs/en/hooks (Common input fields)
+  if (onClaude && ROLE_AGENTS.has(input.agent_type)) allow();
 
   const v = state.verdict;
   if (v && v.pass === true && v.fingerprint === fingerprint(cwd, state.baseCommit)) allow();
