@@ -36,9 +36,9 @@ export const sliceLine = (lines: string[], label: string): string => {
 
 type Session = ReturnType<typeof largeSession>;
 
-export function inBuild(s: Session) {
+export function inBuild(s: Session, slice = 1) {
   s.lw('stage', 'test');
-  s.lw('mark', 'S1', 'tested');
+  s.lw('mark', `S${slice}`, 'tested');
   s.lw('stage', 'build');
 }
 

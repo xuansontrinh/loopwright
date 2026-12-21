@@ -85,6 +85,13 @@ export function runLw(cwd: string, args: string[], input?: string, env?: Record<
   return { code: r.status, stdout: r.stdout, stderr: r.stderr };
 }
 
+export function expectNoSnapshot(repo: string, role?: string) {
+  expect(JSON.parse(runLw(repo, role ? ['brief', role] : ['brief']).stdout).reviewed).toBeUndefined();
+  const r = runLw(repo, ['review-diff']);
+  expect(r.code).toBe(1);
+  expect(r.stderr).toContain('loopwright: no reviewed snapshot; run a full review');
+}
+
 /** The reason a hook blocked with, or null if it allowed: Claude Code answers on stdout with exit 0, Codex and Junie on stderr with exit 2. */
 export function blockReason(r: { code: number | null; stdout?: string; stderr: string }): string | null {
   if (r.code === 2) return r.stderr;

@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { dirname, basename, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { LW, git, isolatedEnv, makeRepo, runLw, scaffoldLoopwright } from './helpers.js';
+import { LW, expectNoSnapshot, git, isolatedEnv, makeRepo, runLw, scaffoldLoopwright } from './helpers.js';
 
 const TASK = 'tasks/t.md';
 const HEADER = '# T\n\nstatus: active\nstage: plan\n\n## Goal\n\nx\n';
@@ -22,13 +22,6 @@ const stateFile = (repo: string) => {
 // Untrimmed git output: the `git` helper trims, which would cut the leading space of a ` M` status line.
 const rawGit = (repo: string, args: string[]) => spawnSync('git', args, { cwd: repo, encoding: 'utf8' }).stdout;
 const lines = (text: string) => text.split('\n').filter(Boolean).sort();
-
-function expectNoSnapshot(repo: string) {
-  expect(brief(repo).reviewed).toBeUndefined();
-  const r = diff(repo);
-  expect(r.code).toBe(1);
-  expect(r.stderr).toContain('loopwright: no reviewed snapshot; run a full review');
-}
 
 describe('lw.mjs review-diff', () => {
   it('shows an edited file, a new file and a deleted file, and leaves an untouched file out', () => {
