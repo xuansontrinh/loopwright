@@ -104,7 +104,7 @@ The tester, implementer and reviewer all read one shared standards file, `prompt
 
 ```mermaid
 flowchart TD
-    start(["Review round n"]) --> blind["Round 1: blind pass over the whole diff.<br/>Later rounds: the changes since the last review,<br/>plus a check that the earlier findings are fixed.<br/>Runs checks, re-hashes locked tests"]
+    start(["Review"]) --> blind["A full review (blind pass over the whole diff): round 1, or the first<br/>round after going back to Plan or Test. Other rounds: the changes since the last review,<br/>plus a check that the earlier findings are fixed.<br/>Runs checks, re-hashes locked tests"]
     blind --> two{"two-pass on?"}
     blind -.-> codex["On Claude Code with Codex ready, Codex runs each<br/>verdict pass instead of the Claude reviewer;<br/>on any Codex failure the Claude reviewer runs it"]
     two -- "yes" --> second["Second pass: reviewer verifies the<br/>implementer's claims"]
@@ -120,7 +120,7 @@ flowchart TD
     goback -- "back to Plan" --> replan(["Plan again, with a fresh<br/>fix-round budget"])
     goback -- "patch" --> cap
     adv -- "no" --> cap{"Fix rounds used<br/>= cap?"}
-    cap -- "no" --> fail["Record verdict fail"] --> build(["Build fix round<br/>then Review round n+1"])
+    cap -- "no" --> fail["Record verdict fail"] --> build(["Build fix round<br/>then Review again"])
     cap -- "yes" --> stop{{"Stop: you decide what to do with the<br/>blocking findings left, or go back to Plan"}}
     b -- "no" --> u{"Undecided<br/>findings?"}
     u -- "yes" --> ask{{"Each one asked: fix or dismiss"}}
@@ -130,9 +130,9 @@ flowchart TD
     pass --> after(["Done, or the next slice if large"])
 ```
 
-Each verdict carries one piece of advice from the reviewer: patch the findings, or go back to Plan because they cannot be fixed without reworking the plan's approach, with a reason. In a later round the reviewer leans toward going back to Plan when a blocking finding repeats the place or kind of an earlier one. Before a fix round starts, loopwright checks each blocking finding itself against the code it cites, its proof and any decision it names, without running the tests. A finding it doubts is real comes to you as fix or dismiss, one at a time, and a dismissal is logged with your reason. When the advice is to go back to Plan, or the check says the approach is wrong, you choose between going back to Plan and patching; when both say patch, the fix round starts and the update states the advice.
+Each verdict carries one piece of advice from the reviewer: patch the findings, or go back to Plan because they cannot be fixed without reworking the plan's approach, with a reason. In a later round the reviewer leans toward going back to Plan when a blocking finding repeats the place or kind of an earlier one. Before a fix round starts, loopwright checks each blocking finding itself against the code it cites, its proof and any decision it names, without running the tests. A finding it doubts is real comes to you as fix or dismiss, one at a time, and a dismissal is logged with your reason. When the advice is to go back to Plan, or the check says the approach is wrong, you choose between going back to Plan and patching; when both say patch, the fix round starts and the update states the advice. Round labels such as R3 are never reused; going back with a scope change only starts the fix-round limit again, and the fix round count in the Now line starts again there.
 
-Round 1 of each scope (the task, a slice, the whole branch, or the first round after going back) is a full review: the reviewer sees the task file and the whole diff and nothing else. Later rounds review the changes since the last review, plus the code they touch, and confirm that the earlier findings are fixed. When loopwright cannot tell what changed (there is no record of the last review, or the earlier findings are no longer at hand), it runs a full review instead. The one-line result tells you when a round looked only at the changes.
+Round 1 of each scope (the task, a slice or the whole branch) is a full review: the reviewer sees the task file and the whole diff and nothing else. The first review after any go-back, to Plan or to Test, is a full review too, but it keeps counting from the earlier rounds (R3 after two earlier rounds of that scope), not round 1. Other rounds review the changes since the last review, plus the code they touch, and confirm that the earlier findings are fixed. When loopwright cannot tell what changed (there is no record of the last review, or the earlier findings are no longer at hand), it runs a full review instead. The one-line result tells you when a round looked only at the changes.
 
 A verdict goes stale when the code changes afterwards, so Done re-checks the fingerprint and sends you back to Review if it differs.
 
@@ -178,7 +178,7 @@ Every message the agent shows you follows one shared rules file, `prompts/user-m
 
 ## Reading the task file
 
-The task file (`.loopwright/tasks/<date>-<HH-MM>-<title>.md`) opens with a progress list under its title: a Now line (the stage, the slice of a large task, in Build how many work items are done, its fix rounds, whether it waits for you, how the previous slice ended), then a trail of every step so far, one line per slice, such as `🧩 **slice 1:** Test ✅ → Build ✅ → Review ❌ → Build ✅ → Review ✅`. A status icon follows each step: ✅ done, ❌ review failed, ▶️ running now, ⏸️ waiting for you; ↩️ before a step marks going back. The state tool (`lw.mjs`) writes the progress list from the history it records, so it is always current and never edited by hand; a hand edit inside it is overwritten at the next write. The settings below it sit in a code block, one per line, and each section heading starts with an icon.
+The task file (`.loopwright/tasks/<date>-<HH-MM>-<title>.md`) opens with a progress list under its title: a Now line (the stage, the slice of a large task, in Build how many work items are done, its fix rounds counted from the Review log, whether it waits for you, how the previous slice ended), then a trail of every step so far, one line per slice, such as `🧩 **slice 1:** Test ✅ → Build ✅ → Review ❌ → Build ✅ → Review ✅`. A status icon follows each step: ✅ done, ❌ review failed, ▶️ running now, ⏸️ waiting for you; ↩️ before a step marks going back. The state tool (`lw.mjs`) writes the progress list from the history it records, so it is always current and never edited by hand; a hand edit inside it is overwritten at the next write. The settings below it sit in a code block, one per line, and each section heading starts with an icon.
 
 | Icon | Meaning |
 | --- | --- |

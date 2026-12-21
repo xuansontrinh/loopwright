@@ -14,7 +14,7 @@ describe('change reviews in the review skill', () => {
 
   it('runs a change review only from round 2, with a snapshot and the earlier findings at hand', () => {
     const rule = lineWith(passes, /\*\*Change review\.\*\*/);
-    expect(rule).toMatch(/round `n` is 2 or more/);
+    expect(rule).toMatch(/`k` is 2 or more/);
     expect(rule).toMatch(/`reviewed`/);
     expect(rule).toMatch(/word for word/);
     expect(rule).toMatch(/otherwise[^.]*blind pass/i);

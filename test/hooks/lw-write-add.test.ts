@@ -134,9 +134,9 @@ describe('add to the review log', () => {
   });
 
   it.each([
-    ['the task scope', [] as string[], '- R1: pass — 0 blocking'],
-    ['a named scope', ['--scope', 'S2'], '- R1 S2: pass — 0 blocking'],
-  ])('a round for %s after a scope-change line starts at one again', (_name, scopeArgs, expected) => {
+    ['the task scope', [] as string[], '- R3: pass — 0 blocking'],
+    ['a named scope', ['--scope', 'S2'], '- R2 S2: pass — 0 blocking'],
+  ])('a round for %s after a scope-change line keeps counting up', (_name, scopeArgs, expected) => {
     const { repo } = writerTask();
     write(repo, ['add', 'round', ...scopeArgs], 'fail — 1 blocking\n');
     write(repo, ['add', 'scope-change'], 'siblings included\n');

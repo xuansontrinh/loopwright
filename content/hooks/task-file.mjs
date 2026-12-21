@@ -157,6 +157,13 @@ function placeUnderSlice(lines, slice, line, who) {
   return lines.toSpliced(end, 0, line);
 }
 
+/** The review rounds of `scope` (none for the task itself) among Review log `lines`, in the order written: number and text. */
+export const scopeRounds = (lines, scope) =>
+  lines
+    .map((l) => /^- R(\d+)(?: (\S+))?: ?(.*)/.exec(l))
+    .filter((m) => m && m[2] === scope)
+    .map((m) => ({ n: Number(m[1]), text: m[3] }));
+
 /** A stdin line as a sub-line's text: trimmed, without a leading `- `. */
 const subLineText = (l) => l.trim().replace(/^- /, '');
 
@@ -213,11 +220,7 @@ export function addEntry(t, type, opts, input) {
         : [...lines, `- ${id} ${TODO} ${text}`];
   } else if (type === 'round') {
     change = (log) => {
-      const rounds = log
-        .slice(log.findLastIndex((l) => l.startsWith('- Scope change:')) + 1)
-        .map((l) => /^- R(\d+)(?: (\S+))?:/.exec(l))
-        .filter((m) => m && m[2] === opts.scope);
-      id = `R${1 + Math.max(0, ...rounds.map((m) => Number(m[1])))}`;
+      id = `R${1 + Math.max(0, ...scopeRounds(log, opts.scope).map((r) => r.n))}`;
       return [...log, `- ${id}${opts.scope ? ` ${opts.scope}` : ''}: ${text}`, ...subs];
     };
   } else if (spec.nested) {

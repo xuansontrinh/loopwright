@@ -17,6 +17,7 @@ describe('Now line in a whole-branch Build', () => {
     };
     lw(['stage', 'review']);
     lw(['verdict', 'fail', '--round', '1']);
+    lw(['add', 'round', '--scope', 'whole'], 'fail — 1 blocking\n');
     lw(['add', 'work-item', '--slice', 'whole'], 'R1 fix it\n');
     expect(lw(['stage', 'build'])).toContain(
       '**Now: Build, whole branch** · fix round 1 of 3 · 0 of 1 work items done',
