@@ -32,12 +32,21 @@ describe('commands with known flags refuse an extra word', () => {
 });
 
 describe('commands that take no argument refuse one', () => {
-  it.each(['dir', 'resume', 'status', 'done', 'config', 'fingerprint', 'check-locks', 'tasks', 'carry'])(
-    '%s names the word and changes nothing',
-    (command) => {
-      refusesWith(command === 'carry' ? linkedTaskRepo() : taskRepo(), [command, EXTRA], new RegExp(EXTRA));
-    },
-  );
+  it.each([
+    'dir',
+    'resume',
+    'status',
+    'done',
+    'config',
+    'fingerprint',
+    'check-locks',
+    'tasks',
+    'carry',
+    '--help',
+    '-h',
+  ])('%s names the word and changes nothing', (command) => {
+    refusesWith(command === 'carry' ? linkedTaskRepo() : taskRepo(), [command, EXTRA], new RegExp(EXTRA));
+  });
 });
 
 describe('commit refuses input it would ignore', () => {
