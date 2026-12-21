@@ -1,6 +1,6 @@
 # Start a loopwright role from another tool
 
-Another tool or script can start one loopwright role (`loopwright-scout`, `loopwright-tester`, `loopwright-implementer` or `loopwright-reviewer`) as a headless Claude Code session with `claude -p --agent`. A headless session cannot ask you to approve a command, so it denies every call that no rule allows. A role that is started without its rules cannot run the formatter, lock its tests or record a work item. The launches below were run for real on Claude Code 2.1.353.
+Another tool or script can start one loopwright role (`loopwright-scout`, `loopwright-tester`, `loopwright-implementer` or `loopwright-reviewer`) as a headless Claude Code session with `claude -p --agent`. A headless session cannot ask you to approve a command, so it denies every call that no rule allows. A role that is started without its rules cannot run the formatter, lock its tests or record a work item. The launches below were run for real on Claude Code 2.1.353; [Codex launches (WIP)](#codex-launches-wip) are at the end.
 
 This page shows the rules each role needs, how to check them before a real launch, and how to see what was denied. The roles themselves are described in [Workflow in detail](workflow.md); what stops a role from editing locked tests is described in [Enforcement and its limits](enforcement.md).
 
@@ -148,4 +148,98 @@ claude -p --agent loopwright-reviewer --output-format json \
   "Bash(npm run format:check)" "Bash(npm run typecheck)" "Bash(npm test:*)" "Bash(npx vitest run:*)" \
   --disallowedTools "Edit" "Write" "MultiEdit" "NotebookEdit" \
   -- "$PROMPT" < /dev/null > "$OUT/run.json" )
+```
+
+## Codex launches (WIP)
+
+`codex exec` cannot start a session as one of loopwright's agents, so a launch passes the role's instructions (the `developer_instructions` in the installed `loopwright-<role>.toml`), its model and its effort itself. Codex also cannot hold a role to exact commands: the sandbox limits where a command writes, not which command runs, and it cannot keep one file in the worktree read-only. So the caller [checks after each run](#check-what-the-role-changed) what the role changed.
+
+The launches were run for real on Codex CLI 0.179.0 with `gpt-6-luna`, without approving the hooks in `/hooks`. The implementer and reviewer launches ran with loopwright's hooks loaded, with Codex's hook trust check switched off instead. The scout and tester launches ran without hooks. Those runs, and two more implementer runs that tried to edit a locked test, one with hooks and one without, showed:
+
+- With hooks, the locked-test guard blocked an `apply_patch` edit of a locked test. Without them the same edit went through, and `check-locks` reported it afterwards. The guard does not see a shell command that writes a file, so only `check-locks` catches that.
+- Check commands that start child processes can be denied or report less inside `workspace-write`: `node --test` named the failing test file, not the failing test or its assertion. Run the checks again outside the sandbox.
+- `lw.mjs fingerprint` never returned inside the sandbox. The launches below call it only outside.
+
+### Prepare a Codex launch
+
+Trust the project and approve loopwright's hooks in `/hooks` first; see [Codex trust step (WIP)](enforcement.md#codex-trust-step-wip). Until then a launch runs without them. Then do steps 1 and 2 of [Launch a role](#launch-a-role), and name the agent files, the model and the prompt:
+
+```bash
+AGENTS="$HOME/.codex/agents"     # global install
+# AGENTS="$ROOT/.codex/agents"   # repo-mode install: use this line instead
+MODEL=gpt-6.3-astra              # any model that `codex debug models` lists
+PROMPT="Task file: $ROOT/.loopwright/$(node "$LW" status | node -pe 'JSON.parse(require("fs").readFileSync(0, "utf8")).task')"
+```
+
+### Codex launch per role
+
+Each launch sets `LOOPWRIGHT_ROLE` to its role, so the stop gate lets the session end with its report. `approval_policy=never` denies what the sandbox does not allow instead of asking, and `< /dev/null` keeps `codex exec` from waiting for more input. The events go to `$OUT/run.jsonl` and the role's last message to `$OUT/report.txt`.
+
+The scout only reads:
+
+```bash
+ROLE_TEXT=$(sed "1,/^developer_instructions = '''\$/d; /^'''\$/,\$d" "$AGENTS/loopwright-scout.toml")
+LOOPWRIGHT_ROLE=scout codex exec --json -o "$OUT/report.txt" \
+  -m "$MODEL" -c model_reasoning_effort="$(node "$LW" effort scout)" \
+  -c developer_instructions="${ROLE_TEXT:?no role instructions}" \
+  -c approval_policy=never --sandbox read-only \
+  "$PROMPT" < /dev/null > "$OUT/run.jsonl"
+```
+
+The tester writes and locks the tests:
+
+```bash
+ROLE_TEXT=$(sed "1,/^developer_instructions = '''\$/d; /^'''\$/,\$d" "$AGENTS/loopwright-tester.toml")
+LOOPWRIGHT_ROLE=tester codex exec --json -o "$OUT/report.txt" \
+  -m "$MODEL" -c model_reasoning_effort="$(node "$LW" effort tester)" \
+  -c developer_instructions="${ROLE_TEXT:?no role instructions}" \
+  -c approval_policy=never --sandbox workspace-write \
+  "$PROMPT" < /dev/null > "$OUT/run.jsonl"
+```
+
+The implementer edits the code:
+
+```bash
+ROLE_TEXT=$(sed "1,/^developer_instructions = '''\$/d; /^'''\$/,\$d" "$AGENTS/loopwright-implementer.toml")
+LOOPWRIGHT_ROLE=implementer codex exec --json -o "$OUT/report.txt" \
+  -m "$MODEL" -c model_reasoning_effort="$(node "$LW" effort implementer)" \
+  -c developer_instructions="${ROLE_TEXT:?no role instructions}" \
+  -c approval_policy=never --sandbox workspace-write \
+  "$PROMPT" < /dev/null > "$OUT/run.jsonl"
+```
+
+The reviewer returns a verdict in the JSON of `schemas/verdict.json`. It runs checks, so its sandbox can write; the first line records the working tree to compare afterwards:
+
+```bash
+BEFORE=$(git status --porcelain && node "$LW" fingerprint) || exit 1
+ROLE_TEXT=$(sed "1,/^developer_instructions = '''\$/d; /^'''\$/,\$d" "$AGENTS/loopwright-reviewer.toml")
+LOOPWRIGHT_ROLE=reviewer codex exec --json -o "$OUT/report.txt" \
+  --output-schema "$(dirname "$LW")/../schemas/verdict.json" \
+  -m "$MODEL" -c model_reasoning_effort="$(node "$LW" effort reviewer)" \
+  -c developer_instructions="${ROLE_TEXT:?no role instructions}" \
+  -c approval_policy=never --sandbox workspace-write \
+  "$PROMPT" < /dev/null > "$OUT/run.jsonl"
+```
+
+### Check what the role changed
+
+After every run, check the locked tests. The command exits 1 and lists each locked test that changed or is gone, and the script stops there:
+
+```bash
+node "$LW" check-locks || exit 1
+```
+
+The reviewer must change nothing, so after its run also compare `git status` and the fingerprint with what you recorded before the launch. The script exits 1 on any difference, and when either record cannot be taken. The fingerprint catches a further edit to a file that `git status` already listed:
+
+```bash
+AFTER=$(git status --porcelain && node "$LW" fingerprint) || exit 1
+[ "$BEFORE" = "$AFTER" ] || { echo "the reviewer changed the working tree" >&2; exit 1; }
+```
+
+### Read the denied commands
+
+A run with a denied command still exits 0, so read the events. A denied command is a failed `command_execution` item with the output `Command denied by sandbox`:
+
+```bash
+node -e 'for (const line of require("fs").readFileSync(0, "utf8").trim().split("\n")) { const { item } = JSON.parse(line); if (item?.type === "command_execution" && item.status === "failed" && item.aggregated_output.includes("Command denied by sandbox")) console.log(item.command) }' < "$OUT/run.jsonl"
 ```
