@@ -36,7 +36,7 @@ Every launch keeps the hooks on. The locked-test guard applies to the role, and 
 
 ### Try a read-only preflight first
 
-A short run with the role's own rules that runs only `dir`, `status` and `check-locks`. It changes nothing. Run the role's launch from [Rules per role](#rules-per-role) with this prompt:
+A short run with the role's own rules that runs only `dir`, `status` and `check-locks`. It changes nothing. Run the role's launch from [Rules per role](#rules-per-role) with this prompt. For the reviewer, leave out the `--json-schema` line: with it, the output of the commands comes back inside a verdict with `pass: false`, which looks like a failed preflight.
 
 ```bash
 PROMPT=$(cat <<EOF
@@ -183,7 +183,7 @@ LOOPWRIGHT_ROLE=scout codex exec --json -o "$OUT/report.txt" \
   -m "$MODEL" -c model_reasoning_effort="$(node "$LW" effort scout)" \
   -c developer_instructions="${ROLE_TEXT:?no role instructions}" \
   -c approval_policy=never --sandbox read-only \
-  "$PROMPT" < /dev/null > "$OUT/run.jsonl"
+  "$PROMPT" < /dev/null > "$OUT/run.jsonl" && CODEX_EXIT=0 || CODEX_EXIT=$?
 ```
 
 The tester writes and locks the tests:
@@ -194,7 +194,7 @@ LOOPWRIGHT_ROLE=tester codex exec --json -o "$OUT/report.txt" \
   -m "$MODEL" -c model_reasoning_effort="$(node "$LW" effort tester)" \
   -c developer_instructions="${ROLE_TEXT:?no role instructions}" \
   -c approval_policy=never --sandbox workspace-write \
-  "$PROMPT" < /dev/null > "$OUT/run.jsonl"
+  "$PROMPT" < /dev/null > "$OUT/run.jsonl" && CODEX_EXIT=0 || CODEX_EXIT=$?
 ```
 
 The implementer edits the code:
@@ -205,7 +205,7 @@ LOOPWRIGHT_ROLE=implementer codex exec --json -o "$OUT/report.txt" \
   -m "$MODEL" -c model_reasoning_effort="$(node "$LW" effort implementer)" \
   -c developer_instructions="${ROLE_TEXT:?no role instructions}" \
   -c approval_policy=never --sandbox workspace-write \
-  "$PROMPT" < /dev/null > "$OUT/run.jsonl"
+  "$PROMPT" < /dev/null > "$OUT/run.jsonl" && CODEX_EXIT=0 || CODEX_EXIT=$?
 ```
 
 The reviewer returns a verdict in the JSON of `schemas/verdict.json`. It runs checks, so its sandbox can write; the first line records the working tree to compare afterwards:
@@ -218,7 +218,7 @@ LOOPWRIGHT_ROLE=reviewer codex exec --json -o "$OUT/report.txt" \
   -m "$MODEL" -c model_reasoning_effort="$(node "$LW" effort reviewer)" \
   -c developer_instructions="${ROLE_TEXT:?no role instructions}" \
   -c approval_policy=never --sandbox workspace-write \
-  "$PROMPT" < /dev/null > "$OUT/run.jsonl"
+  "$PROMPT" < /dev/null > "$OUT/run.jsonl" && CODEX_EXIT=0 || CODEX_EXIT=$?
 ```
 
 ### Check what the role changed
@@ -234,6 +234,12 @@ The reviewer must change nothing, so after its run also compare `git status` and
 ```bash
 AFTER=$(git status --porcelain && node "$LW" fingerprint) || exit 1
 [ "$BEFORE" = "$AFTER" ] || { echo "the reviewer changed the working tree" >&2; exit 1; }
+```
+
+Last, stop the script when `codex exec` itself failed. Each launch keeps its exit status in `CODEX_EXIT` instead of stopping there, so the checks above also run after a failed run, which may already have changed files:
+
+```bash
+[ "$CODEX_EXIT" = 0 ] || exit "$CODEX_EXIT"
 ```
 
 ### Read the denied commands
