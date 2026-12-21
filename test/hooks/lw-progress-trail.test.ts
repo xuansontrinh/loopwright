@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { runLw } from './helpers.js';
 import {
   HARD_BREAK,
+  failedReview,
+  inBuild,
   largeSession,
   nowOf,
   sliceLine,
@@ -14,8 +16,7 @@ import { progressOf } from './task-file-fixtures.js';
 
 describe('step trail of a large task', () => {
   it('shows every earlier step once the next slice starts', () => {
-    const { lw } = largeSession();
-    const lines = throughSliceOne(lw);
+    const lines = throughSliceOne(largeSession());
     expect(lines.some((l) => l.replace(HARD_BREAK, '') === 'Plan ✅')).toBe(true);
     expect(sliceLine(lines, 'slice 1')).toBe('🧩 **slice 1:** Test ✅ → Build ✅ → Review ❌ → Build ✅ → Review ✅');
     expect(sliceLine(lines, 'slice 2')).toBe('🧩 **slice 2:** Test ▶️');
@@ -32,8 +33,9 @@ describe('step trail of a large task', () => {
   });
 
   it('gives the whole-branch review its own line once every slice passed', () => {
-    const { lw } = largeSession();
-    throughSliceOne(lw);
+    const s = largeSession();
+    throughSliceOne(s);
+    const { lw } = s;
     lw('mark', 'S2', 'tested');
     lw('stage', 'build');
     lw('stage', 'review');
@@ -47,21 +49,18 @@ describe('step trail of a large task', () => {
 
 describe('fix rounds per slice', () => {
   it('shows the fix round and cap on a repair Build', () => {
-    const { lw } = largeSession({ 'fix-round cap': '3' });
-    lw('stage', 'test');
-    lw('mark', 'S1', 'tested');
-    lw('stage', 'build');
-    lw('stage', 'review');
-    lw('verdict', 'fail', '--round', '1');
-    expect(nowOf(lw('stage', 'build'))).toContain('fix round 1 of 3');
+    const s = largeSession({ 'fix-round cap': '3' });
+    inBuild(s);
+    failedReview(s, 1);
+    expect(nowOf(s.lw('stage', 'build'))).toContain('fix round 1 of 3');
   });
 
   it('starts the next slice with no fix round and says how the previous slice ended', () => {
-    const { lw } = largeSession({ 'fix-round cap': '3' });
-    throughSliceOne(lw);
-    lw('mark', 'S2', 'tested');
-    lw('stage', 'build');
-    const now = nowOf(lw('stage', 'review'));
+    const s = largeSession({ 'fix-round cap': '3' });
+    throughSliceOne(s);
+    s.lw('mark', 'S2', 'tested');
+    s.lw('stage', 'build');
+    const now = nowOf(s.lw('stage', 'review'));
     expect(now).not.toMatch(/fix round \d+ of/);
     expect(now).toContain('slice 1 passed after 1 fix round');
     expect(now).toMatch(/Review, slice 2 of 2/);
@@ -141,8 +140,9 @@ describe('task shapes', () => {
 
 describe('recorded slices', () => {
   it('records the slice on stage and verdict events, and the whole branch when every slice passed', () => {
-    const { repo, lw } = largeSession();
-    throughSliceOne(lw);
+    const s = largeSession();
+    throughSliceOne(s);
+    const { repo, lw } = s;
     lw('mark', 'S2', 'tested');
     lw('stage', 'build');
     lw('stage', 'review');

@@ -14,9 +14,9 @@ Use one term for each idea, in every skill, agent file, prompt, doc and message 
 - **work item** (W): one line of the task's ordered work plan, saying what changes and in which files; the implementer marks it done when it finishes it.
   Not: delivery step
 - **stop gate**: a check that keeps the agent from ending its turn while a build or review is unfinished.
-- **fix round**: one pass of fixing what a review found, followed by another review; each task has a limit.
+- **fix round**: one pass of fixing what a review found, followed by another review; each task has a limit, which starts fresh after the task goes back to Plan with a scope change.
   Not: repair round, repair rounds, repair attempt, repair attempts
-- **review round**: one run of the reviewer over the change, counted from 1 in the review log.
+- **review round**: one run of the reviewer over the change, counted from 1 per scope in the review log, and not restarted after a scope change.
 - **two-pass review**: the reviewer checks the change twice, once without hints and once against the implementer's own report of what it did.
 - **undecided finding**: a review concern the reviewer cannot settle alone, so you decide whether to fix it or dismiss it.
   Not: open finding, open findings

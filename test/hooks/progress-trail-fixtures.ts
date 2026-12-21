@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect } from 'vitest';
 import { runLw } from './helpers.js';
+import { write } from './lw-write-helpers.js';
 import { DEFAULT_BODY, layoutTask, progressOf, startedTask } from './task-file-fixtures.js';
 
 export const SLICES = `## 🧩 Slices
@@ -33,16 +34,27 @@ export const sliceLine = (lines: string[], label: string): string => {
   return line!.replace(HARD_BREAK, '');
 };
 
+type Session = ReturnType<typeof largeSession>;
+
+export function inBuild(s: Session) {
+  s.lw('stage', 'test');
+  s.lw('mark', 'S1', 'tested');
+  s.lw('stage', 'build');
+}
+
+export function failedReview(s: Session, round: number) {
+  s.lw('stage', 'review');
+  s.lw('verdict', 'fail', '--round', String(round));
+  write(s.repo, ['add', 'round', '--scope', 'S1'], 'fail — 1 blocking\n');
+}
+
 /** Slice 1 reviewed twice (fail, then pass) and marked passed; slice 2 then starts in Test. */
-export function throughSliceOne(lw: (...args: string[]) => string[]) {
-  lw('stage', 'test');
-  lw('mark', 'S1', 'tested');
-  lw('stage', 'build');
-  lw('stage', 'review');
-  lw('verdict', 'fail', '--round', '1');
-  lw('stage', 'build');
-  lw('stage', 'review');
-  lw('verdict', 'pass', '--round', '2');
-  lw('mark', 'S1', 'passed');
-  return lw('stage', 'test');
+export function throughSliceOne(s: Session) {
+  inBuild(s);
+  failedReview(s, 1);
+  s.lw('stage', 'build');
+  s.lw('stage', 'review');
+  s.lw('verdict', 'pass', '--round', '2');
+  s.lw('mark', 'S1', 'passed');
+  return s.lw('stage', 'test');
 }

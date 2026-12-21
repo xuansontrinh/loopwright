@@ -21,14 +21,21 @@ describe('a bug-like goal is never turned into a fix silently', () => {
 describe('sibling gate and fix rounds in review', () => {
   const body = readSkill('review');
 
-  it('counts rounds only after the last scope change', () => {
-    const line = lineWith(body, /Round `n` =/);
+  it('counts fix rounds only after the last scope change', () => {
+    const line = lineWith(body, /Fix round `k` =/);
     expect(line).toContain('after the last `- Scope change:` line');
     expect(line).toContain('all of them if there is none');
   });
 
+  it('takes the verdict round number from the id the round writer prints, never from counting lines', () => {
+    const step = lineWith(body, /prints `\{ "id": "R<n>" \}`/);
+    expect(step).toContain('`verdict --round <n>`');
+    expect(step).toContain('never work it out by counting lines');
+    expect(lineWith(body, /Fix round `k` =/)).toContain('Never count lines for the round number `n`');
+  });
+
   it('stops when the fix-round cap is reached or exceeded', () => {
-    expect(lineWith(body, /Fix rounds used = n/)).toContain('reaches or exceeds');
+    expect(lineWith(body, /Fix rounds used = k/)).toContain('reaches or exceeds');
   });
 
   it('asks the sibling gate once, at the final pass, never after a slice review', () => {

@@ -60,6 +60,7 @@ import {
   skeleton,
   ID_SECTIONS,
   mapSections,
+  scopeRounds,
   sectionsText,
   writeSection,
 } from './task-file.mjs';
@@ -499,6 +500,19 @@ function trailSteps(history, state, finished) {
   return steps;
 }
 
+/**
+ * The fix rounds of `slice` in the current scope: its failed rounds in the Review log after the last scope-change line,
+ * and whether its latest round failed. Read from the log alone, so a result recorded without a round line shows none.
+ */
+function fixRoundsOf(text, slice) {
+  const log = sectionsText(text, ['Review log']).split('\n');
+  const scope = slice === WHOLE_BRANCH ? 'whole' : slice || undefined;
+  const failed = (r) => r.text.startsWith('fail');
+  const after = scopeRounds(log.slice(log.findLastIndex((l) => l.startsWith('- Scope change:')) + 1), scope);
+  const latest = after.at(-1);
+  return { count: after.filter(failed).length, lastFailed: !!latest && failed(latest) };
+}
+
 /** The progress block lines: a Now line, then the step trail. Facts come from what the tool recorded in the history. */
 function progressLines(state, text) {
   const { finished: done, failed, running, paused, back } = TASK_FILE_ICONS.progress;
@@ -556,10 +570,11 @@ function progressLines(state, text) {
   const where =
     live === WHOLE_BRANCH ? `, ${WHOLE_BRANCH}` : at === -1 ? '' : `, slice ${at + 1} of ${slices.length} (${title})`;
   const verdicts = history.filter((e) => e.event === 'verdict');
-  const own = verdicts.filter((e) => e.slice === live);
+  const own = fixRoundsOf(text, live);
+  const fixRounds = own.lastFailed ? own.count : 0;
   const cap = Number(settingValue(head, 'fix-round cap')) || 0;
   const prev = verdicts.findLast((e) => e.slice && e.slice !== live && e.detail.startsWith('pass'));
-  const prevRounds = prev ? verdicts.filter((e) => e.slice === prev.slice && e.detail.startsWith('fail')).length : 0;
+  const prevRounds = prev ? fixRoundsOf(text, prev.slice).count : 0;
   const scopeLine = live === WHOLE_BRANCH ? WHOLE_BRANCH_LINE : `- ${live} .*`;
   const scope = slices.length
     ? at === -1 && live !== WHOLE_BRANCH
@@ -569,9 +584,7 @@ function progressLines(state, text) {
   const items = scope.match(/^ *- W\d+ /gm)?.length;
   const doneItems = scope.match(new RegExp(`^ *- W\\d+ ${TASK_FILE_ICONS.tags.passed}`, 'gm'))?.length ?? 0;
   const facts = [
-    state.stage === 'build' && own.at(-1)?.detail.startsWith('fail')
-      ? `fix round ${own.filter((e) => e.detail.startsWith('fail')).length}${cap ? ` of ${cap}` : ''}`
-      : null,
+    state.stage === 'build' && fixRounds ? `fix round ${fixRounds}${cap ? ` of ${cap}` : ''}` : null,
     state.stage === 'build' && items
       ? `${doneItems} of ${items} work items done${slices.length && live !== WHOLE_BRANCH ? ' in this slice' : ''}`
       : null,

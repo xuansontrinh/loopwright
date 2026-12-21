@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { runLw } from './helpers.js';
-import { largeSession, nowOf } from './progress-trail-fixtures.js';
+import { failedReview, inBuild, largeSession, nowOf } from './progress-trail-fixtures.js';
 import { STALE_PROGRESS, layoutTask, progressOf } from './task-file-fixtures.js';
 
 describe('progress block after a writer command on the active task', () => {
@@ -13,14 +13,11 @@ describe('progress block after a writer command on the active task', () => {
   });
 
   it('set of the fix round cap shows in the fix round on the Now line', () => {
-    const { lw } = largeSession({ 'fix-round cap': '3' });
-    lw('stage', 'test');
-    lw('mark', 'S1', 'tested');
-    lw('stage', 'build');
-    lw('stage', 'review');
-    lw('verdict', 'fail', '--round', '1');
-    expect(nowOf(lw('stage', 'build'))).toContain('fix round 1 of 3');
-    expect(nowOf(lw('set', 'fix-round cap', '2'))).toContain('fix round 1 of 2');
+    const s = largeSession({ 'fix-round cap': '3' });
+    inBuild(s);
+    failedReview(s, 1);
+    expect(nowOf(s.lw('stage', 'build'))).toContain('fix round 1 of 3');
+    expect(nowOf(s.lw('set', 'fix-round cap', '2'))).toContain('fix round 1 of 2');
   });
 
   it('edit of the current slice shows its new title at once', () => {
