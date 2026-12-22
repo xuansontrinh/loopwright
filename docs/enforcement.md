@@ -4,8 +4,8 @@ Five hooks (plain Node scripts, no dependencies) are wired by default on Claude 
 
 - **Locked-test guard** (PreToolUse): during Build, blocks edit tools on locked test files.
 - **Stop gate** (Stop): in Build or Review, blocks finishing unless a passing verdict matches the current working-tree fingerprint, a hash of the changed files' contents that also covers files inside submodules and nested git repos. It blocks at most 3 times per stage, then lets the stop through with a warning, so it cannot deadlock a session. It stands down while the agent is waiting for your decision. On Claude Code it also stands down in a session started with `--agent` as one of loopwright's four agents: `loopwright-implementer`, `loopwright-tester`, `loopwright-reviewer` or `loopwright-scout`. Such a session is usually a headless run that another session started in the same folder (see [Start a role from another tool](headless-launch.md)). None of these agents records the passing verdict, so the run returns its report without spending the main session's 3 blocks. A session started as any other agent is still gated. On every tool it also stands down in a session whose environment sets `LOOPWRIGHT_ROLE` to `scout`, `tester`, `implementer` or `reviewer`, as a launch that cannot use `--agent` does (see [Codex launches (WIP)](headless-launch.md#codex-launches-wip)). The locked-test guard applies in all of them.
-- **Context restore** (SessionStart after compaction): re-prints goal, stage, decisions and next step from the task file.
-- **Compaction instructions** (PreCompact, Claude Code only): while a task is active, tells compaction to keep the task file path, the stage, any open question, unresolved review findings and decisions not yet in the task file, and to re-read the task file afterwards.
+- **Context restore** (SessionStart after compaction): prints the main thread's [starting context](#starting-context-and-saved-texts) again, cut to the hook's output limit. A session started as the tester, implementer or reviewer, recognized the way the stop gate does, gets that role's instead (the reviewer the one of a blind pass), and one started as the scout gets none.
+- **Compaction instructions** (PreCompact, Claude Code only): while a task is active, tells compaction to keep the task file path, the stage, any open question, unresolved review findings and decisions not yet in the task file, and not to read the whole task file afterwards.
 - **Question check** (PreToolUse on `AskUserQuestion`, Claude Code only): while a task is active, sends a question back for a rewrite when it names a task id with no plain description before it. See [Plain words in messages to you](#plain-words-in-messages-to-you).
 
 Each verdict also records the reviewed code as a git object in the repo's object store, so the next review round can see what changed; files inside submodules and nested git repos are recorded as ordinary files under their path, and `lw.mjs review-diff --base` shows the whole change since the base commit the same way. Nothing in your working tree, index or branches changes, and if git has cleaned the object up, or the last verdict was for another scope (another slice, or the whole branch), the next round is a full review.
@@ -55,6 +55,23 @@ The other `lw.mjs` commands refuse input they would ignore in the same way, with
 ## State output
 
 `lw.mjs status`, `start`, `await-user`, `resume` and `done` print the task's state without its event history, which grows with the task; `lw.mjs status --history` prints it in full. `status` also has `reopened`: the target and reason of the last go-back while no Build or Review has followed it, else `null`.
+
+## Starting context and saved texts
+
+`lw.mjs context <role>` prints what a role needs from its task instead of the whole task file. The role is `main`, `tester`, `implementer` or `reviewer`; the reviewer also takes `--pass blind|change|second` (default `blind`). It holds the settings, the goal (on a fix the bug report and root cause too), the current slice's criteria and open work items, the decisions that apply, and the ids of what was left out. A decision is left out when a newer one replaces it where it applies, or when its `slice:` label names a slice outside the current scope. `main` also gets the next step or the open question first. The next step follows what is on disk: Review once the implementer's report is saved, a fix round after a failed review, and after a passing one Done, the next slice's Test or the whole-branch review. The criteria, work items and decisions of `main` are those of the slice that step works on. After a go-back to Test the next step stays Test until the task is moved on, because disk does not show whether all its tests are written. `lw.mjs show <id>…` prints a decision, assumption, criterion, slice, work item, review round or finding in full.
+
+`lw.mjs save report|findings|note` saves the implementer's report, a review verdict or the handoff note from stdin, and `lw.mjs saved report|findings|note` prints it. They live under `.loopwright/saved/`, one folder per task, marked with slice and review round. Each save replaces the last of its kind, except that the verdicts of one review round are kept together. A verdict that does not fit `schemas/verdict.json` and a note over 1,500 characters are refused. They survive a go-back and a forced restart, and Done deletes the finished task's own.
+
+| Starting context of | Handoff note | Review findings | Implementer report |
+| --- | --- | --- | --- |
+| `main` | yes | yes | named, printed by `saved report` |
+| `implementer` | yes | the ones to fix, none from before a go-back | no |
+| `tester` | no | no | no |
+| `reviewer`, blind pass | no | no | no, and it says so |
+| `reviewer`, change review | no | the earlier round's | no, and it says so |
+| `reviewer`, second pass | no | no | yes |
+
+A finding logged as dismissed is no longer given to the implementer or the next review round. That the reviewer and tester do not read the files under `.loopwright/saved/` is a rule in their instructions; no hook blocks it.
 
 ## Going back after Build began
 

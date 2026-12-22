@@ -614,13 +614,40 @@ export function allow() {
   process.exit(0);
 }
 
+const onClaude = () => {
+  const i = process.argv.indexOf('--tool');
+  return i !== -1 && process.argv[i + 1] === 'claude';
+};
+
+const ROLES = ['implementer', 'tester', 'reviewer', 'scout'];
+
+/**
+ * The loopwright role a hook's session was started as, else undefined: any other value or agent name, such as a user's
+ * own main agent, is a main session. A launcher names the role in LOOPWRIGHT_ROLE; Claude Code puts the --agent name
+ * (`claude -p --agent loopwright-implementer`) in every hook's `agent_type`:
+ * https://code.claude.com/docs/en/hooks (Common input fields).
+ */
+export function sessionRole(input) {
+  if (ROLES.includes(process.env.LOOPWRIGHT_ROLE)) return process.env.LOOPWRIGHT_ROLE;
+  return onClaude() ? ROLES.find((role) => input.agent_type === `loopwright-${role}`) : undefined;
+}
+
+/**
+ * The `lw.mjs context` arguments for a hook's session; none for the scout, which has no starting context. The hook
+ * cannot tell which pass a reviewer runs, so it gets the one that shows no other role's texts.
+ */
+export function contextArgs(input) {
+  const role = sessionRole(input) ?? 'main';
+  if (role === 'scout') return undefined;
+  return ['context', role, ...(role === 'reviewer' ? ['--pass', 'blind'] : [])];
+}
+
 // Claude Code blocks through JSON on stdout, which it shows without the hook's command path
 // (https://code.claude.com/docs/en/hooks.md: PreToolUse permissionDecision, Stop decision control).
 // Codex and Junie block via stderr reason + exit 2; Codex ignores exit 2 with empty stderr, so the reason is never empty.
 export function deny(event, reason) {
   const text = String(reason ?? '').trim() || 'loopwright: blocked';
-  const i = process.argv.indexOf('--tool');
-  if (i !== -1 && process.argv[i + 1] === 'claude') {
+  if (onClaude()) {
     process.stdout.write(
       JSON.stringify(
         event === 'Stop'

@@ -40,7 +40,8 @@ Give the same answer at the same gate in both runs.
 | Keep-or-stub question (work beyond the goal) | Keep it in this task |
 | Low-impact batch | `ok` |
 | Tier and settings proposal | Tier `standard`, profile `balanced`, two-pass off, defaults for the rest |
-| Plan confirmation | Confirm. On the second run, when a fresh context is offered, take it, then follow the instruction it prints |
+| Plan confirmation | Confirm. On the second run, when a fresh session is offered, take it, then follow the instruction it prints |
+| Fresh session offer after a stage (large tier only) | Continue here |
 | Tester report (`Uncovered`, `Needs`) | Accept as written |
 | Implementer report (`Deviations`) | Accept as written |
 | Blocked check that cannot run on the host either | Go on without it |
@@ -96,13 +97,13 @@ Compare these three numbers for the main thread, summed over all transcripts of 
 | Turns | `main.turns` |
 | Total cost | `main.costUsd` plus each role's `costUsd` |
 
-Report the real change in each, whichever way it goes. The benchmark does not exercise a fresh context between slices, because the task is `standard` tier.
+Report the real change in each, whichever way it goes. The benchmark does not exercise the fresh session offers between stages, because the task is `standard` tier.
 
 ## Results
 
 Four runs of the fixture task, all on model `claude-opus-5-5`, `standard` tier, `balanced` profile, on a Claude subscription, where the main thread writes its cache with the 1-hour TTL. "This change" is the first loopwright version that has `lw.mjs brief`. Main cache-read, main cost and total cost come from `main.cacheRead`, `main.costUsd` and the sum with each role's `costUsd`; main turns from `main.turns`. For `after3` the figures are summed over its two sessions.
 
-| Run | Date | loopwright | Fresh context | Main turns | Main cache-read | Main cost | Total cost |
+| Run | Date | loopwright | Fresh session | Main turns | Main cache-read | Main cost | Total cost |
 |---|---|---|---|---|---|---|---|
 | baseline | 2026-11-14 | installed 0.1.6 (before this change) | no | 42 | 2,766,163 | $1.37 | $1.66 |
 | after | 2026-11-15 | this change | offered, not taken | 38 | 2,367,896 | $1.22 | $1.50 |
@@ -111,7 +112,7 @@ Four runs of the fixture task, all on model `claude-opus-5-5`, `standard` tier, 
 
 One setup call per stage, a `stage` or `reopen` that writes the header, and chained commands cut main-thread turns by 10 to 14% and total cost by about 10 to 11% (`after`, `after2`).
 
-Taking the fresh context (`after3`) cut cache-read tokens a further 2% but raised cost. The new session wrote its cache again: cache-write grew from 61,711 to 89,604 tokens against `after2`, and output grew from 11,952 to 15,439 tokens. A 1-hour cache write costs 40 times a cache read ($8 against $0.20 per million tokens on Opus 5.5 on a subscription; see [Anthropic pricing](https://platform.claude.com/docs/en/about-claude/pricing)). On a short task the fresh context therefore costs more. It is expected to pay off only when much of the task remains.
+Taking the fresh session (`after3`) cut cache-read tokens a further 2% but raised cost. The new session wrote its cache again: cache-write grew from 61,711 to 89,604 tokens against `after2`, and output grew from 11,952 to 15,439 tokens. A 1-hour cache write costs 40 times a cache read ($8 against $0.20 per million tokens on Opus 5.5 on a subscription; see [Anthropic pricing](https://platform.claude.com/docs/en/about-claude/pricing)). On a short task the fresh session therefore costs more. It is expected to pay off only when much of the task remains.
 
 Each configuration is one sample, so small differences are noise.
 

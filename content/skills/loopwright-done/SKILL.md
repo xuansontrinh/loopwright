@@ -12,13 +12,13 @@ Before your first message to the user, read `{{LW_HOME}}/prompts/user-messages.m
 
 1. Run every loopwright command from the worktree root: `cd -P "./$(git rev-parse --show-cdup)"`.
 2. `node "{{LW_HOME}}/hooks/lw.mjs" brief` → `dir` (`<lw>`), `task`, `verdict`, `config.docsDir` (the main checkout's config; default `docs/agents`). `dir` `null` inside a git repo → no task has started here yet; `lw.mjs start` creates `.loopwright/` with the first task, so continue and `task: null` reports "no active task". Not a git repo → tell the user loopwright must run inside a git repo, stop.
-3. `task: null` → "no active task": stop. Then `node "{{LW_HOME}}/hooks/lw.mjs" fingerprint`.
+3. `task: null` → "no active task": stop. Then run `node "{{LW_HOME}}/hooks/lw.mjs" context main`, the starting context (goal, settings, decisions, what was left out), instead of reading the whole task file, and `node "{{LW_HOME}}/hooks/lw.mjs" fingerprint`.
    - No `verdict.pass: true`, or its `fingerprint` differs from the current one → the code changed since review or never passed: run `/loopwright-review` first. Continue only if the user explicitly says so, and record that as a decision (`node "{{LW_HOME}}/hooks/lw.mjs" add decision --tag asked <<'LW_TEXT'`, the text on the next line, then `LW_TEXT`).
 4. `node "{{LW_HOME}}/hooks/lw.mjs" stage done` (it updates the task file header `stage:` line; if it prints `"header": false`, run `node "{{LW_HOME}}/hooks/lw.mjs" set stage done`).
 
 ## 1. Knowledge (AGENTS.md)
 
-From the task file (decisions, overrides, review log, and `## Notes for Done` when present, written before a fresh-context reset) and what this task taught you, find durable cross-task knowledge: conventions, "we don't do X here", gotchas a future task would hit. Not task history, not what the code or README already says. A fact already stated in the repo docs or the contract (spec, schema, config) is not added: link instead of restating.
+From the task file (decisions, overrides, review log, and `## Notes for Done` when present, written before a fresh session) and what this task taught you, find durable cross-task knowledge: conventions, "we don't do X here", gotchas a future task would hit. Not task history, not what the code or README already says. A fact already stated in the repo docs or the contract (spec, schema, config) is not added: link instead of restating.
 - Write concepts, not file paths; one line per entry.
 - An entry that needs more than ~3 lines goes to `docs/agents/<topic>.md` (the configured `docsDir`), plus one line in AGENTS.md: "Read `docs/agents/<topic>.md` when <situation>."
 - Prune: AGENTS.md or docs entries this task showed to be stale or wrong → propose an edit or removal.

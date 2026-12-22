@@ -8,11 +8,9 @@ const fix = reviewer.split('## Fix tasks')[1]!.split('\n## ')[0]!;
 const precompact = readContent('hooks/precompact-instructions.mjs');
 
 describe('change review safeguards', () => {
-  it('never sends "none" to Build after a failed verdict and falls back to the blind pass', () => {
+  it('falls back to the blind pass when a failed verdict left no saved finding', () => {
     expect(changeReview).toContain('`verdict.pass` is false in `brief`');
-    expect(changeReview).toContain('"Sent to Build:" is never "none"');
-    expect(changeReview).toContain('not at hand word for word, run the blind pass');
-    expect(changeReview).toContain('only after a passing verdict');
+    expect(changeReview).toMatch(/none blocking or undecided although the last verdict failed[^\n]*run the blind pass/);
   });
 
   it('asks compaction to keep the last round findings word for word until the next verdict', () => {

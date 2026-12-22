@@ -151,10 +151,8 @@ describe('Review treats the scope as every slice it names', () => {
     );
   });
 
-  it('asks the fresh-context question after marking the slices of the scope', () => {
-    expect(lines(body, /continue here or continue in a fresh context/)[0]).toContain(
-      'after marking the slices `[passed]`',
-    );
+  it('makes the fresh session offer after marking the slices of the scope', () => {
+    expect(lines(body, /continue here or in a fresh session/)[0]).toContain('after marking the slices `[passed]`');
   });
 });
 

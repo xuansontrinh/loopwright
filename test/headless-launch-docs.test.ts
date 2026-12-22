@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readContent, readRepoFile } from './helpers.js';
+import { readContent, readRepoFile, readSkill } from './helpers.js';
 
 const ROLES = ['scout', 'tester', 'implementer', 'reviewer'] as const;
 type Role = (typeof ROLES)[number];
@@ -25,7 +25,8 @@ const flagSegment = (section: string, flag: string): string =>
   section
     .split(new RegExp(`(?=--(?:allowedTools|disallowedTools)\\b)`))
     .filter((s) => s.startsWith(`--${flag}`))
-    .map((s) => s.replace(/\n```[\s\S]*$/, '').split(/\s--?[a-zA-Z-]*(?=\s|$)/)[0])
+    // `--pass` belongs to a `context reviewer` rule, not to claude.
+    .map((s) => s.replace(/\n```[\s\S]*$/, '').split(/\s(?!--pass\b)--?[a-zA-Z-]*(?=\s|$)/)[0])
     .join('\n');
 
 const allowed = (role: Role) => flagSegment(roleSection(role), 'allowedTools');
@@ -47,7 +48,12 @@ const reviewerAllowList = (): string[] => {
   return commandsIn(line.slice(line.indexOf('Use only')), /`([\w-]+)`/g);
 };
 const ownCommands = (role: Role): string[] =>
-  role === 'reviewer' ? reviewerAllowList() : role === 'scout' ? [] : stateCommands(readContent(`agents/${role}.md`));
+  role === 'reviewer'
+    ? // Claude Code refuses `save findings` in a headless session, so the caller runs it.
+      reviewerAllowList().filter((cmd) => cmd !== 'save')
+    : role === 'scout'
+      ? []
+      : stateCommands(readContent(`agents/${role}.md`));
 
 const expectAllowedInBothPathForms = (role: Role, commands: string[]) => {
   for (const cmd of commands) {
@@ -134,5 +140,16 @@ describe('launch checks on the page', () => {
     const blocks = [...page.matchAll(/```[\s\S]*?```/g)].map((m) => m[0]);
     expect(blocks.length).toBeGreaterThan(0);
     expect(blocks.join('\n')).not.toContain('LOOPWRIGHT_HOOKS=off');
+  });
+});
+
+describe('results a headless role cannot save itself', () => {
+  it('has the caller save the reviewer verdict after a Claude Code and a Codex launch', () => {
+    expect(roleSection('reviewer')).toMatch(/structured_output[^\n]*save findings/);
+    expect(page).toContain('save findings < "$OUT/report.txt"');
+  });
+
+  it('has the cross-agent review command save its own verdict', () => {
+    expect(readSkill('review')).toMatch(/LOOPWRIGHT_HOOKS=off claude -p [^\n]*structured_output[^\n]*save findings/);
   });
 });

@@ -1,6 +1,6 @@
 ---
 name: loopwright-park
-description: Use when work turns up while doing a task that does not belong in it. Captures it as a startable local task stub so the current task stays unchanged and the new one is planned later in a fresh context.
+description: Use when work turns up while doing a task that does not belong in it. Captures it as a startable local task stub so the current task stays unchanged and the new one is planned later in a fresh session.
 ---
 # loopwright park
 
@@ -34,5 +34,5 @@ Before your first message to the user, read `{{LW_HOME}}/prompts/user-messages.m
 ## Rules
 
 - Never change the current task (A): its scope, tests, state and diff stay as they were, apart from the follow-up line `park` adds to its task file. Do not edit code.
-- Never start B. Starting it is `/loopwright-plan` or `/loopwright-flow` later, in a fresh context.
+- Never start B. Starting it is `/loopwright-plan` or `/loopwright-flow` later, in a fresh session.
 - Do not write task ids into the stub.

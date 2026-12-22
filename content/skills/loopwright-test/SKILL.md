@@ -13,7 +13,7 @@ Before your first message to the user, read `{{LW_HOME}}/prompts/user-messages.m
 1. Run every loopwright command from the worktree root: `cd -P "./$(git rev-parse --show-cdup)"`.
 2. `node "{{LW_HOME}}/hooks/lw.mjs" brief tester` → `dir` (`<lw>`), `task` (path relative to `<lw>`), `stage`, `lockedTests`, `reopened`, `slice`, `pulledLocks`, `effort`. `dir` `null` inside a git repo → no task has started here yet; `lw.mjs start` creates `.loopwright/` with the first task, so continue and `task: null` reports "no active task". Not a git repo → tell the user loopwright must run inside a git repo, stop.
 3. `task: null` → "no active task": stop and point the user to `/loopwright-plan` or `/loopwright-flow`.
-4. Read the task file header.
+4. Run `node "{{LW_HOME}}/hooks/lw.mjs" context main`, the starting context, and take the header settings from its `Settings` part; do not read the whole task file (`show <id>…` prints a left-out item).
    - `tier: small` and `kind` feature (or no `kind`) → there is no Test stage; say so and go to `/loopwright-build`. `kind: fix` at tier small → Test runs: a fix is never built without a locked repro test.
    - Header not `plan: confirmed` (or no ACs, or ACs without an interface) → stop; point the user to `/loopwright-plan`.
    - `pulledLocks` present (a pull the user approved changed locked tests) → the scope is the files in `pulledLocks`, not the ACs below: the tester checks each listed file still tests its acceptance criteria, edits only what the pull broke, and re-locks it; every other locked test stays untouched.
@@ -41,7 +41,7 @@ Before your first message to the user, read `{{LW_HOME}}/prompts/user-messages.m
      If (a) and (b) both fail, the task stops the same way, with what was tried appended to `## Bug report` (`section "Bug report" --append`) and an honest next step for the user (for example a normal `/loopwright-flow` task to add logging around the suspected code). No repro, no fix: there is no option to continue without a repro, and Build never starts.
    - `Uncovered` or `Needs` not empty → show those items to the user, one at a time, in plain words following the rules file: what the tester could not cover or needs. The answer may change an AC or a decision: change the criterion with `edit AC<n>` and record the answer with `add decision --tag asked`, then dispatch the tester again.
 4. Write the test file of each AC with `node "{{LW_HOME}}/hooks/lw.mjs" edit AC<n> --test <file> </dev/null`. `pulledLocks`: leave the slice markers alone. `whole branch`: mark no slice. Large tier otherwise: run `node "{{LW_HOME}}/hooks/lw.mjs" mark S<n> tested` for each slice in `slice`.
-5. Tell the user in a few lines, in plain words following the rules file: what behavior the new tests check, that the tests are now locked so the implementer cannot change them, and the test file paths in brackets after. Then the next stage is `/loopwright-build`.
+5. Tell the user in a few lines, in plain words following the rules file: what behavior the new tests check, that the tests are now locked so the implementer cannot change them, and the test file paths in brackets after. Then follow "Fresh session offer" in `loopwright-flow` (read its SKILL.md if it is not in this conversation), with Build as the next stage, `/loopwright-build`. When Review sent the files here after a pull (the `reason` in `reopened` ends in "then back to Review"), the next stage is Review, `/loopwright-review`.
 
 ## Rules
 

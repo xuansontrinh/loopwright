@@ -578,6 +578,49 @@ function fixRoundsOf(text, slice) {
   return { count: after.filter(failed).length, lastFailed: !!latest && failed(latest) };
 }
 
+/**
+ * The stage a new session goes on with: the recorded one, moved on past work that disk shows is finished, so a session
+ * that ended between two stages does not repeat one.
+ */
+function nextStage(dir, state, text) {
+  const history = taskHistory(state);
+  const marks = sliceMarks(sliceEntries(text));
+  if (state.stage === 'test') {
+    // Going back to Test leaves the marks alone, so they do not show whether its tests are finished.
+    if (openReopen(state)?.target === 'test') return 'test';
+    const scope = currentSlice(text, history, 'build')?.split(',');
+    return scope?.every((id) => marks.get(id) === 'tested') ? 'build' : 'test';
+  }
+  if (state.stage === 'build') {
+    const report = readSaved(dir, state.task, 'report');
+    if (!report) return 'build';
+    const mark = savedMark(dir, state);
+    const redone = (e) => e.event === 'reopen' || (e.event === 'stage' && e.detail === 'build');
+    const current = report.slice === mark.slice && report.round === mark.round;
+    return current && !history.some((e) => redone(e) && e.at > report.at) ? 'review' : 'build';
+  }
+  if (state.stage === 'review') {
+    const last = history.findLast((e) => ['stage', 'verdict', 'reopen'].includes(e.event));
+    if (last?.event !== 'verdict') return 'review';
+    if (last.detail.startsWith('fail')) return 'build';
+    if (state.verdict?.fingerprint !== fingerprint(cwd, state.baseCommit)) return 'review';
+    if (!marks.size || last.slice === WHOLE_BRANCH) return 'done';
+    if (!last.slice?.split(',').every((id) => marks.get(id) === 'passed')) return 'review';
+    const left = [...marks.values()];
+    return left.includes('tested') ? 'build' : left.includes('todo') ? 'test' : 'review';
+  }
+  return state.stage;
+}
+
+/** The last review result or go-back, whichever came later: a go-back ends the fix round that a failed review began. */
+const lastOutcome = (state) => taskHistory(state).findLast((e) => e.event === 'verdict' || e.event === 'reopen');
+
+/** Whether Build of `slice` fixes what its last review found; undefined otherwise, so `brief` leaves it out. */
+function inFixRound(state, slice) {
+  const last = lastOutcome(state);
+  return (last?.detail.startsWith('fail') && last.slice === slice) || undefined;
+}
+
 /** Reviewers save before `add round` assigns the round's id, so the mark takes the id the scope gets next. */
 function savedMark(dir, state) {
   const file = join(dir, state.task);
@@ -593,7 +636,8 @@ const writeSaved = (dir, task, kind, saved) =>
 /** Each reviewer pass of a round saves on its own, so a later pass must not drop the findings of an earlier one. */
 function saveText({ dir, state }, kind, value) {
   const mark = savedMark(dir, state);
-  if (kind !== 'findings') return writeSaved(dir, state.task, kind, { ...mark, text: value });
+  if (kind !== 'findings')
+    return writeSaved(dir, state.task, kind, { ...mark, at: new Date().toISOString(), text: value });
   const old = readSaved(dir, state.task, kind);
   const results = old && old.slice === mark.slice && old.round === mark.round ? old.results : [];
   writeSaved(dir, state.task, kind, { ...mark, results: [...results, value] });
@@ -1849,6 +1893,7 @@ try {
           );
         })
         .map((l) => l.path);
+      const slice = state && BRIEF_STAGES[rest[0]] ? sliceFor(dir, state, BRIEF_STAGES[rest[0]]) : undefined;
       out({
         dir,
         task: state?.task ?? null,
@@ -1863,7 +1908,8 @@ try {
         headMoved: state && movedHead(state),
         ownCommits: state ? ownCommits(state) : undefined,
         reopened: state ? openReopen(state) : null,
-        slice: state && BRIEF_STAGES[rest[0]] ? sliceFor(dir, state, BRIEF_STAGES[rest[0]]) : undefined,
+        slice,
+        fixRound: state && rest[0] === 'implementer' ? inFixRound(state, slice) : undefined,
         config: {
           maxFixRounds,
           crossAgentReview,
@@ -1886,13 +1932,17 @@ try {
         fail(`loopwright: context: unknown pass '${pass}' (one of ${REVIEW_PASSES.join(', ')})`);
       const { dir, state } = requireState();
       const file = join(dir, state.task);
+      const text = existsSync(file) ? readFileSync(file, 'utf8').replace(/\r\n/g, '\n') : '';
+      const next = role === 'main' ? nextStage(dir, state, text) : undefined;
       const context = startingContext({
         role,
         pass: role === 'reviewer' ? (pass ?? 'blind') : undefined,
         task: state.task,
-        text: existsSync(file) ? readFileSync(file, 'utf8').replace(/\r\n/g, '\n') : '',
+        text,
         state,
-        slice: sliceFor(dir, state, BRIEF_STAGES[role] ?? state.stage),
+        next,
+        slice: sliceFor(dir, state, BRIEF_STAGES[role] ?? next),
+        wentBack: lastOutcome(state)?.event === 'reopen',
         saved: (kind) => readSaved(dir, state.task, kind),
       });
       process.stdout.write(context + '\n');

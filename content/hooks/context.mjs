@@ -26,6 +26,9 @@ const NEXT = {
   done: 'Run /loopwright-done.',
 };
 
+/** The wait left open while the user moves to a fresh session, so the stop gate lets the turn end: not a question. */
+const FRESH_SESSION_WAIT = 'switching to a fresh session';
+
 const SETTING_LINE = new RegExp(`^${ICON_PREFIX}(?:${SETTING_KEYS.join('|')}):`);
 const FINISHED_ITEM = new RegExp(`^ *- W\\d+ ${TASK_FILE_ICONS.tags.passed}`);
 const REJECTED = /^ +- rejected:/;
@@ -77,19 +80,20 @@ function decisionsFor(text, scope) {
 }
 
 /** The lines that come first: the task, the stage and, for the main thread, the next step or the open question. */
-function opening(role, task, state, slice) {
+function opening(role, task, state, slice, next) {
   const lines = [
     role === 'main' ? `loopwright: active task ${task}` : `loopwright: starting context for the ${role}, task ${task}`,
     `Stage: ${state.stage}${slice ? `, scope ${slice}` : ''}`,
   ];
   if (role !== 'main') return lines;
-  const { awaitingUser: wait, question } = state;
+  const { question } = state;
+  const wait = state.awaitingUser === FRESH_SESSION_WAIT ? undefined : state.awaitingUser;
   if (wait === CODEX_REVIEW_WAIT)
     lines.push(
       `${CODEX_REVIEW_WAIT_NOTE} Then read the result from the task output; if the notice was lost, check whether the codex-review result is in the background task output, then run lw.mjs resume.`,
     );
   else if (wait) lines.push(`Waiting on the user: ${wait} — do not proceed until they answer; then run lw.mjs resume.`);
-  else lines.push(NEXT[state.stage] ?? NEXT.plan);
+  else lines.push(NEXT[next] ?? NEXT.plan);
   if (wait && question)
     lines.push(
       'The question asked, with its options:',
@@ -99,10 +103,12 @@ function opening(role, task, state, slice) {
 }
 
 /**
- * The starting context of `role` (`pass` for the reviewer). `slice` is the state tool's pick for the role's stage,
- * `saved(kind)` reads a saved text, and `text` is the task file with LF line endings, empty when it is missing.
+ * The starting context of `role` (`pass` for the reviewer). `slice` is the state tool's pick for the role's stage, for
+ * the main thread for `next`, the stage it goes on with. `wentBack`: the task went back to Plan or Test after its last
+ * review result. `saved(kind)` reads a saved text, and `text` is the task file with LF line endings, empty when it is
+ * missing.
  */
-export function startingContext({ role, pass, task, text, state, slice, saved }) {
+export function startingContext({ role, pass, task, text, state, slice, next, wentBack, saved }) {
   const main = role === 'main';
   const seesFindings = main || role === 'implementer' || pass === 'change';
   const scope = /^S\d/.test(slice ?? '') ? slice.split(',') : null;
@@ -123,7 +129,8 @@ export function startingContext({ role, pass, task, text, state, slice, saved })
   const texts = [];
   const note = (main || role === 'implementer') && saved('note');
   if (note) texts.push(...part(savedTitle('note', note), note.text));
-  const findings = seesFindings && saved('findings');
+  // Findings from before a go-back are about a plan or tests that have changed since, so they are not work to do.
+  const findings = seesFindings && !(role === 'implementer' && wentBack) && saved('findings');
   // A helper would take another slice's findings for its own work; the main thread only relays them.
   if (findings && (main || findings.slice === slice)) {
     const body = main
@@ -157,7 +164,7 @@ export function startingContext({ role, pass, task, text, state, slice, saved })
 
   const fix = settingValue(header(text), 'kind') === 'fix';
   return [
-    opening(role, task, state, slice).join('\n'),
+    opening(role, task, state, slice, next).join('\n'),
     ...(text ? [] : ['The task file is missing.']),
     ...repeatedSections(text).map(
       (name) =>

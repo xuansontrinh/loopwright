@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// SessionStart(compact) hook: re-inject the main thread's starting context after context compaction.
+// SessionStart(compact) hook: re-inject the session's starting context after context compaction.
 import { spawnSync } from 'node:child_process';
 import {
   LW_COMMAND,
@@ -7,6 +7,7 @@ import {
   MAX_BUFFER,
   USER_MESSAGES_RULES,
   allow,
+  contextArgs,
   exitIfHooksOff,
   failOpen,
   loopwrightDir,
@@ -20,11 +21,11 @@ import {
 // https://learn.chatgpt.com/docs/hooks.md: Codex limits it to about 2,500 tokens, about 4 bytes each.
 const LIMIT = 10_000;
 
-/** `context` and the `closing` lines, the context cut at a line end when both do not fit. */
-function fitted(context, closing) {
+/** `context` and the `closing` line, the context cut at a line end when both do not fit; `args` print it in full. */
+function fitted(context, closing, args) {
   const whole = `${context}\n\n${closing}`;
   if (Buffer.byteLength(whole) < LIMIT) return whole;
-  const cut = `The starting context does not fit the hook limit and is cut here: run ${LW_COMMAND} context main for the rest.`;
+  const cut = `The starting context does not fit the hook limit and is cut here: run ${LW_COMMAND} ${args.join(' ')} for the rest.`;
   let room = LIMIT - Buffer.byteLength(`\n${cut}\n${closing}\n`);
   const kept = [];
   for (const line of context.split('\n')) {
@@ -44,13 +45,16 @@ try {
   const dir = loopwrightDir(cwd);
   if (!dir) allow();
   if (!readState(dir, worktreeId(cwd))) allow();
+  const args = contextArgs(input);
+  if (!args) allow();
 
   // Run through the state tool, which alone picks the slice.
-  const r = spawnSync(process.execPath, [LW_PATH, 'context', 'main'], { cwd, encoding: 'utf8', maxBuffer: MAX_BUFFER });
+  const r = spawnSync(process.execPath, [LW_PATH, ...args], { cwd, encoding: 'utf8', maxBuffer: MAX_BUFFER });
   if (r.status !== 0) throw new Error(r.error?.message ?? r.stderr);
   const out = fitted(
     r.stdout.trimEnd(),
     `Write every message to the user by ${USER_MESSAGES_RULES}; read it again before your next one.`,
+    args,
   );
 
   if (tool === 'codex') {

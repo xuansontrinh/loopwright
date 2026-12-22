@@ -88,7 +88,7 @@ claude -p --agent loopwright-scout --output-format json \
 
 ### tester
 
-Edits and writes test files, runs the checks and the formatter, then locks the tests. `lock` and `unlock` work only in the Test stage. The tester runs `probe.mjs` too.
+Reads its starting context (`context tester`, and `show` for a left-out item), edits and writes test files, runs the checks and the formatter, then locks the tests. `lock` and `unlock` work only in the Test stage. The tester runs `probe.mjs` too.
 
 ```bash
 ( IFS=$'\n'; set -f
@@ -97,6 +97,8 @@ claude -p --agent loopwright-tester --output-format json \
   'Bash(node "'$LW'" dir)' "Bash(node $LW dir)" \
   'Bash(node "'$LW'" status)' "Bash(node $LW status)" \
   'Bash(node "'$LW'" check-locks)' "Bash(node $LW check-locks)" \
+  'Bash(node "'$LW'" context tester)' "Bash(node $LW context tester)" \
+  'Bash(node "'$LW'" show:*)' "Bash(node $LW show:*)" \
   'Bash(node "'$LW'" lock:*)' "Bash(node $LW lock:*)" \
   'Bash(node "'$LW'" unlock:*)' "Bash(node $LW unlock:*)" \
   'Bash(node "'${LW%/*}'/probe.mjs")' "Bash(node ${LW%/*}/probe.mjs)" \
@@ -107,7 +109,7 @@ claude -p --agent loopwright-tester --output-format json \
 
 ### implementer
 
-Edits source and its own tests, runs the checks, and records work items. It runs `probe.mjs` too. It is never allowed `lock`, `unlock`, `stage` or `reopen`, and it gets one deny rule for each locked test, so it cannot edit or overwrite one even when the hooks are off or not installed (the `Edit` rule also stops `Write` on that path). The locked tests come from `lockedTests` in `status`, as paths relative to the worktree root, and a deny rule beats an allow rule. Each path stays one rule, also with a space or a line break in it: the paths go from `node` to the shell through `$OUT/locked`, separated by NUL characters. Claude Code does not read `[`, `]`, `\` or `)` in a rule as that character, so each of them in the absolute path, the checkout folder included, is written as `?`, which stands for any one character. Such a rule may also block a file with an almost identical name: the rule for `tests/[id].test.ts` blocks `tests/xidx.test.ts` too. A task with no locked tests, such as a small one, gets no deny rule; the launch stops only when `status` fails or its locked tests cannot be read:
+Reads its starting context, edits source and its own tests, runs the checks, records work items and saves its report, which you read afterwards with `node "$LW" saved report`. It runs `probe.mjs` too. It is never allowed `lock`, `unlock`, `stage` or `reopen`, and it gets one deny rule for each locked test, so it cannot edit or overwrite one even when the hooks are off or not installed (the `Edit` rule also stops `Write` on that path). The locked tests come from `lockedTests` in `status`, as paths relative to the worktree root, and a deny rule beats an allow rule. Each path stays one rule, also with a space or a line break in it: the paths go from `node` to the shell through `$OUT/locked`, separated by NUL characters. Claude Code does not read `[`, `]`, `\` or `)` in a rule as that character, so each of them in the absolute path, the checkout folder included, is written as `?`, which stands for any one character. Such a rule may also block a file with an almost identical name: the rule for `tests/[id].test.ts` blocks `tests/xidx.test.ts` too. A task with no locked tests, such as a small one, gets no deny rule; the launch stops only when `status` fails or its locked tests cannot be read:
 
 ```bash
 STATUS=$(node "$LW" status) || exit 1
@@ -126,6 +128,9 @@ claude -p --agent loopwright-implementer --output-format json \
   'Bash(node "'$LW'" dir)' "Bash(node $LW dir)" \
   'Bash(node "'$LW'" status)' "Bash(node $LW status)" \
   'Bash(node "'$LW'" check-locks)' "Bash(node $LW check-locks)" \
+  'Bash(node "'$LW'" context implementer)' "Bash(node $LW context implementer)" \
+  'Bash(node "'$LW'" show:*)' "Bash(node $LW show:*)" \
+  'Bash(node "'$LW'" save report:*)' "Bash(node $LW save report:*)" \
   'Bash(node "'$LW'" mark:*)' "Bash(node $LW mark:*)" \
   'Bash(node "'$LW'" add work-item:*)' "Bash(node $LW add work-item:*)" \
   'Bash(node "'$LW'" edit:*)' "Bash(node $LW edit:*)" \
@@ -133,16 +138,27 @@ claude -p --agent loopwright-implementer --output-format json \
   "Bash(git diff:*)" "Bash(git status:*)" "Bash(git log:*)" "Bash(git ls-files:*)" \
   "Bash(npm run format:check)" "Bash(npm run typecheck)" "Bash(npm test:*)" "Bash(npx vitest run:*)" \
   ${DENY[@]+"${DENY[@]}"} \
-  -- "$PROMPT" < /dev/null > "$OUT/run.json" )
+  -- "$PROMPT" < /dev/null > "$OUT/run.json" ) && CLAUDE_EXIT=0 || CLAUDE_EXIT=$?
 ```
 
 The deny rules start with `//`, which Claude Code reads as an absolute path from the filesystem root. `exit 1` stops a script; in an interactive shell, stop by hand when a line with it fails.
 
-### reviewer
-
-Judges the change and returns a verdict in the JSON of `schemas/verdict.json`. Every file edit tool is denied. `review-diff` takes arguments (`--base`, `--stat`, paths), so its rule is a prefix rule. The reviewer runs `probe.mjs` too.
+Claude Code can refuse `save report` in a headless session, for example when the report holds a quote directly after an opening brace (`{"`). The refused report is then in `permission_denials`, so save it from there after the run. This changes nothing when no `save report` call was refused:
 
 ```bash
+node -e 'const { permission_denials = [] } = JSON.parse(require("fs").readFileSync(0, "utf8") || "{}");
+const call = permission_denials.map((d) => d.tool_input.command?.trimEnd().split("\n") ?? []).findLast((l) => l[0]?.includes(" save report "));
+if (call) process.stdout.write(call.slice(1, -1).join("\n"))' < "$OUT/run.json" > "$OUT/refused-report" || exit 1
+[ ! -s "$OUT/refused-report" ] || node "$LW" save report < "$OUT/refused-report" || exit 1
+[ "$CLAUDE_EXIT" = 0 ] || exit "$CLAUDE_EXIT"
+```
+
+### reviewer
+
+Judges the change and returns its verdict in the JSON of `schemas/verdict.json`. It does not save it: Claude Code refuses `save findings` with that JSON in a headless session, so you save it after the run. Every file edit tool is denied. `review-diff` takes arguments (`--base`, `--stat`, paths), so its rule is a prefix rule. The reviewer runs `probe.mjs` too. It reads the starting context of a blind pass or a change review; those two rules are exact, because a prefix rule would also allow `--pass second`, which prints the implementer's report.
+
+```bash
+PROMPT="$PROMPT The caller saves your result, so do not save it yourself."
 ( IFS=$'\n'; set -f
 claude -p --agent loopwright-reviewer --output-format json \
   --json-schema "$(cat "$(dirname "$LW")/../schemas/verdict.json")" \
@@ -150,6 +166,9 @@ claude -p --agent loopwright-reviewer --output-format json \
   'Bash(node "'$LW'" dir)' "Bash(node $LW dir)" \
   'Bash(node "'$LW'" status)' "Bash(node $LW status)" \
   'Bash(node "'$LW'" check-locks)' "Bash(node $LW check-locks)" \
+  'Bash(node "'$LW'" context reviewer --pass blind)' "Bash(node $LW context reviewer --pass blind)" \
+  'Bash(node "'$LW'" context reviewer --pass change)' "Bash(node $LW context reviewer --pass change)" \
+  'Bash(node "'$LW'" show:*)' "Bash(node $LW show:*)" \
   'Bash(node "'$LW'" fingerprint)' "Bash(node $LW fingerprint)" \
   'Bash(node "'$LW'" review-diff:*)' "Bash(node $LW review-diff:*)" \
   'Bash(node "'${LW%/*}'/probe.mjs")' "Bash(node ${LW%/*}/probe.mjs)" \
@@ -157,6 +176,12 @@ claude -p --agent loopwright-reviewer --output-format json \
   "Bash(npm run format:check)" "Bash(npm run typecheck)" "Bash(npm test:*)" "Bash(npx vitest run:*)" \
   --disallowedTools "Edit" "Write" "MultiEdit" "NotebookEdit" \
   -- "$PROMPT" < /dev/null > "$OUT/run.json" )
+```
+
+Save the verdict from the result. A run without a verdict is refused, and the findings saved before stay:
+
+```bash
+node -pe 'JSON.stringify(JSON.parse(require("fs").readFileSync(0, "utf8")).structured_output)' < "$OUT/run.json" | node "$LW" save findings || exit 1
 ```
 
 ## Codex launches (WIP)
@@ -225,6 +250,7 @@ The reviewer returns a verdict in the JSON of `schemas/verdict.json`. It runs ch
 
 ```bash
 BEFORE=$(git status --porcelain && node "$LW" fingerprint) || exit 1
+PROMPT="$PROMPT The caller saves your result, so do not save it yourself."
 ROLE_TEXT=$(sed "1,/^developer_instructions = '''\$/d; /^'''\$/,\$d" "$AGENTS/loopwright-reviewer.toml")
 LOOPWRIGHT_ROLE=reviewer codex exec --json -o "$OUT/report.txt" \
   --output-schema "$(dirname "$LW")/../schemas/verdict.json" \
@@ -254,6 +280,12 @@ Last, stop the script when `codex exec` itself failed. Each launch keeps its exi
 
 ```bash
 [ "$CODEX_EXIT" = 0 ] || exit "$CODEX_EXIT"
+```
+
+After a reviewer run that passed every check above, save its verdict:
+
+```bash
+node "$LW" save findings < "$OUT/report.txt" || exit 1
 ```
 
 ### Read the denied commands
