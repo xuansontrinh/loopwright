@@ -1,10 +1,10 @@
 {
   "title": "loopwright review verdict",
   "type": "object",
-  "required": ["pass", "blocking", "undecided", "droppedCount", "siblings", "approach"],
+  "required": ["pass", "blocking", "undecided", "droppedCount", "siblings", "approach", "blockedChecks"],
   "additionalProperties": false,
   "properties": {
-    "pass": { "type": "boolean", "description": "True only when blocking and undecided are both empty." },
+    "pass": { "type": "boolean", "description": "True only when blocking, undecided and blockedChecks are all empty." },
     "blocking": { "type": "array", "items": { "$ref": "#/$defs/Finding" } },
     "undecided": { "type": "array", "items": { "$ref": "#/$defs/Finding" } },
     "droppedCount": { "type": "integer" },
@@ -13,7 +13,12 @@
       "description": "Other places with the same defect (fix tasks); empty otherwise. Never blocking.",
       "items": { "$ref": "#/$defs/Sibling" }
     },
-    "approach": { "$ref": "#/$defs/Approach" }
+    "approach": { "$ref": "#/$defs/Approach" },
+    "blockedChecks": {
+      "type": "array",
+      "description": "Checks the sandbox blocked, so they have no result yet; empty otherwise.",
+      "items": { "$ref": "#/$defs/BlockedCheck" }
+    }
   },
   "$defs": {
     "Approach": {
@@ -27,6 +32,16 @@
           "description": "none when blocking is empty; replan when the blocking findings cannot be fixed without reworking the plan's approach; patch otherwise."
         },
         "why": { "type": "string" }
+      }
+    },
+    "BlockedCheck": {
+      "type": "object",
+      "required": ["command", "failure", "reason"],
+      "additionalProperties": false,
+      "properties": {
+        "command": { "type": "string" },
+        "failure": { "type": "string", "description": "What failed." },
+        "reason": { "type": "string", "description": "Why the sandbox is the likely cause." }
       }
     },
     "Sibling": {

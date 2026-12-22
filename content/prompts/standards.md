@@ -1,6 +1,6 @@
 # loopwright code standards
 
-Shared by the tester, implementer and reviewer. The repo's own docs on architecture and conventions (`AGENTS.md`, `CLAUDE.md`, `ARCHITECTURE.md`, `README.md`, `CONTRIBUTING.md`, `docs/` and similar) win over this file on any conflict.
+Shared by the tester, implementer and reviewer; the scout applies only "Blocked checks". The repo's own docs on architecture and conventions (`AGENTS.md`, `CLAUDE.md`, `ARCHITECTURE.md`, `README.md`, `CONTRIBUTING.md`, `docs/` and similar) win over this file on any conflict.
 
 ## Rules
 
@@ -18,3 +18,11 @@ Shared by the tester, implementer and reviewer. The repo's own docs on architect
 - **Leave existing docs alone.** Edit docs and comments you did not need to change only when your change makes them false. Why: unrelated rewrites bury the real diff.
 - **One term per idea.** Use the terms in `glossary.md` (next to this file) in code comments, test names and reports; never a second word for a glossary term. Why: a second word for a thing reads as a second thing.
 - **The test name carries the behavior.** Name a test for what it checks and skip doc blocks or comments that restate the name or the criterion. Why: a restated criterion is a second copy to keep in sync.
+
+## Blocked checks
+
+A blocked check is a check command that the sandbox you run in stops from giving a real result. Such a failure can look ordinary (empty output from a child process, a parse error on empty text), so do not wait for a "permission denied".
+
+- Call a check blocked only after a small command outside the project's code shows the same limit in your sandbox, such as `node "{{LW_HOME}}/hooks/probe.mjs"`, which starts a child process and prints what it returns. Without that proof it is an ordinary failure.
+- A check that hangs in the sandbox is stopped with a time limit and counts as blocked without that proof: the host run tells a real hang apart.
+- A blocked check has neither passed nor failed. Never change code or tests to get around it: report the command, what failed and why the sandbox is the likely cause, so that it is run on the host (outside the sandbox).

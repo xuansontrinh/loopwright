@@ -43,6 +43,7 @@ Give the same answer at the same gate in both runs.
 | Plan confirmation | Confirm. On the second run, when a fresh context is offered, take it, then follow the instruction it prints |
 | Tester report (`Uncovered`, `Needs`) | Accept as written |
 | Implementer report (`Deviations`) | Accept as written |
+| Blocked check that cannot run on the host either | Go on without it |
 | Moved branch (new commits on the upstream branch) | Pulled, leave them out |
 | New-branch question (commit refused on a blocked branch) | Skip |
 | Undecided review finding | Fix it |
