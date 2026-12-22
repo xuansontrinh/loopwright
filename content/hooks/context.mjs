@@ -26,8 +26,13 @@ const NEXT = {
   done: 'Run /loopwright-done.',
 };
 
-/** The wait left open while the user moves to a fresh session, so the stop gate lets the turn end: not a question. */
+/** A report outlives a session that ended before the main thread dealt with it; Review has no step for these. */
+const REPORT_SAVED =
+  "The implementer's report is saved, but Build may not have dealt with it yet: go on at step 3 of the Build skill (root cause, deviations no recorded decision settles, blocked checks), then continue /loopwright-review.";
+
+/** Waits the skills leave open so the stop gate lets the turn end: a question asked during one is not this task's. */
 const FRESH_SESSION_WAIT = 'switching to a fresh session';
+export const GOAL_INTAKE_WAIT = 'handing a new goal to a new worktree';
 
 const SETTING_LINE = new RegExp(`^${ICON_PREFIX}(?:${SETTING_KEYS.join('|')}):`);
 const FINISHED_ITEM = new RegExp(`^ *- W\\d+ ${TASK_FILE_ICONS.tags.passed}`);
@@ -35,7 +40,6 @@ const REJECTED = /^ +- rejected:/;
 
 export const findingsOf = (verdict) => [...verdict.blocking, ...verdict.undecided];
 
-/** The review results without the dismissed findings, and with only the undecided ones `keep` accepts. */
 function keptFindings(results, keep = () => true) {
   const open = (list) => list.filter((f) => !f.dismissed);
   const shown = results.map((v) => ({ ...v, blocking: open(v.blocking), undecided: open(v.undecided).filter(keep) }));
@@ -79,21 +83,26 @@ function decisionsFor(text, scope) {
   return { all, shown: all.filter(applies) };
 }
 
-/** The lines that come first: the task, the stage and, for the main thread, the next step or the open question. */
 function opening(role, task, state, slice, next) {
   const lines = [
     role === 'main' ? `loopwright: active task ${task}` : `loopwright: starting context for the ${role}, task ${task}`,
     `Stage: ${state.stage}${slice ? `, scope ${slice}` : ''}`,
   ];
   if (role !== 'main') return lines;
-  const { question } = state;
-  const wait = state.awaitingUser === FRESH_SESSION_WAIT ? undefined : state.awaitingUser;
+  const intake = state.awaitingUser === GOAL_INTAKE_WAIT;
+  const { awaitingUser, question } = intake ? (state.setAside ?? {}) : state;
+  const wait = awaitingUser === FRESH_SESSION_WAIT ? undefined : awaitingUser;
   if (wait === CODEX_REVIEW_WAIT)
     lines.push(
       `${CODEX_REVIEW_WAIT_NOTE} Then read the result from the task output; if the notice was lost, check whether the codex-review result is in the background task output, then run lw.mjs resume.`,
     );
   else if (wait) lines.push(`Waiting on the user: ${wait} — do not proceed until they answer; then run lw.mjs resume.`);
-  else lines.push(NEXT[next] ?? NEXT.plan);
+  else lines.push(state.stage === 'build' && next === 'review' ? REPORT_SAVED : (NEXT[next] ?? NEXT.plan));
+  // Compaction can also come in the middle of the intake, which must not turn to this task.
+  if (intake)
+    lines.push(
+      'Still handing a new goal to a new worktree in this conversation? Finish that and leave this task alone.',
+    );
   if (wait && question)
     lines.push(
       'The question asked, with its options:',

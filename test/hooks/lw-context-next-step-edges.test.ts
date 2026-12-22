@@ -1,13 +1,56 @@
 import { describe, expect, it } from 'vitest';
-import { context, contextTask, expectParts } from './context-fixtures.js';
+import { QUESTION, ask, context, contextTask, expectParts, questionParts } from './context-fixtures.js';
 import { finding, lw, nextRound, saveFindings, savingTask } from './lw-save-helpers.js';
 import { layoutTask, startedTask } from './task-file-fixtures.js';
 
 const next = (repo: string) => context(repo, 'main').split('\n')[2];
 const TEST = 'Continue /loopwright-test.';
+const GOAL_INTAKE_WAIT = 'handing a new goal to a new worktree';
 const BUILD = 'Continue /loopwright-build; locked tests must not be edited.';
 
 describe('next step of a new session', () => {
+  it('starts with what Build still has to do with a saved report, until Review has begun', () => {
+    const { repo } = startedTask(layoutTask());
+    lw(repo, ['stage', 'build']);
+    lw(repo, ['save', 'report'], 'Deviations: skipped the cache\n');
+    expect(next(repo)).toMatch(
+      /step 3 of the Build skill \(root cause, deviations.*, blocked checks\), then .*-review/,
+    );
+    lw(repo, ['stage', 'review']);
+    expect(next(repo)).toBe('Continue /loopwright-review.');
+  });
+
+  it('is named after a goal was handed to a new worktree, without the questions of that handover', () => {
+    const { repo } = contextTask('build');
+    lw(repo, ['await-user', GOAL_INTAKE_WAIT]);
+    ask(repo, QUESTION);
+    expect(next(repo)).toBe(BUILD);
+    expectParts(
+      context(repo, 'main'),
+      ['Finish that and leave this task alone'],
+      [...questionParts(QUESTION), 'Waiting on the user'],
+    );
+  });
+
+  it('is the question the task was waiting on, also after a goal was handed over twice in between', () => {
+    const { repo } = contextTask('build');
+    lw(repo, ['await-user', 'go back to Plan or patch']);
+    ask(repo, QUESTION);
+    for (const question of ['Start a new worktree for this goal?', 'And one for the second goal?']) {
+      lw(repo, ['await-user', GOAL_INTAKE_WAIT]);
+      ask(repo, { ...QUESTION, question });
+    }
+    expect(next(repo)).toMatch(/^Waiting on the user: go back to Plan or patch /);
+    expectParts(
+      context(repo, 'main'),
+      [...questionParts(QUESTION), 'Finish that and leave this task alone'],
+      ['Start a new worktree', 'And one for the second goal'],
+    );
+    lw(repo, ['resume']);
+    lw(repo, ['await-user', GOAL_INTAKE_WAIT]);
+    expect(next(repo)).toBe(BUILD);
+  });
+
   it('is Build again when Build restarts after a report, as for a deviation sent back', () => {
     const { repo } = startedTask(layoutTask());
     lw(repo, ['stage', 'build']);

@@ -1,0 +1,9 @@
+# Decision labels
+
+The starting context prints every unlabeled decision for every role in every slice. A label is what leaves a decision out where it no longer applies, so a wrong one hides a choice that still holds.
+
+- The new decision takes the place of an earlier one, and nothing of the earlier one still holds → `--replaces D<n>`. Part of it still holds → no label.
+- It matters to one slice of a large task and nowhere else → `--slice S<n>`; the slice must be in the task file already. It matters to more than one slice, or you are unsure → no label.
+- Both flags → it replaces the earlier decision in that slice only.
+
+`node "{{LW_HOME}}/hooks/lw.mjs" add decision` takes the flags when you record it; `edit D<n> --slice S<n> --replaces D<m> </dev/null`, with one flag or both, labels a recorded one.

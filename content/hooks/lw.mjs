@@ -73,7 +73,7 @@ import {
   writeSection,
   WHOLE_BRANCH,
 } from './task-file.mjs';
-import { findingsOf, findingsText, savedTitle, startingContext } from './context.mjs';
+import { GOAL_INTAKE_WAIT, findingsOf, findingsText, savedTitle, startingContext } from './context.mjs';
 
 const STAGES = ['plan', 'test', 'build', 'review', 'done'];
 const BRIEF_STAGES = { tester: 'test', implementer: 'build', reviewer: 'review' };
@@ -1640,6 +1640,9 @@ try {
       const reason = (rest[0] ?? '').trim();
       if (!reason) fail('loopwright: usage: await-user "<reason>"');
       const { dir, id, state } = requireState();
+      // The intake asks questions of its own, and may start again before this task's question is answered.
+      if (reason === GOAL_INTAKE_WAIT && state.awaitingUser !== GOAL_INTAKE_WAIT)
+        state.setAside = { awaitingUser: state.awaitingUser, question: state.question };
       state.awaitingUser = reason;
       delete state.question;
       note(state, 'await-user', reason);
@@ -1654,6 +1657,7 @@ try {
       note(state, 'resume', state.awaitingUser ?? '');
       delete state.awaitingUser;
       delete state.question;
+      delete state.setAside;
       writeState(dir, id, state);
       refreshTaskFile(join(dir, state.task), state);
       outState(state);

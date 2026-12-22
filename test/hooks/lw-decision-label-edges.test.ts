@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { refused, write, writerTask } from './lw-write-helpers.js';
+import { WRITER_BODY, refused, write, writerTask } from './lw-write-helpers.js';
 
 describe('decision label edges', () => {
   it('refuses a decision that would replace itself', () => {
@@ -31,6 +31,12 @@ describe('decision label edges', () => {
     write(repo, ['edit', 'A1', '--sub-lines'], 'slice: old\nreplaces: old\n');
     const text = write(repo, ['edit', 'A1', '--sub-lines'], '');
     expect(text).not.toMatch(/(slice|replaces): old/);
+  });
+
+  it('labels the decision, not a sub-line of an earlier one that starts with its id', () => {
+    const { repo } = writerTask(WRITER_BODY.replace('  - rejected: x, because y', '  - D4 only applies in first'));
+    const text = write(repo, ['edit', 'D4', '--slice', 'S1']);
+    expect(text).toContain('  - D4 only applies in first\n- D4 ☑️ [batch-confirmed] fourth\n  - slice: S1\n');
   });
 
   it('labels only the named decision, under its own line', () => {

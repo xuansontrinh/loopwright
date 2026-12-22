@@ -61,6 +61,10 @@ describe('safe points in the skills', () => {
     expect(planConfirm).not.toContain('is missing, with `add decision`');
   });
 
+  it('moves a small feature from Plan to Build and every other task to Test', () => {
+    expect(flowOffer).toContain('After Plan, Build for a small feature and Test for every other task');
+  });
+
   it('sends tests that Review returned after a pull back to Review, not to Build', () => {
     const marker = 'then back to Review';
     expect(review).toContain(`lw.mjs" reopen test "<the pull decision in words>; ${marker}"`);

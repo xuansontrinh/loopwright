@@ -142,7 +142,7 @@ export function unquoted(body) {
 
 export function writeSection(t, name, input, append) {
   const free = FREE_TEXT.includes(name);
-  // Free text keeps every line it was given: only the newline that ends the input goes.
+  // Blank lines and indentation can carry meaning in pasted text, such as a log or code.
   const body = free ? input.replace(/\n$/, '') : input.replace(/^\n+/, '').trimEnd();
   const added = body ? body.split('\n') : [];
   if (!free && added.some((l) => l.startsWith('## ')))
@@ -310,7 +310,7 @@ export function addEntry(t, type, opts, input) {
 export function markEntry(t, id, state) {
   if (/^W\d+$/.test(id ?? '')) {
     if (!['todo', 'done'].includes(state)) throw new Error('mark: the state of a work item is todo or done');
-    const item = new RegExp(`^( *- ${id}) (?:${WORK_ICON}[ \\t]+)?`);
+    const item = new RegExp(`^(${ENTRY_INDENT.W}- ${id}) (?:${WORK_ICON}[ \\t]+)?`);
     const lines = t.split('\n');
     const at = findLine(t, ID_SECTIONS.W, (l) => item.test(l));
     if (at === -1) throw new Error(`mark: ${id} not found`);
@@ -413,7 +413,7 @@ export function editEntry(t, id, { text, interface: iface, test, tag, slice, rep
   const kinds = kind === 'AC' ? ENTRY_TYPES.ac.tags : kind === 'D' ? DECISION_TAGS : ASSUMPTION_TAGS;
   if (tag !== undefined && !kinds.includes(tag)) throw new Error(`edit ${id} --tag needs one of ${kinds.join(', ')}`);
   const lines = t.split('\n');
-  const at = findLine(t, ID_SECTIONS[kind], (l) => new RegExp(`^ *- ${id} `).test(l));
+  const at = findLine(t, ID_SECTIONS[kind], (l) => new RegExp(`^${ENTRY_INDENT[kind]}- ${id} `).test(l));
   if (at === -1) throw new Error(`edit: ${id} not found`);
   if (kind === 'D') checkLabels(t, 'edit', { slice, replaces }, subLines ?? []);
   if (replaces === id) throw new Error(`edit: ${id} cannot replace itself`);
