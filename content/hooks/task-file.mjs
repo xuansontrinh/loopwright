@@ -169,6 +169,8 @@ export const scopeRounds = (lines, scope) =>
     .filter((m) => m && m[2] === scope)
     .map((m) => ({ n: Number(m[1]), text: m[3] }));
 
+export const nextRoundNumber = (lines, scope) => 1 + Math.max(0, ...scopeRounds(lines, scope).map((r) => r.n));
+
 /** A stdin line as a sub-line's text: trimmed, without a leading `- `. */
 const subLineText = (l) => l.trim().replace(/^- /, '');
 
@@ -246,7 +248,7 @@ export function addEntry(t, type, opts, input) {
         : [...lines, `- ${id} ${TODO} ${text}`];
   } else if (type === 'round') {
     change = (log) => {
-      id = `R${1 + Math.max(0, ...scopeRounds(log, opts.scope).map((r) => r.n))}`;
+      id = `R${nextRoundNumber(log, opts.scope)}`;
       return [...log, `- ${id}${opts.scope ? ` ${opts.scope}` : ''}: ${text}`, ...subs];
     };
   } else if (spec.nested) {

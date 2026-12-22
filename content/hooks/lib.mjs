@@ -207,6 +207,14 @@ export function writeFileAtomic(path, text) {
 export const writeState = (dir, id, state) =>
   writeFileAtomic(statePath(dir, id), JSON.stringify(state, null, 2) + '\n');
 
+/** A folder per task, so that switching to another task and back finds the texts as they were left. */
+export const savedFile = (dir, task, kind) => join(dir, 'saved', basename(task, '.md'), `${kind}.json`);
+
+export function readSaved(dir, task, kind) {
+  const file = savedFile(dir, task, kind);
+  return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : undefined;
+}
+
 export function sha256File(path) {
   return createHash('sha256').update(readFileSync(path)).digest('hex');
 }

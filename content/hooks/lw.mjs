@@ -8,6 +8,7 @@ import {
   readdirSync,
   rmSync,
   mkdirSync,
+  rmdirSync,
   unlinkSync,
   writeFileSync,
 } from 'node:fs';
@@ -35,9 +36,11 @@ import {
   codexSync,
   listCodexModels,
   pickCodexModel,
+  readSaved,
   readState,
   realpathLoose,
   repoRelative,
+  savedFile,
   settingValue,
   sha256File,
   statePath,
@@ -61,6 +64,7 @@ import {
   skeleton,
   ID_SECTIONS,
   mapSections,
+  nextRoundNumber,
   scopeRounds,
   sectionsText,
   writeSection,
@@ -68,6 +72,9 @@ import {
 
 const STAGES = ['plan', 'test', 'build', 'review', 'done'];
 const BRIEF_STAGES = { tester: 'test', implementer: 'build', reviewer: 'review' };
+const SAVED_KINDS = ['report', 'findings', 'note'];
+const NOTE_LIMIT = 1500;
+const VERDICT_SCHEMA = fileURLToPath(new URL('../schemas/verdict.json', import.meta.url));
 const cwd = process.cwd();
 
 function fail(msg) {
@@ -254,6 +261,8 @@ function pickReviewer(cfg, profileEffort) {
   return settings.why ? { cli: 'claude', reason: settings.why } : { cli: 'codex', reason: 'ready', ...settings };
 }
 
+const fitsVerdict = (v) => fits(v, JSON.parse(readFileSync(VERDICT_SCHEMA, 'utf8')));
+
 /** Whether `v` fits `schema`, for the part of JSON Schema schemas/verdict.json uses (type, enum, required, additionalProperties, items, $ref). */
 function fits(v, schema, root = schema) {
   if (schema.$ref)
@@ -381,7 +390,6 @@ function reviewChanges(before, after, task) {
 /** The whole Codex review in the worktree: `codex exec`, then the verdict as one result, never a thrown error. */
 async function codexReview(prompt, active) {
   const { dir } = active;
-  const schemaFile = fileURLToPath(new URL('../schemas/verdict.json', import.meta.url));
   const verdictFile = join(dir, 'codex-review.json');
   const timeout = Number(process.env.LOOPWRIGHT_CODEX_TIMEOUT_MS) || 20 * 60_000;
   const top = gitTopLevel(cwd);
@@ -403,7 +411,7 @@ async function codexReview(prompt, active) {
       '-c',
       'sandbox_workspace_write.network_access=true',
       '--output-schema',
-      schemaFile,
+      VERDICT_SCHEMA,
       '-o',
       verdictFile,
       ...(reviewer.model ? ['-m', reviewer.model] : []),
@@ -435,11 +443,12 @@ async function codexReview(prompt, active) {
     } catch (err) {
       return { error: `codex wrote no valid verdict (${err.message})` };
     }
-    if (!fits(verdict, JSON.parse(readFileSync(schemaFile, 'utf8'))))
-      return { error: 'codex wrote JSON that is not a verdict' };
+    if (!fitsVerdict(verdict)) return { error: 'codex wrote JSON that is not a verdict' };
     return { verdict };
   } catch (err) {
     return { error: `codex review could not start: ${err.message}` };
+  } finally {
+    rmSync(verdictFile, { force: true });
   }
 }
 
@@ -562,6 +571,74 @@ function fixRoundsOf(text, slice) {
   const after = scopeRounds(log.slice(log.findLastIndex((l) => l.startsWith('- Scope change:')) + 1), scope);
   const latest = after.at(-1);
   return { count: after.filter(failed).length, lastFailed: !!latest && failed(latest) };
+}
+
+/** Reviewers save before `add round` assigns the round's id, so the mark takes the id the scope gets next. */
+function savedMark(dir, state) {
+  const file = join(dir, state.task);
+  const text = existsSync(file) ? readFileSync(file, 'utf8') : '';
+  const slice = sliceFor(dir, state, state.stage);
+  const log = sectionsText(text, ['Review log']).split('\n');
+  return { slice, round: nextRoundNumber(log, slice === WHOLE_BRANCH ? 'whole' : slice) };
+}
+
+const writeSaved = (dir, task, kind, saved) =>
+  writeFileAtomic(savedFile(dir, task, kind), JSON.stringify(saved, null, 2) + '\n');
+
+/** Each reviewer pass of a round saves on its own, so a later pass must not drop the findings of an earlier one. */
+function saveText({ dir, state }, kind, value) {
+  const mark = savedMark(dir, state);
+  if (kind !== 'findings') return writeSaved(dir, state.task, kind, { ...mark, text: value });
+  const old = readSaved(dir, state.task, kind);
+  const results = old && old.slice === mark.slice && old.round === mark.round ? old.results : [];
+  writeSaved(dir, state.task, kind, { ...mark, results: [...results, value] });
+}
+
+function parseVerdict(text) {
+  let verdict;
+  try {
+    verdict = JSON.parse(text);
+  } catch (err) {
+    fail(`loopwright: save findings: the input is not JSON (${err.message})`);
+  }
+  if (!fitsVerdict(verdict))
+    fail('loopwright: save findings: the input does not fit the verdict schema (schemas/verdict.json)');
+  return verdict;
+}
+
+const findingsOf = (verdict) => [...verdict.blocking, ...verdict.undecided];
+
+/** The saved review results without the dismissed findings, which are listed apart so no one takes them up again. */
+function findingsText(results) {
+  const open = (list) => list.filter((f) => !f.dismissed);
+  const shown = results.map((v) => ({ ...v, blocking: open(v.blocking), undecided: open(v.undecided) }));
+  const dismissed = results
+    .flatMap(findingsOf)
+    .filter((f) => f.dismissed)
+    .map((f) => `Dismissed by the user, do not fix or raise again: ${f.location} — ${f.expectation}`);
+  return [JSON.stringify(shown, null, 2), ...new Set(dismissed)].join('\n');
+}
+
+/**
+ * Marks the saved finding that a `<location>: dismissed` line of the active task's review log names. Passes that
+ * report one finding twice are marked together; a location with different findings is left alone, not guessed.
+ */
+function markDismissed(file, line) {
+  const location = /^(.*?): dismissed\b/.exec(line.trim())?.[1];
+  const dir = loopwrightPath(cwd);
+  const state = dir && readState(dir, worktreeId(cwd));
+  if (location === undefined || !state || resolve(dir, state.task) !== file) return;
+  const saved = readSaved(dir, state.task, 'findings');
+  const hits = (saved?.results ?? []).flatMap(findingsOf).filter((f) => f.location === location);
+  const count = new Set(hits.map((f) => f.expectation)).size;
+  if (count !== 1)
+    return warn(
+      count
+        ? `loopwright: ${count} saved findings are at '${location}'; none is marked as dismissed`
+        : `loopwright: no saved finding is at '${location}'; nothing is marked as dismissed`,
+    );
+  for (const f of hits) f.dismissed = true;
+  writeSaved(dir, state.task, 'findings', saved);
 }
 
 /** The progress block lines: a Now line, then the step trail. Facts come from what the tool recorded in the history. */
@@ -1185,6 +1262,7 @@ try {
         id = added.id;
         return added.text;
       });
+      if (type === 'finding') markDismissed(file, input[0]);
       out({ id });
       break;
     }
@@ -1808,7 +1886,36 @@ try {
       refuseUnused(cmd, rest);
       const prompt = readInput();
       if (!prompt.trim()) fail('loopwright: codex-review takes the reviewer prompt on stdin');
-      out(await codexReview(prompt, requireState()));
+      const active = requireState();
+      const result = await codexReview(prompt, active);
+      if (result.verdict) saveText(active, 'findings', result.verdict);
+      out(result);
+      break;
+    }
+    case 'save':
+    case 'saved': {
+      const [kind, ...more] = rest;
+      refuseUnused(cmd, more);
+      if (!SAVED_KINDS.includes(kind)) fail(`loopwright: usage: ${cmd} <${SAVED_KINDS.join('|')}>`);
+      const active = requireState();
+      if (cmd === 'saved') {
+        const saved = readSaved(active.dir, active.state.task, kind);
+        if (!saved) {
+          process.stdout.write(`no saved ${kind}\n`);
+          break;
+        }
+        const slice = saved.slice ? `${saved.slice}, ` : '';
+        const body = kind === 'findings' ? findingsText(saved.results) : saved.text;
+        process.stdout.write(`Saved ${kind} (${slice}review round ${saved.round})\n\n${body}\n`);
+        break;
+      }
+      const text = readInput().replace(/\n+$/, '');
+      if (!text.trim()) fail(`loopwright: save ${kind} takes its text on stdin`);
+      const length = [...text].length;
+      if (kind === 'note' && length > NOTE_LIMIT)
+        fail(`loopwright: save note: ${length} characters, over the limit of ${NOTE_LIMIT}`);
+      saveText(active, kind, kind === 'findings' ? parseVerdict(text) : text);
+      process.stdout.write(`saved ${kind}\n`);
       break;
     }
     case 'effort': {
@@ -1942,13 +2049,16 @@ try {
       note(state, 'done', state.task);
       writeState(dir, id, state);
       refreshTaskFile(join(dir, state.task), state);
+      for (const kind of SAVED_KINDS) rmSync(savedFile(dir, state.task, kind), { force: true });
+      const savedFolder = dirname(savedFile(dir, state.task, 'note'));
+      if (existsSync(savedFolder) && !readdirSync(savedFolder).length) rmdirSync(savedFolder);
       unlinkSync(statePath(dir, id));
       outState(state);
       break;
     }
     default: {
       const usage =
-        'loopwright: usage: lw.mjs <dir|start|set|add|mark|edit|section|stage|reopen|lock|unlock|check-locks|accept-locks|keep-base|fingerprint|codex-review|commit|branch|verdict|review-diff|await-user|resume|park|explore|status|config|brief|tasks|adopt|worktree|carry|effort|done>';
+        'loopwright: usage: lw.mjs <dir|start|set|add|mark|edit|section|stage|reopen|lock|unlock|check-locks|accept-locks|keep-base|fingerprint|codex-review|save|saved|commit|branch|verdict|review-diff|await-user|resume|park|explore|status|config|brief|tasks|adopt|worktree|carry|effort|done>';
       if (cmd === '--help' || cmd === '-h') {
         refuseUnused(cmd, rest);
         process.stdout.write(usage + '\n');
