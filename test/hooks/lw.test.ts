@@ -161,7 +161,7 @@ describe('lw.mjs', () => {
     expect(r.code).toBe(1);
     expect(r.stderr).toContain('loopwright: task already active (run lw.mjs done first, or start --force)');
     expect(runLw(repo, ['start', TASK, '--force']).code).toBe(0);
-    const h = JSON.parse(runLw(repo, ['status']).stdout).history;
+    const h = JSON.parse(runLw(repo, ['status', '--history']).stdout).history;
     expect(h.map((e: { event: string; detail: string }) => `${e.event}:${e.detail}`)).toEqual([
       `start:${TASK}`,
       'stage:test',
@@ -225,7 +225,7 @@ describe('lw.mjs', () => {
     const r = runLw(repo, ['check-locks']);
     expect(r.code).toBe(0);
     expect(JSON.parse(r.stdout).lockedAfterBuild).toEqual([]);
-    const h = JSON.parse(runLw(repo, ['status']).stdout).history;
+    const h = JSON.parse(runLw(repo, ['status', '--history']).stdout).history;
     expect(h.map((e: { event: string; detail: string }) => `${e.event}:${e.detail}`)).toEqual([
       `start:${TASK}`,
       'stage:test',
@@ -263,7 +263,7 @@ describe('lw.mjs', () => {
     const repo = makeRepo();
     runLw(repo, ['start', TASK]);
     runLw(repo, ['stage', 'build']);
-    const status = () => JSON.parse(runLw(repo, ['status']).stdout);
+    const status = () => JSON.parse(runLw(repo, ['status', '--history']).stdout);
     expect(runLw(repo, ['await-user']).code).toBe(1);
     expect(runLw(repo, ['await-user', 'deviation D2']).code).toBe(0);
     expect(status().awaitingUser).toBe('deviation D2');

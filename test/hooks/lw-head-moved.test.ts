@@ -8,7 +8,7 @@ const TASK = 'tasks/2026-11-08-x.md';
 const REASON = 'the user said these commits are this task own work';
 
 const brief = (repo: string) => JSON.parse(runLw(repo, ['brief', 'reviewer']).stdout);
-const stateOf = (repo: string) => runLw(repo, ['status']).stdout;
+const stateOf = (repo: string) => runLw(repo, ['status', '--history']).stdout;
 const head = (repo: string) => git(repo, ['rev-parse', 'HEAD']);
 
 function commitFile(repo: string, file: string, content: string): string {

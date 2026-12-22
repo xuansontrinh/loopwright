@@ -41,7 +41,7 @@ export function buildTask(stage = 'build'): string {
   return repo;
 }
 
-export const status = (repo: string) => JSON.parse(runLw(repo, ['status']).stdout);
+export const status = (repo: string) => JSON.parse(runLw(repo, ['status', '--history']).stdout);
 
 /** Blocks one stop first, so a role session that resets or adds to the stop count shows. */
 export function expectRoleStopsPass(repo: string, stop: (role?: string) => ReturnType<typeof run>) {

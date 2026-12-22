@@ -103,7 +103,7 @@ describe('edit --slice refusals', () => {
     refusedWithOwnMessage(repo, ['edit', 'W1', '--slice', 'whole'], /already/i);
   });
 
-  it.each(['D1', 'A1', 'AC1', 'S1'])('is refused on %s, which is not a work item', (id) => {
+  it.each(['A1', 'AC1', 'S1'])('is refused on %s, which is not a work item', (id) => {
     const { repo } = slicedTask();
     refusedWithOwnMessage(repo, ['edit', id, '--slice', 'S2'], /work item/i, 'text\n');
   });

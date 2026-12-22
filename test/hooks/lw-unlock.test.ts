@@ -5,7 +5,7 @@ import { makeRepo, runLw } from './helpers.js';
 
 const TASK = 'tasks/2026-11-08-x.md';
 
-const status = (repo: string) => JSON.parse(runLw(repo, ['status']).stdout);
+const status = (repo: string) => JSON.parse(runLw(repo, ['status', '--history']).stdout);
 const checkLocks = (repo: string) => runLw(repo, ['check-locks']);
 const lockedPaths = (repo: string) => status(repo).lockedTests.map((l: { path: string }) => l.path);
 
@@ -112,6 +112,7 @@ describe('lw.mjs unlock after Build began', () => {
     const out = JSON.parse(checkLocks(repo).stdout);
     expect(out.lockedAfterBuild).toEqual([]);
     expect(out.relockedAfterReopen).toEqual([{ path: 'a.txt', reason: 'drop the unused fixture' }]);
+    expect(out.lastLockEvent).toEqual({ 'a.txt': 'unlock' });
   });
 
   it('an unlock of a path locked after Build began is not flagged', () => {
@@ -131,32 +132,32 @@ describe('lw.mjs unlock errors', () => {
   it('outside the Test stage it exits 1 with its own message and changes nothing', () => {
     const repo = locked();
     runLw(repo, ['stage', 'build']);
-    const before = runLw(repo, ['status']).stdout;
+    const before = runLw(repo, ['status', '--history']).stdout;
     const r = runLw(repo, ['unlock', 'a.txt']);
     expect(r.code).toBe(1);
     expect(r.stderr).toContain('unlock');
     expect(r.stderr).toContain('stage test');
-    expect(runLw(repo, ['status']).stdout).toBe(before);
+    expect(runLw(repo, ['status', '--history']).stdout).toBe(before);
   });
 
   it('a path that is not locked exits 1 naming it and changes nothing', () => {
     const repo = locked();
-    const before = runLw(repo, ['status']).stdout;
+    const before = runLw(repo, ['status', '--history']).stdout;
     const r = runLw(repo, ['unlock', 'other.txt']);
     expect(r.code).toBe(1);
     expect(r.stderr).toContain('other.txt');
     expect(r.stderr).toContain('not locked');
-    expect(runLw(repo, ['status']).stdout).toBe(before);
+    expect(runLw(repo, ['status', '--history']).stdout).toBe(before);
   });
 
   it('one path that is not locked leaves the locked paths in the same call locked', () => {
     const repo = locked();
-    const before = runLw(repo, ['status']).stdout;
+    const before = runLw(repo, ['status', '--history']).stdout;
     const r = runLw(repo, ['unlock', 'a.txt', 'other.txt']);
     expect(r.code).toBe(1);
     expect(r.stderr).toContain('not locked');
     expect(lockedPaths(repo)).toEqual(['a.txt', 'b.txt']);
-    expect(runLw(repo, ['status']).stdout).toBe(before);
+    expect(runLw(repo, ['status', '--history']).stdout).toBe(before);
   });
 
   it('no path exits 1 with its usage line', () => {

@@ -9,8 +9,8 @@ const REASON = 'the user approved the re-lock in a decision';
 const checkLocks = (repo: string) => runLw(repo, ['check-locks']);
 const locks = (repo: string) => JSON.parse(checkLocks(repo).stdout);
 const brief = (repo: string) => JSON.parse(runLw(repo, ['brief', 'reviewer']).stdout);
-const historyLength = (repo: string) => JSON.parse(runLw(repo, ['status']).stdout).history.length;
-const stateOf = (repo: string) => runLw(repo, ['status']).stdout;
+const historyLength = (repo: string) => JSON.parse(runLw(repo, ['status', '--history']).stdout).history.length;
+const stateOf = (repo: string) => runLw(repo, ['status', '--history']).stdout;
 
 /** A task whose a.txt is locked, Build has begun, and a.txt was then re-locked after changing it, or unlocked. */
 function relocked(operation: 'lock' | 'unlock' = 'lock'): string {

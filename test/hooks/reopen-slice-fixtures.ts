@@ -41,7 +41,8 @@ export function doneSession() {
   return s;
 }
 
-export const history = (repo: string): Record<string, unknown>[] => JSON.parse(runLw(repo, ['status']).stdout).history;
+export const history = (repo: string): Record<string, unknown>[] =>
+  JSON.parse(runLw(repo, ['status', '--history']).stdout).history;
 
 export const lastEvent = (repo: string, event: string, detail?: string) =>
   history(repo)

@@ -88,7 +88,7 @@ describe.each(TOOLS)('stop-gate (%s)', (tool) => {
     expect(blockReason(r)).toContain(
       'loopwright: no passing review for the current code. Run /loopwright-review (or finish the fix loop) before stopping.',
     );
-    const s = JSON.parse(runLw(repo, ['status']).stdout);
+    const s = JSON.parse(runLw(repo, ['status', '--history']).stdout);
     expect(s.stopBlocks).toBe(1);
     expect(s.history.at(-1)).toMatchObject({ event: 'stop-blocked', detail: '1' });
     runLw(repo, ['verdict', 'pass', '--round', '1']);
@@ -298,7 +298,7 @@ describe.each(TOOLS)('LOOPWRIGHT_HOOKS=off (%s)', (tool) => {
   const OFF = { LOOPWRIGHT_HOOKS: 'off' };
   it('every hook exits 0 silently, even where it would block', () => {
     const repo = setup('build');
-    const before = runLw(repo, ['status']).stdout;
+    const before = runLw(repo, ['status', '--history']).stdout;
     for (const [script, kind] of [
       ['stop-gate.mjs', 'stop'],
       ['guard-locked-tests.mjs', 'pretooluse'],
@@ -309,7 +309,7 @@ describe.each(TOOLS)('LOOPWRIGHT_HOOKS=off (%s)', (tool) => {
       expect(r.stdout, script).toBe('');
       expect(r.stderr, script).toBe('');
     }
-    expect(runLw(repo, ['status']).stdout).toBe(before);
+    expect(runLw(repo, ['status', '--history']).stdout).toBe(before);
     // Sanity: without the env var the stop gate blocks.
     expect(blockReason(run('stop-gate.mjs', tool, payload(tool, 'stop', repo), repo))).not.toBeNull();
   });

@@ -8,7 +8,7 @@ const TASK = 'tasks/2026-11-08-x.md';
 const GUARD = resolve(__dirname, '../../content/hooks/guard-locked-tests.mjs');
 const FIX = resolve(__dirname, '../fixtures/hooks');
 
-const status = (repo: string) => JSON.parse(runLw(repo, ['status']).stdout);
+const status = (repo: string) => JSON.parse(runLw(repo, ['status', '--history']).stdout);
 const checkLocks = (repo: string) => JSON.parse(runLw(repo, ['check-locks']).stdout);
 const relocked = (r: { relockedAfterReopen?: unknown }) => r.relockedAfterReopen ?? [];
 

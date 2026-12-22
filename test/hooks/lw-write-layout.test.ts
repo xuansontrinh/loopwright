@@ -99,7 +99,7 @@ describe('every writer command', () => {
 
   it.each(COMMANDS.map((c) => [c.name, c] as const))('%s records no history event', (_name, c) => {
     const { repo } = startedTask(PLAIN_TASK);
-    const status = () => JSON.parse(runLw(repo, ['status']).stdout);
+    const status = () => JSON.parse(runLw(repo, ['status', '--history']).stdout);
     const before = status().history;
     const r = runLw(repo, c.args, c.input);
     expect(r.code, r.stderr).toBe(0);

@@ -79,6 +79,8 @@ const note = (state, event, detail, extra) => {
 };
 const out = (v) => process.stdout.write(JSON.stringify(v, null, 2) + '\n');
 const warn = (msg) => process.stderr.write(`${msg}\n`);
+/** The state as the commands print it: the history grows with the task, so only `status --history` prints it. */
+const outState = (state) => out({ ...state, history: undefined });
 
 /** Refuses words a command would otherwise ignore, so a mistyped call does not look like it worked. */
 function refuseUnused(command, words) {
@@ -509,6 +511,17 @@ function taskHistory(state) {
   return all.slice(first < 0 ? 0 : starts[first].i + 1);
 }
 
+/**
+ * The go-back still open, else null. A reopen counts until the next Build or Review: Review sends a pulled test back
+ * to Test and goes on to pass without a Build, and that reopen must not scope the next slice's Test.
+ */
+function openReopen(state) {
+  const mine = taskHistory(state);
+  const lastScoped = mine.findLastIndex((e) => e.event === 'stage' && (e.detail === 'build' || e.detail === 'review'));
+  const reopen = mine.findLast((e, i) => e.event === 'reopen' && i > lastScoped);
+  return reopen ? { target: reopen.detail, reason: reopen.reason } : null;
+}
+
 /** The slice to record on a stage or verdict event; none when the task has no Slices list. */
 const sliceFor = (dir, state, stage) =>
   existsSync(join(dir, state.task))
@@ -892,6 +905,7 @@ function lockFlags(history = []) {
   const relockedAfterReopen = [];
   const accepted = [];
   const seen = new Map();
+  const latest = new Map();
   let reopenReason = null;
   let prev = null;
   let prev2 = null;
@@ -926,6 +940,7 @@ function lockFlags(history = []) {
       }
     }
     if (e.event !== 'lock' && e.event !== 'unlock') continue;
+    latest.set(e.detail, e.event);
     if (seen.get(e.detail) === true) {
       if (reopenReason !== null) {
         if (!relockedAfterReopen.some((r) => r.path === e.detail))
@@ -938,7 +953,9 @@ function lockFlags(history = []) {
     if (e.event === 'unlock') seen.delete(e.detail);
     else seen.set(e.detail, false);
   }
-  return { lockedAfterBuild, relockedAfterReopen, forcedRestartAfterBuild, accepted };
+  const flagged = [...lockedAfterBuild, ...relockedAfterReopen.map((r) => r.path)];
+  const lastLockEvent = flagged.length ? Object.fromEntries(flagged.map((p) => [p, latest.get(p)])) : undefined;
+  return { lockedAfterBuild, relockedAfterReopen, forcedRestartAfterBuild, accepted, lastLockEvent };
 }
 
 const isAncestor = (a, b) => {
@@ -1134,7 +1151,7 @@ try {
       else if (force) setHeader(file, 'base commit', baseCommit);
       writeState(dir, id, state);
       if (title || proposed || titled) refreshTaskFile(file, state);
-      out(state);
+      outState(state);
       break;
     }
     case 'set': {
@@ -1152,7 +1169,10 @@ try {
     case 'add': {
       const file = writerTarget('add', rest);
       const opts = Object.fromEntries(
-        ['tag', 'interface', 'test', 'scope', 'resolves', 'slice'].map((name) => [name, flag(rest, `--${name}`)]),
+        ['tag', 'interface', 'test', 'scope', 'resolves', 'slice', 'replaces'].map((name) => [
+          name,
+          flag(rest, `--${name}`),
+        ]),
       );
       for (const name of Object.keys(opts)) if (opts[name] === undefined) delete opts[name];
       const [type, ...more] = rest;
@@ -1177,7 +1197,10 @@ try {
     case 'edit': {
       const file = writerTarget('edit', rest);
       const opts = Object.fromEntries(
-        ['interface', 'test', 'tag', 'slice', 'round', 'from'].map((name) => [name, flag(rest, `--${name}`)]),
+        ['interface', 'test', 'tag', 'slice', 'replaces', 'round', 'from'].map((name) => [
+          name,
+          flag(rest, `--${name}`),
+        ]),
       );
       const subLines = rest.indexOf('--sub-lines');
       if (subLines !== -1) rest.splice(subLines, 1);
@@ -1188,7 +1211,7 @@ try {
       else opts.text = lines[0];
       if (Object.values(opts).every((v) => v === undefined))
         fail(
-          'loopwright: edit needs the new text on stdin, or --interface, --test, --tag, --slice, --sub-lines, --round or --from',
+          'loopwright: edit needs the new text on stdin, or --interface, --test, --tag, --slice, --replaces, --sub-lines, --round or --from',
         );
       let id;
       editTask(file, (t) => {
@@ -1314,8 +1337,7 @@ try {
         else if (sha256File(abs) !== l.sha256) changed.push(l.path);
       }
       const ok = changed.length === 0 && missing.length === 0;
-      const { lockedAfterBuild, relockedAfterReopen, forcedRestartAfterBuild, accepted } = lockFlags(state.history);
-      out({ ok, changed, missing, lockedAfterBuild, relockedAfterReopen, forcedRestartAfterBuild, accepted });
+      out({ ok, changed, missing, ...lockFlags(state.history) });
       process.exit(ok ? 0 : 1);
       break;
     }
@@ -1508,7 +1530,7 @@ try {
       note(state, 'await-user', reason);
       writeState(dir, id, state);
       refreshTaskFile(join(dir, state.task), state);
-      out(state);
+      outState(state);
       break;
     }
     case 'resume': {
@@ -1518,7 +1540,7 @@ try {
       delete state.awaitingUser;
       writeState(dir, id, state);
       refreshTaskFile(join(dir, state.task), state);
-      out(state);
+      outState(state);
       break;
     }
     case 'tasks': {
@@ -1727,13 +1749,6 @@ try {
       const dir = loopwrightDir(cwd);
       const state = dir && readState(dir, worktreeId(cwd));
       const history = state?.history ?? [];
-      // A reopen counts until the next Build or Review: Review sends a pulled test back to Test and goes on to
-      // pass without a Build, and that reopen must not scope the next slice's Test.
-      const mine = state ? taskHistory(state) : [];
-      const lastScoped = mine.findLastIndex(
-        (e) => e.event === 'stage' && (e.detail === 'build' || e.detail === 'review'),
-      );
-      const reopen = mine.findLast((e, i) => e.event === 'reopen' && i > lastScoped);
       const cfg = configOrDefault('brief');
       const { maxFixRounds, docsDir, models } = cfg;
       const crossAgentReview = cfg.crossAgentReview ?? 'codex';
@@ -1775,7 +1790,7 @@ try {
         pulledLocks: pulledLocks.length ? pulledLocks : undefined,
         headMoved: state && movedHead(state),
         ownCommits: state ? ownCommits(state) : undefined,
-        reopened: reopen ? { target: reopen.detail, reason: reopen.reason } : null,
+        reopened: state ? openReopen(state) : null,
         slice: state && BRIEF_STAGES[rest[0]] ? sliceFor(dir, state, BRIEF_STAGES[rest[0]]) : undefined,
         config: {
           maxFixRounds,
@@ -1913,8 +1928,11 @@ try {
       break;
     }
     case 'status': {
+      const full = rest.includes('--history');
+      if (full) rest.splice(rest.indexOf('--history'), 1);
       refuseUnused(cmd, rest);
-      out(requireState().state);
+      const { state } = requireState();
+      (full ? out : outState)({ ...state, reopened: openReopen(state) });
       break;
     }
     case 'done': {
@@ -1925,7 +1943,7 @@ try {
       writeState(dir, id, state);
       refreshTaskFile(join(dir, state.task), state);
       unlinkSync(statePath(dir, id));
-      out(state);
+      outState(state);
       break;
     }
     default: {
