@@ -35,6 +35,7 @@ export function hookCommand(tool: HookTool, targets: Targets, script: string): s
   if (targets.mode === 'global' || tool === 'junie') {
     return `node "${targets.lwHome}/hooks/${script}" --tool ${tool}`;
   }
-  const base = tool === 'claude' ? '$CLAUDE_PROJECT_DIR' : '$(git rev-parse --show-toplevel)';
-  return `node "${base}/.agents/loopwright/hooks/${script}" --tool ${tool}`;
+  // `--show-cdup` never names the checkout folder, whose trailing line breaks `$(…)` would drop.
+  const base = tool === 'claude' ? '$CLAUDE_PROJECT_DIR/' : './$(git rev-parse --show-cdup)';
+  return `node "${base}.agents/loopwright/hooks/${script}" --tool ${tool}`;
 }

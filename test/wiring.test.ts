@@ -91,7 +91,7 @@ describe('codex config', () => {
     const b = renderCodexHookBlock(hookSpecs('codex'), (s) => hookCommand('codex', t, s.script));
     const p: any = parse(b);
     expect(p.hooks.Stop[0].hooks[0].command).toBe(
-      'node "$(git rev-parse --show-toplevel)/.agents/loopwright/hooks/stop-gate.mjs" --tool codex',
+      'node "./$(git rev-parse --show-cdup).agents/loopwright/hooks/stop-gate.mjs" --tool codex',
     );
   });
   it('falls back to escaped basic string when command has a single quote', () => {

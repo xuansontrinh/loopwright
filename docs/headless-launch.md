@@ -11,7 +11,7 @@ Requirements: Claude Code, loopwright installed (the role files in `.claude/agen
 1. Go to the worktree root and name the state tool once. The locked tests and the task file are found from the root, so start every launch there. A global install keeps the state tool in your home folder; a repo-mode install keeps it in the repo, so use only the `LW` line for your install. The JSON output of each launch goes to a folder outside the working tree, so it never becomes part of the change that is reviewed and committed:
 
    ```bash
-   ROOT=$(git rev-parse --show-toplevel) && cd "$ROOT" || exit 1
+   UP=$(git rev-parse --show-cdup) && cd -P "./$UP" && ROOT=$PWD || exit 1
    LW="$HOME/.config/loopwright/hooks/lw.mjs"   # global install
    # LW=".agents/loopwright/hooks/lw.mjs"       # repo-mode install: use this line instead
    OUT=$(mktemp -d)
@@ -107,15 +107,20 @@ claude -p --agent loopwright-tester --output-format json \
 
 ### implementer
 
-Edits source and its own tests, runs the checks, and records work items. It runs `probe.mjs` too. It is never allowed `lock`, `unlock`, `stage` or `reopen`, and it gets one deny rule for each locked test, so it cannot edit or overwrite one even when the hooks are off or not installed (the `Edit` rule also stops `Write` on that path). The locked tests come from `lockedTests` in `status`, as paths relative to the worktree root, and a deny rule beats an allow rule. Each path stays one rule, even with a space in it. A task with no locked tests, such as a small one, gets no deny rule; the launch stops only when `status` fails or its locked tests cannot be read:
+Edits source and its own tests, runs the checks, and records work items. It runs `probe.mjs` too. It is never allowed `lock`, `unlock`, `stage` or `reopen`, and it gets one deny rule for each locked test, so it cannot edit or overwrite one even when the hooks are off or not installed (the `Edit` rule also stops `Write` on that path). The locked tests come from `lockedTests` in `status`, as paths relative to the worktree root, and a deny rule beats an allow rule. Each path stays one rule, also with a space or a line break in it: the paths go from `node` to the shell through `$OUT/locked`, separated by NUL characters. Claude Code does not read `[`, `]`, `\` or `)` in a rule as that character, so each of them in the absolute path, the checkout folder included, is written as `?`, which stands for any one character. Such a rule may also block a file with an almost identical name: the rule for `tests/[id].test.ts` blocks `tests/xidx.test.ts` too. A task with no locked tests, such as a small one, gets no deny rule; the launch stops only when `status` fails or its locked tests cannot be read:
 
 ```bash
 STATUS=$(node "$LW" status) || exit 1
-LOCKED=$(printf '%s' "$STATUS" | node -e 'for (const t of JSON.parse(require("fs").readFileSync(0, "utf8")).lockedTests) console.log(process.argv[1] + "/" + t.path)' "${ROOT#/}") || exit 1
+printf '%s' "$STATUS" | node -e 'const { lockedTests } = JSON.parse(require("fs").readFileSync(0, "utf8"));
+if (!lockedTests.every((t) => typeof t.path === "string" && t.path)) throw new Error("lockedTests: an entry has no path");
+for (const t of lockedTests) process.stdout.write(`${process.argv[1]}/${t.path}\0`.replace(/[[\]\\)]/g, "?"))' "${ROOT#/}" > "$OUT/locked" || exit 1
+DENY=()
+while IFS= read -r -d '' TEST; do
+  [ -n "${DENY-}" ] || DENY=(--disallowedTools)
+  DENY+=("Edit(//$TEST)")
+done < "$OUT/locked" || exit 1
 
 ( IFS=$'\n'; set -f
-DENY=()
-[ -z "$LOCKED" ] || DENY=(--disallowedTools $(printf 'Edit(//%s)\n' $LOCKED))
 claude -p --agent loopwright-implementer --output-format json \
   --allowedTools "Read" "Grep" "Glob" "Edit" "Write" "MultiEdit" \
   'Bash(node "'$LW'" dir)' "Bash(node $LW dir)" \
@@ -127,11 +132,11 @@ claude -p --agent loopwright-implementer --output-format json \
   'Bash(node "'${LW%/*}'/probe.mjs")' "Bash(node ${LW%/*}/probe.mjs)" \
   "Bash(git diff:*)" "Bash(git status:*)" "Bash(git log:*)" "Bash(git ls-files:*)" \
   "Bash(npm run format:check)" "Bash(npm run typecheck)" "Bash(npm test:*)" "Bash(npx vitest run:*)" \
-  "${DENY[@]}" \
+  ${DENY[@]+"${DENY[@]}"} \
   -- "$PROMPT" < /dev/null > "$OUT/run.json" )
 ```
 
-The deny rules start with `//`, which Claude Code reads as an absolute path from the filesystem root. The subshell keeps a locked test path with a space in one deny rule too. `exit 1` stops a script; in an interactive shell, stop by hand when one of those two lines fails.
+The deny rules start with `//`, which Claude Code reads as an absolute path from the filesystem root. `exit 1` stops a script; in an interactive shell, stop by hand when a line with it fails.
 
 ### reviewer
 

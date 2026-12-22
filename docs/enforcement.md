@@ -79,4 +79,4 @@ Limits, stated plainly:
 
 ## Codex trust step (WIP)
 
-Codex requires you to trust the project and approve hooks. After `init`, open Codex in the repo and approve the loopwright hooks via `/hooks`. Until approved, hooks do not run. This path is untested end-to-end.
+Codex requires you to trust the project and approve hooks. After `init`, open Codex in the repo and approve the loopwright hooks via `/hooks`. Until approved, hooks do not run. When `update` changes a hook command in a repo-mode install, you will probably have to approve the hooks again. This path is untested end-to-end.

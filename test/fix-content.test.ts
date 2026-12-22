@@ -27,7 +27,7 @@ describe('fix skill', () => {
   it('has the standard setup that tolerates a missing .loopwright directory', () => {
     const body = readSkill('fix');
     const setup = section(body, /^## Setup/);
-    expect(setup).toContain('git rev-parse --show-toplevel');
+    expect(setup).toContain('cd -P "./$(git rev-parse --show-cdup)"');
     expect(setup).toContain('node "{{LW_HOME}}/hooks/lw.mjs" dir');
     expect(setup).toContain('`null` inside a git repo');
     expect(setup).toContain('creates `.loopwright/`');

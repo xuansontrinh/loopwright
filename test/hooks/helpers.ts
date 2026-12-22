@@ -1,10 +1,13 @@
-import { execFileSync, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { expect } from 'vitest';
 
 export const LW = resolve(__dirname, '../../content/hooks/lw.mjs');
+const GUARD = resolve(__dirname, '../../content/hooks/guard-locked-tests.mjs');
+const lib = await import(pathToFileURL(resolve(__dirname, '../../content/hooks/lib.mjs')).href);
 
 /** Read a JSON fixture, replacing /REPO in every string (escaping-safe for Windows paths). */
 export function loadFixture(path: string, repo: string): any {
@@ -20,11 +23,7 @@ export function loadFixture(path: string, repo: string): any {
 }
 
 export function git(cwd: string, args: string[]): string {
-  return execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=t@example.com', ...args], {
-    cwd,
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'pipe'],
-  }).trim();
+  return lib.git(cwd, ['-c', 'user.name=Test', '-c', 'user.email=t@example.com', ...args]);
 }
 
 /** A committed repo with no .loopwright/ (fresh clone / global install). */
@@ -90,6 +89,19 @@ export function expectNoSnapshot(repo: string, role?: string) {
   const r = runLw(repo, ['review-diff']);
   expect(r.code).toBe(1);
   expect(r.stderr).toContain('loopwright: no reviewed snapshot; run a full review');
+}
+
+/** Runs the locked-test hook in `cwd` on `tool`'s PreToolUse payload, with `toolInput` set in its tool_input. */
+export function runGuard(cwd: string, tool: string, toolInput: Record<string, string>) {
+  const payload = loadFixture(resolve(__dirname, `../fixtures/hooks/${tool}-pretooluse.json`), cwd);
+  Object.assign(payload.tool_input, toolInput);
+  const r = spawnSync('node', [GUARD, '--tool', tool], {
+    cwd,
+    input: JSON.stringify(payload),
+    encoding: 'utf8',
+    env: isolatedEnv(),
+  });
+  return { code: r.status, stdout: r.stdout, stderr: r.stderr };
 }
 
 /** The reason a hook blocked with, or null if it allowed: Claude Code answers on stdout with exit 0, Codex and Junie on stderr with exit 2. */
