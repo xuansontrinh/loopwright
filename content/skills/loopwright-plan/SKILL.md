@@ -54,6 +54,7 @@ Invoked without a goal (and no active task) → run `grep -lE "^([^ ]+ )?status:
 
 Only after the restatement is confirmed, and before writing any assumption, spawn the `loopwright-scout` subagent and wait for its result. Give it the goal text plus the confirmed restatement, or the spec path (a fix: the bug report text, and "Fix tasks: report the fix inputs"). On Claude Code pass `effort` = the output of `node "{{LW_HOME}}/hooks/lw.mjs" effort scout --profile <chosen profile>` on the first spawn (follow-up scouts below use plain `lw.mjs" effort scout`, which reads the header); if the spawn rejects `effort`, fall back to spawning without it (the agent file's effort applies).
 Never ask the user a question the repo can answer. If the scout report leaves a repo fact open, look it up yourself or spawn the `loopwright-scout` subagent and wait for its result again with that one question.
+A blocked check in the scout report means that test's result is unknown, not evidence of the bug: tell the user so, run nothing on the host for it and ask no new question. A fix's repro test still has to be seen to fail in Test.
 
 ## 3. Assumption ledger
 

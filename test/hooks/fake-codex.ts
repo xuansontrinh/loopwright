@@ -58,6 +58,7 @@ export const validVerdict = {
   droppedCount: 0,
   siblings: [],
   approach: { advice: 'none', why: 'nothing blocks' },
+  blockedChecks: [],
 };
 
 // The fake answers from env vars: FAKE_DOCTOR_OUT/EXIT/SLEEP for `doctor`, FAKE_MODELS_OUT for `debug models`,

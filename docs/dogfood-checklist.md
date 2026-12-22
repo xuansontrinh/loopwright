@@ -38,6 +38,7 @@ For each run, check:
 - [ ] Claude Code only, question check: a gate question never reaches you with a bare task id; if the agent tried one, the transcript shows it sent back once and asked again in plain words, and a third attempt after 2 denials in a row goes through
 - [ ] Done proposes `AGENTS.md`/`docs/agents/` edits (each needs approval) and drafts a commit message, then asks whether to commit it at Done; declining leaves the changes in git's index and nothing is pushed; a commit that fails at Done shows git's error and asks retry, skip or commit it yourself
 - [ ] Claude Code with the Codex CLI installed and logged in (`crossAgentReview` `codex`, the default): Review runs Codex instead of the Claude reviewer, and each round line in the review log names the reviewer; without Codex the Claude reviewer runs, with the reason in the log
+- [ ] With Codex as the reviewer, a check its sandbox still blocks (such as a test that writes to your home folder) is run on the host without a question and its result told to you before the verdict is recorded; only a blocked check that cannot run on the host either is put to you: make it runnable, or go on without it
 
 ### Fix path
 

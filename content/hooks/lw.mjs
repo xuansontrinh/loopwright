@@ -195,7 +195,8 @@ function effortFor(role, badProfile = fail, flagged) {
 
 // Facts about the Codex CLI used below: https://developers.openai.com/codex/cli/reference (`codex exec` flags --sandbox,
 // --output-schema, -o, -m, -c; `codex doctor --json`; `codex debug models`) and
-// https://developers.openai.com/codex/config-reference (model_reasoning_effort, shell_environment_policy.exclude).
+// https://developers.openai.com/codex/config-reference (model_reasoning_effort, shell_environment_policy.exclude,
+// sandbox_workspace_write.network_access).
 const IS_WINDOWS = process.platform === 'win32';
 
 /** Why Codex cannot be the reviewer right now, or null when `codex doctor` shows credentials and the provider fine. */
@@ -395,6 +396,9 @@ async function codexReview(prompt, active) {
       'exec',
       '--sandbox',
       'workspace-write',
+      // The sandbox's network block also breaks the pipes Node uses to read a child process's output.
+      '-c',
+      'sandbox_workspace_write.network_access=true',
       '--output-schema',
       schemaFile,
       '-o',

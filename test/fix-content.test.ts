@@ -253,12 +253,20 @@ function validate(schema: Schema, root: Schema, value: unknown): boolean {
 
 describe('verdict schema siblings', () => {
   const schema = JSON.parse(readContent('schemas/verdict.json')) as Schema;
-  const base = { pass: true, blocking: [], undecided: [], droppedCount: 0, approach: { advice: 'none', why: 'x' } };
+  const base = {
+    pass: true,
+    blocking: [],
+    undecided: [],
+    droppedCount: 0,
+    approach: { advice: 'none', why: 'x' },
+    blockedChecks: [],
+  };
   const ok = (v: unknown) => validate(schema, schema, v);
 
   it('requires a siblings array alongside the existing keys', () => {
     expect([...schema.required].sort()).toEqual([
       'approach',
+      'blockedChecks',
       'blocking',
       'droppedCount',
       'pass',

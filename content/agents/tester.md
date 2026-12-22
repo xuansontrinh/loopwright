@@ -29,11 +29,12 @@ The main thread gives you the task file path. Read its acceptance criteria (`AC�
 3. Confirm each test fails for the expected reason: the behavior is missing or wrong (assertion failure, missing export). A syntax error, a typo, an import path the task file does not name, or a crashing setup is the wrong reason; fix the test and rerun.
    Reopened task: a test you edited for behavior the implementation already has may pass now; that is fine when it checks the changed contract. Say which tests pass and why in `Run`.
    When the module or interface the task file names does not exist yet, import it from that path. "Module not found" or a missing export at that path is the expected failure; one file-level excerpt covers every AC in that file. If the task file names no module path or interface for an AC, stop and report it under Needs.
+   A blocked check (`{{LW_HOME}}/prompts/standards.md`, "Blocked checks") is never the expected failure: do not lock any file that holds a blocked test, since a lock covers the whole file; lock the other files and report the blocked check under `Needs` with the command, what failed and why the sandbox is the likely cause. When the main thread gives you the host result, it stands for your own run: lock the file, or correct the test first.
 4. Standards pass: reread your test files against `{{LW_HOME}}/prompts/standards.md`. Remove comments and doc blocks that restate a test name or an acceptance criterion, and helpers that have one call site and do not name a step the reader would otherwise have to decode. Look for near-copies of helpers the repo already has and use those instead. Then rerun the tests (steps 2-3) to confirm they still fail for the right reason.
 5. Run the task's format check (its format command from `checks`) on your test files and fix what it reports; they must be clean before the lock step. No format command in the checks → skip. Accept lint errors that come only from the missing module (it does not exist yet) and list them in `Run`.
 6. When every test fails for the right reason (reopened: or passes for the reason given in `Run`), lock them:
    `node "{{LW_HOME}}/hooks/lw.mjs" lock <test-file> [<test-file>…]`
-   Lock every acceptance test file and fixture you wrote. Locking only works in stage `test`; if it errors, report the error.
+   Lock every acceptance test file and fixture you wrote, except a file that still waits for a host result (step 3). Locking only works in stage `test`; if it errors, report the error.
 
 ## Fix tasks
 

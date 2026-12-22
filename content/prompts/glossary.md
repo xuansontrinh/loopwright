@@ -5,6 +5,7 @@ Use one term for each idea, in every skill, agent file, prompt, doc and message 
 - **task id** (AC3, D2, A1, S2, W1, R1, U1): a short label in the task file for one acceptance criterion, decision, assumption, slice, work item, review round or undecided finding; say what the item is, never the label alone.
 - **acceptance criterion** (AC): one thing the finished work must do that you can see, such as "an expired link shows a clear message".
 - **acceptance test**: an automated test, written before the code, that checks one acceptance criterion; when it passes, that behavior works.
+- **blocked check**: a check command that the sandbox stops from giving a real result, so it has neither passed nor failed until it runs on the host (outside the sandbox).
 - **locked test**: a test file fixed with a fingerprint so the implementer cannot change it to make it pass.
   Not: frozen, frozen test, frozen tests
 - **re-lock**: locking a test file again after it was edited, which is allowed only after you chose to go back or approved a pull.

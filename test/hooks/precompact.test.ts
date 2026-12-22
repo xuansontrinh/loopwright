@@ -14,6 +14,7 @@ const instructions = (taskLine: string, wait?: string) =>
     '- the task file path and the stage;',
     '- any question the user has not answered yet, with its options;',
     '- unresolved review findings, verbatim;',
+    '- blocked checks not yet run on the host, with their commands;',
     "- the last review round's findings sent to Build, its approach advice and reason, and its undecided findings not yet asked, word for word until the next verdict;",
     '- the implementer report, if a second review pass is still due;',
     '- any user decision that is not yet written in the task file;',

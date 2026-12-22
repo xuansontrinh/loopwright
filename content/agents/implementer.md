@@ -39,6 +39,7 @@ The task file lists the work items: the ordered plan, one line each with what ch
 2. Read the locked tests and the code they exercise. Before writing, find the shared helpers near the files you will touch, for your code and the unit tests you add, and build on them.
 3. Implement. Add unit tests for logic the acceptance tests do not pin down (edge cases, error paths), in new or existing non-locked test files.
 4. Run the task's check commands (lint, typecheck, tests). Fix until they pass. Do not mark a check as passing that you did not run.
+   A blocked check (`{{LW_HOME}}/prompts/standards.md`, "Blocked checks") is the exception: change no code for it and report it as blocked; the main thread runs it on the host.
 5. Simplify pass: read your diff against the base commit (`baseCommit` in `status`) and apply the standards: cut what is redundant, remove wrappers and duplicated docs, and replace near-copies of helpers that already exist. If anything changed, rerun the checks.
 6. On a fix round, address each Blocking finding; if you disagree with one, say why with proof instead of changing code.
 
@@ -56,7 +57,7 @@ Return plain text, short:
 Root cause: <file:line> — <why> (fix tasks only)
 Changes: path — what and why, one line each
 Tests added: path — what they cover
-Checks run: command — result (pass/fail, counts)
+Checks run: command — result (pass/fail/blocked, counts); for a blocked one also what failed and why the sandbox is the likely cause
 Work items: added, split, reworded or moved, with the reason; "none" if none
 Deviations: from decisions, ACs or standards, with reason; "none" if none
 ```

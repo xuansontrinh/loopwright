@@ -70,7 +70,7 @@ Each launch writes its JSON output to `$OUT/run.json`. Rules that take arguments
 
 ### scout
 
-Read-only. It reads files, reads git history and runs the repo's test commands. Add `WebSearch` and `WebFetch` only when the goal needs the web.
+Read-only. It reads files, reads git history and runs the repo's test commands, plus `probe.mjs` (next to the state tool), the small command it runs before it calls a check blocked. Add `WebSearch` and `WebFetch` only when the goal needs the web.
 
 ```bash
 ( IFS=$'\n'; set -f
@@ -79,6 +79,7 @@ claude -p --agent loopwright-scout --output-format json \
   'Bash(node "'$LW'" dir)' "Bash(node $LW dir)" \
   'Bash(node "'$LW'" status)' "Bash(node $LW status)" \
   'Bash(node "'$LW'" check-locks)' "Bash(node $LW check-locks)" \
+  'Bash(node "'${LW%/*}'/probe.mjs")' "Bash(node ${LW%/*}/probe.mjs)" \
   "Bash(git diff:*)" "Bash(git status:*)" "Bash(git log:*)" "Bash(git show:*)" "Bash(git blame:*)" \
   "Bash(npm test:*)" "Bash(npx vitest run:*)" \
   --disallowedTools "Edit" "Write" "MultiEdit" "NotebookEdit" \
@@ -87,7 +88,7 @@ claude -p --agent loopwright-scout --output-format json \
 
 ### tester
 
-Edits and writes test files, runs the checks and the formatter, then locks the tests. `lock` and `unlock` work only in the Test stage.
+Edits and writes test files, runs the checks and the formatter, then locks the tests. `lock` and `unlock` work only in the Test stage. The tester runs `probe.mjs` too.
 
 ```bash
 ( IFS=$'\n'; set -f
@@ -98,6 +99,7 @@ claude -p --agent loopwright-tester --output-format json \
   'Bash(node "'$LW'" check-locks)' "Bash(node $LW check-locks)" \
   'Bash(node "'$LW'" lock:*)' "Bash(node $LW lock:*)" \
   'Bash(node "'$LW'" unlock:*)' "Bash(node $LW unlock:*)" \
+  'Bash(node "'${LW%/*}'/probe.mjs")' "Bash(node ${LW%/*}/probe.mjs)" \
   "Bash(git diff:*)" "Bash(git status:*)" "Bash(git log:*)" \
   "Bash(npm run format:check)" "Bash(npm run format)" "Bash(npm run typecheck)" "Bash(npm test:*)" "Bash(npx vitest run:*)" \
   -- "$PROMPT" < /dev/null > "$OUT/run.json" )
@@ -105,7 +107,7 @@ claude -p --agent loopwright-tester --output-format json \
 
 ### implementer
 
-Edits source and its own tests, runs the checks, and records work items. It is never allowed `lock`, `unlock`, `stage` or `reopen`, and it gets one deny rule for each locked test, so it cannot edit or overwrite one even when the hooks are off or not installed (the `Edit` rule also stops `Write` on that path). The locked tests come from `lockedTests` in `status`, as paths relative to the worktree root, and a deny rule beats an allow rule. Each path stays one rule, even with a space in it. A task with no locked tests, such as a small one, gets no deny rule; the launch stops only when `status` fails or its locked tests cannot be read:
+Edits source and its own tests, runs the checks, and records work items. It runs `probe.mjs` too. It is never allowed `lock`, `unlock`, `stage` or `reopen`, and it gets one deny rule for each locked test, so it cannot edit or overwrite one even when the hooks are off or not installed (the `Edit` rule also stops `Write` on that path). The locked tests come from `lockedTests` in `status`, as paths relative to the worktree root, and a deny rule beats an allow rule. Each path stays one rule, even with a space in it. A task with no locked tests, such as a small one, gets no deny rule; the launch stops only when `status` fails or its locked tests cannot be read:
 
 ```bash
 STATUS=$(node "$LW" status) || exit 1
@@ -122,6 +124,7 @@ claude -p --agent loopwright-implementer --output-format json \
   'Bash(node "'$LW'" mark:*)' "Bash(node $LW mark:*)" \
   'Bash(node "'$LW'" add work-item:*)' "Bash(node $LW add work-item:*)" \
   'Bash(node "'$LW'" edit:*)' "Bash(node $LW edit:*)" \
+  'Bash(node "'${LW%/*}'/probe.mjs")' "Bash(node ${LW%/*}/probe.mjs)" \
   "Bash(git diff:*)" "Bash(git status:*)" "Bash(git log:*)" "Bash(git ls-files:*)" \
   "Bash(npm run format:check)" "Bash(npm run typecheck)" "Bash(npm test:*)" "Bash(npx vitest run:*)" \
   "${DENY[@]}" \
@@ -132,7 +135,7 @@ The deny rules start with `//`, which Claude Code reads as an absolute path from
 
 ### reviewer
 
-Judges the change and returns a verdict in the JSON of `schemas/verdict.json`. Every file edit tool is denied. `review-diff` takes arguments (`--base`, `--stat`, paths), so its rule is a prefix rule.
+Judges the change and returns a verdict in the JSON of `schemas/verdict.json`. Every file edit tool is denied. `review-diff` takes arguments (`--base`, `--stat`, paths), so its rule is a prefix rule. The reviewer runs `probe.mjs` too.
 
 ```bash
 ( IFS=$'\n'; set -f
@@ -144,6 +147,7 @@ claude -p --agent loopwright-reviewer --output-format json \
   'Bash(node "'$LW'" check-locks)' "Bash(node $LW check-locks)" \
   'Bash(node "'$LW'" fingerprint)' "Bash(node $LW fingerprint)" \
   'Bash(node "'$LW'" review-diff:*)' "Bash(node $LW review-diff:*)" \
+  'Bash(node "'${LW%/*}'/probe.mjs")' "Bash(node ${LW%/*}/probe.mjs)" \
   "Bash(git diff:*)" "Bash(git status:*)" "Bash(git log:*)" \
   "Bash(npm run format:check)" "Bash(npm run typecheck)" "Bash(npm test:*)" "Bash(npx vitest run:*)" \
   --disallowedTools "Edit" "Write" "MultiEdit" "NotebookEdit" \
@@ -157,8 +161,10 @@ claude -p --agent loopwright-reviewer --output-format json \
 The launches were run for real on Codex CLI 0.179.0 with `gpt-6-luna`, without approving the hooks in `/hooks`. The implementer and reviewer launches ran with loopwright's hooks loaded, with Codex's hook trust check switched off instead. The scout and tester launches ran without hooks. Those runs, and two more implementer runs that tried to edit a locked test, one with hooks and one without, showed:
 
 - With hooks, the locked-test guard blocked an `apply_patch` edit of a locked test. Without them the same edit went through, and `check-locks` reported it afterwards. The guard does not see a shell command that writes a file, so only `check-locks` catches that.
-- Check commands that start child processes can be denied or report less inside `workspace-write`: `node --test` named the failing test file, not the failing test or its assertion. Run the checks again outside the sandbox.
-- `lw.mjs fingerprint` never returned inside the sandbox. The launches below call it only outside.
+- Without network access, check commands that start child processes can be denied or report less inside `workspace-write`: `node --test` named the failing test file, not the failing test or its assertion.
+- Without network access, `lw.mjs fingerprint` never returned inside the sandbox. The launches below call it only outside.
+
+So the tester, implementer and reviewer launches allow network access inside the sandbox (`-c sandbox_workspace_write.network_access=true`); the runs above did not have it, and the setting was tried with `codex sandbox` only. With it, a command the role runs can send data over the network. The scout's read-only launch stays without it. A check the sandbox still blocks is named as blocked in the role's report, or in `blockedChecks` of the reviewer's verdict. From the tester, implementer or reviewer, run it outside the sandbox only when it is a command on your task file's `checks` line or a narrower form of one, such as a single test file. A role wrote any other command, so read it and decide yourself. A check the scout reports as blocked stays unknown: do not run it outside the sandbox, and do not take it as evidence of the bug.
 
 ### Prepare a Codex launch
 
@@ -194,6 +200,7 @@ LOOPWRIGHT_ROLE=tester codex exec --json -o "$OUT/report.txt" \
   -m "$MODEL" -c model_reasoning_effort="$(node "$LW" effort tester)" \
   -c developer_instructions="${ROLE_TEXT:?no role instructions}" \
   -c approval_policy=never --sandbox workspace-write \
+  -c sandbox_workspace_write.network_access=true \
   "$PROMPT" < /dev/null > "$OUT/run.jsonl" && CODEX_EXIT=0 || CODEX_EXIT=$?
 ```
 
@@ -205,6 +212,7 @@ LOOPWRIGHT_ROLE=implementer codex exec --json -o "$OUT/report.txt" \
   -m "$MODEL" -c model_reasoning_effort="$(node "$LW" effort implementer)" \
   -c developer_instructions="${ROLE_TEXT:?no role instructions}" \
   -c approval_policy=never --sandbox workspace-write \
+  -c sandbox_workspace_write.network_access=true \
   "$PROMPT" < /dev/null > "$OUT/run.jsonl" && CODEX_EXIT=0 || CODEX_EXIT=$?
 ```
 
@@ -218,6 +226,7 @@ LOOPWRIGHT_ROLE=reviewer codex exec --json -o "$OUT/report.txt" \
   -m "$MODEL" -c model_reasoning_effort="$(node "$LW" effort reviewer)" \
   -c developer_instructions="${ROLE_TEXT:?no role instructions}" \
   -c approval_policy=never --sandbox workspace-write \
+  -c sandbox_workspace_write.network_access=true \
   "$PROMPT" < /dev/null > "$OUT/run.jsonl" && CODEX_EXIT=0 || CODEX_EXIT=$?
 ```
 

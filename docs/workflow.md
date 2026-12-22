@@ -98,7 +98,7 @@ flowchart TD
 
 ## Review, step by step
 
-Review is a separate context that judges the change. This thread only dispatches reviewers, merges their verdicts and records the result.
+Review is a separate context that judges the change. This thread only dispatches reviewers, merges their verdicts, runs blocked checks and records the result.
 
 The tester, implementer and reviewer all read one shared standards file, `prompts/standards.md` in the installed loopwright directory: named code rules with a reason each, such as using an existing mechanism before adding branches and keeping one home per fact. Your repo's own docs on architecture and conventions win over it on any conflict.
 
@@ -113,7 +113,8 @@ flowchart TD
     cross -- "yes" --> xa["Headless review by the other CLI.<br/>A missing or failing CLI is skipped, never blocks"]
     cross -- "no" --> merge
     xa --> merge["Merge verdicts: union of blocking,<br/>union of undecided, sum of dropped,<br/>advice: replan wins over patch"]
-    merge --> b{"Blocking<br/>findings?"}
+    merge --> host["Run each blocked check on the host;<br/>a failure there is blocking"]
+    host --> b{"Blocking<br/>findings?"}
     b -- "yes" --> chk["Check each blocking finding:<br/>cited lines, proof, named decisions.<br/>One it doubts: you choose fix or dismiss"]
     chk --> adv{"Advice replan, or the check<br/>says the approach is wrong?"}
     adv -- "yes" --> goback{{"You choose: go back to Plan, or patch"}}
@@ -133,6 +134,8 @@ flowchart TD
 Each verdict carries one piece of advice from the reviewer: patch the findings, or go back to Plan because they cannot be fixed without reworking the plan's approach, with a reason. In a later round the reviewer leans toward going back to Plan when a blocking finding repeats the place or kind of an earlier one. Before a fix round starts, loopwright checks each blocking finding itself against the code it cites, its proof and any decision it names, without running the tests. A finding it doubts is real comes to you as fix or dismiss, one at a time, and a dismissal is logged with your reason. When the advice is to go back to Plan, or the check says the approach is wrong, you choose between going back to Plan and patching; when both say patch, the fix round starts and the update states the advice. Round labels such as R3 are never reused; going back with a scope change only starts the fix-round limit again, and the fix round count in the Now line starts again there.
 
 Round 1 of each scope (the task, a slice or the whole branch) is a full review: the reviewer sees the task file and the whole diff and nothing else. The first review after any go-back, to Plan or to Test, is a full review too, but it keeps counting from the earlier rounds (R3 after two earlier rounds of that scope), not round 1. Other rounds review the changes since the last review, plus the code they touch, and confirm that the earlier findings are fixed. When loopwright cannot tell what changed (there is no record of the last review, or the earlier findings are no longer at hand), it runs a full review instead. The one-line result tells you when a round looked only at the changes.
+
+A reviewer whose checks run in a sandbox, such as Codex's, can meet a blocked check: one the sandbox stops from giving a real result, so it has neither passed nor failed. The reviewer lists it apart from its findings once a small command outside your project's code shows the same limit (a check that hangs is stopped with a time limit and counts too). Before the verdict is recorded, loopwright runs each blocked check on the host, outside the sandbox, without asking, and tells you the result. One that fails there is a blocking finding. The review passes only when every blocked check succeeded, unless one cannot run on the host either and you choose to go on without it. The tester and the implementer report blocked checks too: the tester does not lock the file that holds that test until the host run, and the implementer changes no code for it. If you go on without a host run in Test, the file is locked although its tests were never seen to fail; a fix's repro test stops the task instead. In Plan, the scout reports a blocked check too: nothing runs it on the host, and that test's result counts as unknown, not as proof of a bug.
 
 A verdict goes stale when the code changes afterwards, so Done re-checks the fingerprint and sends you back to Review if it differs.
 
@@ -160,6 +163,7 @@ Start a new session this way rather than typing `/model` inside the old one: `/m
 - The goal restatement and the effort profile before the scout, each high-impact question, the low-impact batch, the tier and settings proposal, and the final plan confirmation.
 - The keep-or-stub question: when an answer, or something Plan proposes itself, goes beyond the goal, you choose whether to keep it in this task or save it as a stub to plan later.
 - Tester `Uncovered` or `Needs` items, and implementer `Deviations`.
+- A blocked check that cannot run on the host either, in Test, Build or Review: make it runnable, or decide how to go on without it.
 - Each undecided review finding, each blocking finding loopwright doubts is real (fix or dismiss), and the fix-round cap being reached.
 - Blocking review findings that show the approach is wrong: when the reviewer advises it or loopwright's own check says so, you choose between going back to Plan and patching.
 - On a large task, the slice commit question after each slice review passes (commit the files added to git's index with the shown message, or not; an untracked nested git repo or a linked worktree of this repo is left out and named, with a `git submodule add` hint), then the slice boundary question while another slice remains.

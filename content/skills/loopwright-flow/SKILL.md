@@ -68,6 +68,7 @@ When a stage says to spawn the `loopwright-<role>` subagent, spawn the subagent 
 - the new-branch question, when a commit is refused on a blocked branch (create a working branch and commit there, or skip the commit);
 - the commit-failed question, at a slice or at Done, when a commit fails (retry, skip, or commit it yourself);
 - tester `Uncovered`/`Needs` items and implementer `Deviations`;
+- a blocked check that cannot run on the host either, in Test, Build or Review (make it runnable, or go on without it);
 - the moved-branch question at the start of Build and Review, when the branch has new commits that are already on the upstream branch (pulled commits, or this task's own);
 - fixes: the no-repro gate (no locked repro test: provide evidence, find the faulty unit, or stop; never continue without one) and, after the final passing review (whole-branch for large), the sibling gate (include siblings in this fix or list them as follow-ups);
 - each undecided review finding, each blocking finding Review doubts (fix or dismiss), the go-back-or-patch question when the reviewer's advice or Review's own check says blocking findings show a wrong approach (back to Plan, or patch), and the fix-round cap being reached;
