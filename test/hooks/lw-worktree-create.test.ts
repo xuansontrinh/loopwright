@@ -53,7 +53,7 @@ describe('worktree: creating a sibling worktree with a stub', () => {
     expect(text).toMatch(/^# cache the parser\s*$/m);
     expect(text).toMatch(/^🚦 status: proposed$/m);
     expect(text).toMatch(/^📍 stage: plan$/m);
-    expect(text).toMatch(/^## 🎯 Goal\s*\n[\s\S]*Add a cache to the parser\.\s*\nKeep it small\./m);
+    expect(text).toMatch(/^## 🎯 Goal\s*\n> Add a cache to the parser\.\n> Keep it small\./m);
     expect(text).toMatch(/^## 📎 Evidence/m);
     expect(text).not.toMatch(/found while:/m);
     const stub = isAbsolute(out.stub) ? out.stub : join(wt, '.loopwright', out.stub);
@@ -61,6 +61,11 @@ describe('worktree: creating a sibling worktree with a stub', () => {
     expect(tasksOf(repo)).toEqual([]);
     expect(readFileSync(join(wt, '.loopwright/.gitignore'), 'utf8')).toBe('*\n');
     expect(git(wt, ['status', '--porcelain'])).toBe('');
+  });
+
+  it('keeps the indentation of the first line of the goal', () => {
+    const { out, wt } = create(makeRepo(), 'cache the parser', '    one();\n    two();\n');
+    expect(readFileSync(join(wt, '.loopwright', out.stub), 'utf8')).toContain('>     one();\n>     two();\n');
   });
 
   it('bases the branch on origin/HEAD when there is a remote, even if the local main is ahead', () => {

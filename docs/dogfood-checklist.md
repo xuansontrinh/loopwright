@@ -27,11 +27,13 @@ For each run, check:
 - [ ] Blocking findings with reviewer advice `replan`, or that Review's own check says show a wrong approach: you are asked whether to go back to Plan or patch; a blocking finding Review doubts is put to you as fix or dismiss, and a dismissal is logged with your reason
 - [ ] Tamper with a locked test via shell (`sed -i`): Review fails on the hash mismatch
 - [ ] Large: each slice runs Test, Build, Review, then a whole-branch review runs
-- [ ] `/compact` mid-task: goal, stage, decisions and next step are reinjected (a fix task also restores `kind: fix` and the root cause line)
-- [ ] Claude Code only: run `/compact` with a task active and an open question; the summary keeps the task file path, the stage and the open question, and the agent re-reads the task file afterwards
-- [ ] Standard/large: plan confirmation offers continue here, continue in a fresh context, or keep editing; small tasks and a plan reopened after Build began keep the two-answer confirmation. Picking a fresh context writes `## Notes for Done`, moves the stage to `test`, and the new session resumes from the task file
+- [ ] `/compact` mid-task: the next step comes first, then the rest of the starting context (a fix task also restores `kind: fix` and the root cause)
+- [ ] Claude Code only: run `/compact` with a task active and an open question; the summary keeps the task file path, the stage and the open question, and the agent does not re-read the whole task file afterwards
+- [ ] Standard/large: plan confirmation offers continue here, continue in a fresh session, or keep editing; small tasks and a plan reopened after Build began keep the two-answer confirmation. Picking a fresh session writes `## Notes for Done`, moves the stage to `test`, and the new session resumes from the task file
 - [ ] Large: when a slice review passes, you are asked whether to commit the slice (files added to git's index, `git restore --staged <file>` leaves one out, message shown); a commit that fails shows git's error and asks retry, skip or commit it yourself
-- [ ] Large: when a slice review passes and a `[todo]` slice remains, you are asked once to continue here or in a fresh context; it is not asked after the last slice or the whole-branch review
+- [ ] Large: after every stage you are asked whether to continue here or in a fresh session, the handoff note is saved first, and a fresh session started there names the right next step
+- [ ] Small/standard: after every stage one line says it is safe to switch to a fresh session, and the work goes on without a stop
+- [ ] A subagent starts from `lw.mjs context` for its role, not the whole task file; the implementer and reviewer save their result and reply with a short line
 - [ ] On main (or any branch the configuration doc lists as blocked), the commit question is replaced by the new-branch question: create a working branch with a suggested name or skip; skipping leaves the changes uncommitted and the task goes on
 - [ ] Moved branch: pull upstream commits by hand mid-task; Build and Review list the new commits and ask once whether they are pulled (left out of the review) or this task's own; the same HEAD is not asked again
 - [ ] Plain words: every message you see (stage updates, questions, the assumption list, the plan, relayed review findings, proposed code cuts, deviations) makes sense without knowing loopwright or the code; a task id such as `AC3` or a term such as "re-lock" never stands alone, and the plain description comes first
@@ -69,7 +71,7 @@ Run `/loopwright-fix` once on a real bug in the scratch repo, with a description
 
 To measure what a task costs on the main thread before and after a change to the skills or hooks, run the fixed benchmark in [Benchmarking token cost](benchmarking.md).
 
-- [ ] Choosing a fresh context also offers `claude --model sonnet "/loopwright-flow"`, and a session started that way resumes the task
+- [ ] Choosing a fresh session also offers `claude --model sonnet "/loopwright-flow"`, and a session started that way resumes the task
 - [ ] After a fix round, the next review is a changes-only review, the result line says so, and the review log line carries "changes only"
 
 ## Codex (WIP)

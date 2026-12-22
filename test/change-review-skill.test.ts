@@ -12,20 +12,20 @@ describe('change reviews in the review skill', () => {
     expect(setup).toContain('`reviewed`');
   });
 
-  it('runs a change review only from round 2, with a snapshot and the earlier findings at hand', () => {
+  it('runs a change review only from round 2, with a snapshot and the earlier findings saved', () => {
     const rule = lineWith(passes, /\*\*Change review\.\*\*/);
     expect(rule).toMatch(/`k` is 2 or more/);
     expect(rule).toMatch(/`reviewed`/);
-    expect(rule).toMatch(/word for word/);
-    expect(rule).toMatch(/otherwise[^.]*blind pass/i);
+    expect(rule).toContain('lw.mjs" saved findings');
+    expect(rule).toMatch(/no saved findings of that round[^\n]*blind pass/i);
   });
 
   it('gives the reviewer the earlier findings and nothing else new', () => {
     expect(passes).toContain('Follow `{{LW_HOME}}/prompts/reviewer.md`. Change review.');
     expect(passes).toContain('Findings of the earlier round:');
-    expect(passes).toContain('Sent to Build:');
-    expect(passes).toContain('Undecided, not asked yet:');
+    expect(passes).toContain('so the prompt does not list them');
     expect(passes).toMatch(/never[^.\n]*dismissed/i);
+    expect(passes).toMatch(/the JSON that `saved findings` printed[^;\n]*without the `Dismissed by the user` lines/);
   });
 
   it('lets the headless reviewer run review-diff', () => {

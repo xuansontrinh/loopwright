@@ -51,30 +51,29 @@ export function setSetting(t, key, value) {
   return head.slice(0, at) + added + head.slice(at) + rest;
 }
 
-const headingRe = (name) => new RegExp(`^## ${ICON_PREFIX}${name}[ \\t\\r]*$`, 'm');
+const headingRe = (name, flags = 'm') => new RegExp(`^## ${ICON_PREFIX}${name}[ \\t\\r]*$`, flags);
+const headingAt = (t, name) => headingRe(name).exec(t);
+
+/** The sections whose heading is there more than once; only the first of each is read. */
+export const repeatedSections = (t) => SECTION_NAMES.filter((n) => t.match(headingRe(n, 'gm'))?.length > 1);
 
 /** Add the section's heading when missing, before the first later section of the template order (else last). */
 export function ensureSection(t, name) {
-  if (headingRe(name).test(t)) return t;
+  if (headingAt(t, name)) return t;
   const heading = `## ${icon(t, HEADING_ICONS, name)}${name}`;
   const later = SECTION_NAMES.slice(SECTION_NAMES.indexOf(name) + 1)
-    .map((n) => headingRe(n).exec(t))
+    .map((n) => headingAt(t, n))
     .filter(Boolean);
   const at = Math.min(...later.map((m) => m.index));
   return later.length ? `${t.slice(0, at)}${heading}\n\n${t.slice(at)}` : `${t.replace(/\n*$/, '\n')}\n${heading}\n`;
 }
 
 function sectionSpan(t, name) {
-  const m = headingRe(name).exec(t);
+  const m = headingAt(t, name);
   const from = m.index + m[0].length;
   const next = t.slice(from).search(/^## /m);
   return { from, to: next === -1 ? t.length : from + next };
 }
-
-const sectionBody = (t, name) => {
-  const { from, to } = sectionSpan(t, name);
-  return t.slice(from, to).trim();
-};
 
 /** Where each kind of numbered entry lives; a line shaped like an id anywhere else is not that entry. */
 export const ID_SECTIONS = {
@@ -83,15 +82,23 @@ export const ID_SECTIONS = {
   AC: ['Acceptance criteria'],
   S: ['Slices'],
   W: ['Work items', 'Slices'],
+  R: ['Review log'],
+  U: ['Review log'],
 };
 
-const spansOf = (t, names) => names.filter((n) => headingRe(n).test(t)).map((n) => sectionSpan(t, n));
+const spansOf = (t, names) => names.filter((n) => headingAt(t, n)).map((n) => sectionSpan(t, n));
 
 /** The text of the named sections that exist, joined; empty when none does. */
 export const sectionsText = (t, names) =>
   spansOf(t, names)
     .map(({ from, to }) => t.slice(from, to))
     .join('\n');
+
+/** A section's text as written, without the blank lines around it; empty when the section is missing. */
+export const sectionBody = (t, name) =>
+  sectionsText(t, [name])
+    .replace(/^\s*\n/, '')
+    .trimEnd();
 
 /** `t` with `change` applied to the text of each named section that exists. */
 export function mapSections(t, names, change) {
@@ -121,15 +128,44 @@ function changeLines(t, name, change) {
   return `${text.slice(0, from)}${lines ? `\n\n${lines}\n` : '\n'}${to < text.length ? '\n' : ''}${text.slice(to)}`;
 }
 
-export const writeSection = (t, name, body, append) =>
-  changeLines(t, name, (lines) => [...(append ? lines : []), ...(body ? body.split('\n') : [])]);
+/** Sections of free text, often pasted: saved as a Markdown quote, so no line in them is a heading or an entry. */
+const FREE_TEXT = ['Goal', 'Bug report', 'Root cause', 'Evidence', 'Notes for Done'];
+// https://spec.commonmark.org/0.31.2/#block-quotes
+const isQuote = (lines) => lines.every((l) => /^>(?: |$)/.test(l));
+const quoted = (lines) => lines.map((l) => (l ? `> ${l}` : '>'));
+
+/** A section's text without its quote marks; text that is not one whole quote is returned as it is. */
+export function unquoted(body) {
+  const lines = body.split('\n');
+  return isQuote(lines) ? lines.map((l) => l.slice(2)).join('\n') : body;
+}
+
+export function writeSection(t, name, input, append) {
+  const free = FREE_TEXT.includes(name);
+  // Blank lines and indentation can carry meaning in pasted text, such as a log or code.
+  const body = free ? input.replace(/\n$/, '') : input.replace(/^\n+/, '').trimEnd();
+  const added = body ? body.split('\n') : [];
+  if (!free && added.some((l) => l.startsWith('## ')))
+    throw new Error(`section ${name}: it holds list entries and is not quoted, so a '## ' line would start a section`);
+  return changeLines(t, name, (lines) => {
+    const old = append ? lines : [];
+    if (!free) return [...old, ...added];
+    // An older file may hold the text unquoted.
+    return [...(isQuote(old) ? old : quoted(old)), ...quoted(added)];
+  });
+}
 
 const DECISION_TAGS = ['asked', 'batch-confirmed', 'overridden'];
 const ASSUMPTION_TAGS = ['confirmed', 'batch-confirmed', 'overridden'];
 
 /** `flags`: the options an entry type takes; `tags`: its allowed `--tag` values; `section`: where it is appended. */
 const ENTRY_TYPES = {
-  decision: { section: 'Decisions', flags: ['tag', 'resolves'], tags: DECISION_TAGS, tagRequired: true },
+  decision: {
+    section: 'Decisions',
+    flags: ['tag', 'resolves', 'slice', 'replaces'],
+    tags: DECISION_TAGS,
+    tagRequired: true,
+  },
   assumption: { section: 'Assumptions', flags: ['tag', 'resolves'], tags: ASSUMPTION_TAGS, tagRequired: true },
   question: { section: 'Open questions', flags: [], prefix: '- ', suffix: ' — pending' },
   ac: { section: 'Acceptance criteria', flags: ['tag', 'interface', 'test'], tags: ['repro', 'regression'] },
@@ -142,9 +178,12 @@ const ENTRY_TYPES = {
   followup: { section: 'Follow-ups', flags: [], prefix: '- ' },
 };
 export const WHOLE_BRANCH_LINE = '- Whole branch';
+export const WHOLE_BRANCH = 'whole branch';
+/** The state tool's slice pick as the Review log names it. */
+export const logScope = (slice) => (slice === WHOLE_BRANCH ? 'whole' : slice || undefined);
 export const ENTRY_NAMES = Object.keys(ENTRY_TYPES);
 
-const hasSlices = (t) => headingRe('Slices').test(t) && /^- S\d+ /m.test(sectionBody(t, 'Slices'));
+const hasSlices = (t) => /^- S\d+ /m.test(sectionBody(t, 'Slices'));
 
 /** `lines` with `line` added at the end of the slice's (or the Whole branch line's) block; `who` prefixes the error. */
 function placeUnderSlice(lines, slice, line, who) {
@@ -164,8 +203,27 @@ export const scopeRounds = (lines, scope) =>
     .filter((m) => m && m[2] === scope)
     .map((m) => ({ n: Number(m[1]), text: m[3] }));
 
+export const nextRoundNumber = (lines, scope) => 1 + Math.max(0, ...scopeRounds(lines, scope).map((r) => r.n));
+
 /** A stdin line as a sub-line's text: trimmed, without a leading `- `. */
 const subLineText = (l) => l.trim().replace(/^- /, '');
+
+/** A decision's label, as a sub-line's text or as its line in the task file. */
+const LABEL = /^(?: {2}- )?(?:slice|replaces):/;
+
+/** A label typed as a sub-line would skip the id checks below. */
+function checkLabels(t, who, { slice, replaces }, subLines) {
+  if (subLines.some((l) => LABEL.test(subLineText(l))))
+    throw new Error(`${who}: set slice: and replaces: with --slice and --replaces, not as a sub-line`);
+  for (const [kind, name, id] of [
+    ['S', 'slice', slice],
+    ['D', 'decision', replaces],
+  ]) {
+    if (id === undefined) continue;
+    const defined = () => findLine(t, ID_SECTIONS[kind], (l) => l.startsWith(`- ${id} `)) !== -1;
+    if (!new RegExp(`^${kind}\\d+$`).test(id) || !defined()) throw new Error(`${who}: no ${name} '${id}'`);
+  }
+}
 
 /**
  * Append the next-numbered entry of `type`. `opts` holds the flags given, `input` the stdin lines: the first is the
@@ -179,12 +237,16 @@ export function addEntry(t, type, opts, input) {
     throw new Error(`add ${type} needs --tag, one of ${spec.tags.join(', ')}`);
   if (!input.length) throw new Error(`add ${type} needs its text on stdin`);
   if ((spec.nested || type === 'work-item') && input.length > 1) throw new Error(`add ${type} takes one line of text`);
+  if (type === 'decision') checkLabels(t, 'add decision', opts, input.slice(1));
   const [first, ...more] = input;
   const text = first.trimStart();
+  const flagged = (key) => (opts[key] === undefined ? [] : [`${key}: ${opts[key]}`]);
   const subs = [
-    ...(opts.interface === undefined ? [] : [`interface: ${opts.interface}`]),
-    ...(opts.test === undefined ? [] : [`test: ${opts.test}`]),
+    ...flagged('interface'),
+    ...flagged('test'),
     ...more.map(subLineText),
+    ...flagged('slice'),
+    ...flagged('replaces'),
   ].map((l) => `  - ${l}`);
   let id;
   const number = (letters) =>
@@ -220,7 +282,7 @@ export function addEntry(t, type, opts, input) {
         : [...lines, `- ${id} ${TODO} ${text}`];
   } else if (type === 'round') {
     change = (log) => {
-      id = `R${1 + Math.max(0, ...scopeRounds(log, opts.scope).map((r) => r.n))}`;
+      id = `R${nextRoundNumber(log, opts.scope)}`;
       return [...log, `- ${id}${opts.scope ? ` ${opts.scope}` : ''}: ${text}`, ...subs];
     };
   } else if (spec.nested) {
@@ -237,7 +299,7 @@ export function addEntry(t, type, opts, input) {
   let next = t;
   if (opts.resolves !== undefined) {
     const pending = `- ${opts.resolves} — pending`;
-    if (!headingRe('Open questions').test(t) || !sectionBody(t, 'Open questions').split('\n').includes(pending))
+    if (!sectionBody(t, 'Open questions').split('\n').includes(pending))
       throw new Error(`add ${type}: no open question '${opts.resolves}'`);
     next = changeLines(t, 'Open questions', (lines) => lines.filter((l) => l !== pending));
   }
@@ -248,7 +310,7 @@ export function addEntry(t, type, opts, input) {
 export function markEntry(t, id, state) {
   if (/^W\d+$/.test(id ?? '')) {
     if (!['todo', 'done'].includes(state)) throw new Error('mark: the state of a work item is todo or done');
-    const item = new RegExp(`^( *- ${id}) (?:${WORK_ICON}[ \\t]+)?`);
+    const item = new RegExp(`^(${ENTRY_INDENT.W}- ${id}) (?:${WORK_ICON}[ \\t]+)?`);
     const lines = t.split('\n');
     const at = findLine(t, ID_SECTIONS.W, (l) => item.test(l));
     if (at === -1) throw new Error(`mark: ${id} not found`);
@@ -265,11 +327,25 @@ export function markEntry(t, id, state) {
   return lines.join('\n');
 }
 
-/** The end of the indented block under the line at `at`. */
+/** The end of the block indented under the line at `at`. */
 function blockEnd(lines, at) {
+  const deeper = `${/^ */.exec(lines[at])[0]}  `;
   let end = at + 1;
-  while (lines[end]?.startsWith('  ')) end++;
+  while (lines[end]?.startsWith(deeper)) end++;
   return end;
+}
+
+/** The indentation each kind of entry is written at, so a sub-line that starts with an id is not taken for one. */
+const ENTRY_INDENT = { D: '', A: '', AC: '', S: '', W: '(?: {2})?', R: '', U: ' {2}' };
+
+/** The list entries of the named sections whose id matches `id`: each its line and the lines indented under it. */
+export function entriesOf(t, names, id) {
+  const lines = sectionsText(t, names).split('\n');
+  const start = new RegExp(`^${ENTRY_INDENT[/^[A-Z]+/.exec(id)[0]]}- (${id})\\b`);
+  return lines.flatMap((line, at) => {
+    const found = start.exec(line);
+    return found ? [{ id: found[1], lines: lines.slice(at, blockEnd(lines, at)) }] : [];
+  });
 }
 
 /** Move finding `id` from round `from` (default: the last one) to just after the last finding of round `round`; it keeps its number unless the target round uses it. */
@@ -305,10 +381,11 @@ function moveFinding(t, id, round, from) {
 /**
  * Replace the text of a decision, assumption, criterion, slice or work item; the tag of a criterion, decision or
  * assumption (a decision's or assumption's icon with it); a criterion's `interface:` and `test:` sub-lines; all sub-lines
- * of a decision or assumption (`subLines`). Move a work item with `slice`, a finding with `round` and `from`.
+ * of a decision or assumption (`subLines`, which leaves a decision's labels); a decision's `slice:` and `replaces:`
+ * labels. Move a work item with `slice`, a finding with `round` and `from`.
  * Returns the new text and the finding's id after a move.
  */
-export function editEntry(t, id, { text, interface: iface, test, tag, slice, subLines, round, from }) {
+export function editEntry(t, id, { text, interface: iface, test, tag, slice, replaces, subLines, round, from }) {
   if (!/^(?:D|A|AC|S|W|U)\d+$/.test(id ?? ''))
     throw new Error('edit: expected an id such as D1, A1, AC1, S1, W1 or U1');
   const kind = id.replace(/\d+$/, '');
@@ -317,6 +394,7 @@ export function editEntry(t, id, { text, interface: iface, test, tag, slice, sub
     ['test', test, ['AC']],
     ['tag', tag, ['AC', 'D', 'A']],
     ['sub-lines', subLines, ['D', 'A']],
+    ['replaces', replaces, ['D']],
     ['round', round, ['U']],
     ['from', from, ['U']],
   ];
@@ -328,15 +406,17 @@ export function editEntry(t, id, { text, interface: iface, test, tag, slice, sub
     if (text !== undefined || slice !== undefined) throw new Error(`edit ${id} takes only --round and --from`);
     return moveFinding(t, id, round, from);
   }
-  if (slice !== undefined) {
+  if (slice !== undefined && kind !== 'D') {
     if (kind !== 'W') throw new Error(`edit ${id} does not take --slice: only a work item can move`);
     if (!hasSlices(t)) throw new Error('edit: this task has no slices to move a work item to');
   }
   const kinds = kind === 'AC' ? ENTRY_TYPES.ac.tags : kind === 'D' ? DECISION_TAGS : ASSUMPTION_TAGS;
   if (tag !== undefined && !kinds.includes(tag)) throw new Error(`edit ${id} --tag needs one of ${kinds.join(', ')}`);
   const lines = t.split('\n');
-  const at = findLine(t, ID_SECTIONS[kind], (l) => new RegExp(`^ *- ${id} `).test(l));
+  const at = findLine(t, ID_SECTIONS[kind], (l) => new RegExp(`^${ENTRY_INDENT[kind]}- ${id} `).test(l));
   if (at === -1) throw new Error(`edit: ${id} not found`);
+  if (kind === 'D') checkLabels(t, 'edit', { slice, replaces }, subLines ?? []);
+  if (replaces === id) throw new Error(`edit: ${id} cannot replace itself`);
   if (text !== undefined || tag !== undefined) {
     const own = kind === 'AC' ? `\\[(?:${kinds.join('|')})\\] ` : `${ICON_PREFIX}\\[[a-z-]+\\] `;
     const [, lead, old, rest] = new RegExp(`^( *- ${id} )((?:${kind === 'W' ? `${WORK_ICON} ` : own})?)(.*)$`).exec(
@@ -345,11 +425,16 @@ export function editEntry(t, id, { text, interface: iface, test, tag, slice, sub
     const swapped = kind === 'AC' ? `[${tag}] ` : `${tagged(t, tag)} `;
     lines[at] = lead + (tag === undefined ? old : swapped) + (text?.trimStart() ?? rest);
   }
-  if (subLines !== undefined)
-    lines.splice(at + 1, blockEnd(lines, at) - at - 1, ...subLines.map((l) => `  - ${subLineText(l)}`));
+  if (subLines !== undefined) {
+    const end = blockEnd(lines, at);
+    const labels = kind === 'D' ? lines.slice(at + 1, end).filter((l) => LABEL.test(l)) : [];
+    lines.splice(at + 1, end - at - 1, ...subLines.map((l) => `  - ${subLineText(l)}`), ...labels);
+  }
   for (const [key, value] of [
     ['interface', iface],
     ['test', test],
+    ['slice', kind === 'D' ? slice : undefined],
+    ['replaces', replaces],
   ]) {
     if (value === undefined) continue;
     const subs = lines.slice(at + 1, blockEnd(lines, at));
@@ -359,7 +444,7 @@ export function editEntry(t, id, { text, interface: iface, test, tag, slice, sub
     else lines[at + 1 + own] = `  - ${key}: ${value}`;
   }
   const edited = lines.join('\n');
-  if (slice === undefined) return { text: edited };
+  if (kind !== 'W' || slice === undefined) return { text: edited };
   return {
     text: changeLines(edited, 'Slices', (body) => {
       const old = body.findIndex((l) => l.startsWith(`  - ${id} `));

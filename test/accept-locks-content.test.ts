@@ -48,6 +48,10 @@ describe('reviewer prompt treats accepted as information', () => {
     expect(lines(reviewer, 'check-locks', 'accepted', 'lockedAfterBuild')).not.toEqual([]);
   });
 
+  it('reads from check-locks whether a flagged path was unlocked', () => {
+    expect(lines(reviewer, 'is `unlock` in `lastLockEvent` of `check-locks`')).not.toEqual([]);
+  });
+
   it('says accepted is information, not a finding', () => {
     const accepted = lines(reviewer, 'accepted').filter((l) => /information/i.test(l));
     expect(accepted.length).toBeGreaterThan(0);

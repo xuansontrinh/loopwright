@@ -14,9 +14,9 @@ describe('the Review skill after a pass', () => {
     expect(line.slice(tested, todo)).toContain('/loopwright-build');
   });
 
-  it('asks the fresh-context question only when no tested slice remains', () => {
-    const line = lines(body, /continue here or continue in a fresh context/)[0];
-    expect(line).toMatch(/no slice `\[tested\]` remains and a \[todo\] slice remains/);
+  it('moves the task to a remaining tested slice before any todo slice when it makes the fresh session offer', () => {
+    const line = lines(body, /continue here or in a fresh session/)[0]!;
+    expect(line).toMatch(/stage build` when a `\[tested\]` slice remains, else [^,]*stage test` when a `\[todo\]`/);
   });
 
   it('gives the reviewer every slice of the scope and no claim that earlier slices passed', () => {

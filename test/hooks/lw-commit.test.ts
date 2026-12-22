@@ -12,7 +12,8 @@ function changeFilesWithNew(repo: string): void {
   writeFileSync(join(repo, 'new.txt'), 'new\n');
 }
 
-const history = (repo: string) => JSON.parse(runLw(repo, ['status']).stdout).history as { event: string }[];
+const history = (repo: string) =>
+  JSON.parse(runLw(repo, ['status', '--history']).stdout).history as { event: string }[];
 const commitEvents = (repo: string) => history(repo).filter((e) => e.event === 'commit');
 
 function installHook(repo: string, script: string): void {

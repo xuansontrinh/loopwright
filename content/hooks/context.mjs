@@ -1,0 +1,203 @@
+// The starting context `lw.mjs context <role>` prints: what a role needs from its task, instead of the whole task file.
+import {
+  CODEX_REVIEW_WAIT,
+  CODEX_REVIEW_WAIT_NOTE,
+  ICON_PREFIX,
+  LW_COMMAND,
+  TASK_FILE_ICONS,
+  settingValue,
+} from './lib.mjs';
+import {
+  ID_SECTIONS,
+  SETTING_KEYS,
+  entriesOf,
+  header,
+  logScope,
+  repeatedSections,
+  sectionBody,
+  sectionsText,
+} from './task-file.mjs';
+
+const NEXT = {
+  plan: 'Continue /loopwright-plan: finish the assumption ledger and confirm the tier.',
+  test: 'Continue /loopwright-test.',
+  build: 'Continue /loopwright-build; locked tests must not be edited.',
+  review: 'Continue /loopwright-review.',
+  done: 'Run /loopwright-done.',
+};
+
+/** A report outlives a session that ended before the main thread dealt with it; Review has no step for these. */
+const REPORT_SAVED =
+  "The implementer's report is saved, but Build may not have dealt with it yet: go on at step 3 of the Build skill (root cause, deviations no recorded decision settles, blocked checks), then continue /loopwright-review.";
+
+/** Waits the skills leave open so the stop gate lets the turn end: a question asked during one is not this task's. */
+const FRESH_SESSION_WAIT = 'switching to a fresh session';
+export const GOAL_INTAKE_WAIT = 'handing a new goal to a new worktree';
+
+const SETTING_LINE = new RegExp(`^${ICON_PREFIX}(?:${SETTING_KEYS.join('|')}):`);
+const FINISHED_ITEM = new RegExp(`^ *- W\\d+ ${TASK_FILE_ICONS.tags.passed}`);
+const REJECTED = /^ +- rejected:/;
+
+export const findingsOf = (verdict) => [...verdict.blocking, ...verdict.undecided];
+
+function keptFindings(results, keep = () => true) {
+  const open = (list) => list.filter((f) => !f.dismissed);
+  const shown = results.map((v) => ({ ...v, blocking: open(v.blocking), undecided: open(v.undecided).filter(keep) }));
+  return JSON.stringify(shown, null, 2);
+}
+
+/** The saved review results, the dismissed findings listed apart so no one takes them up again. */
+export function findingsText(results) {
+  const dismissed = results
+    .flatMap(findingsOf)
+    .filter((f) => f.dismissed)
+    .map((f) => `Dismissed by the user, do not fix or raise again: ${f.location} — ${f.expectation}`);
+  return [keptFindings(results), ...new Set(dismissed)].join('\n');
+}
+
+export const savedTitle = (kind, { slice, round }) =>
+  `Saved ${kind} (${slice ? `${slice}, ` : ''}review round ${round})`;
+
+const part = (title, body) => (body ? [`## ${title}\n\n${body}`] : []);
+
+/** Whether the user answered "fix" for a location in the review round that raised `findings`. */
+function approvedIn(text, { slice, round }) {
+  const name = [`R${round}`, logScope(slice)].filter(Boolean).join(' ');
+  const logged = entriesOf(text, ID_SECTIONS.R, `R${round}`).find((r) => r.lines[0].startsWith(`- ${name}:`));
+  return ({ location }) => !!logged?.lines.some((l) => l.replace(/^ {2}- U\d+ /, '').startsWith(`${location}: fix`));
+}
+
+/** `shown`: the decisions that apply somewhere in `scope` (slice ids; none for the whole branch). */
+function decisionsFor(text, scope) {
+  const all = entriesOf(text, ID_SECTIONS.D, 'D\\d+').map((d) => {
+    const label = (name) => new RegExp(`^ {2}- ${name}: *(\\S+)`, 'm').exec(d.lines.join('\n'))?.[1];
+    return { ...d, slice: label('slice'), replaces: label('replaces') };
+  });
+  const reaches = (d, slice) => !d.slice || d.slice === slice;
+  // A newer decision replaces an older one only where it applies itself. On the whole branch that means the newer
+  // one has to reach the older one's own label.
+  const applies = (d) =>
+    (scope ? scope.filter((s) => reaches(d, s)) : [d.slice]).some(
+      (s) => !all.some((n) => n.replaces === d.id && reaches(n, s)),
+    );
+  return { all, shown: all.filter(applies) };
+}
+
+function opening(role, task, state, slice, next) {
+  const lines = [
+    role === 'main' ? `loopwright: active task ${task}` : `loopwright: starting context for the ${role}, task ${task}`,
+    `Stage: ${state.stage}${slice ? `, scope ${slice}` : ''}`,
+  ];
+  if (role !== 'main') return lines;
+  const intake = state.awaitingUser === GOAL_INTAKE_WAIT;
+  const { awaitingUser, question } = intake ? (state.setAside ?? {}) : state;
+  const wait = awaitingUser === FRESH_SESSION_WAIT ? undefined : awaitingUser;
+  if (wait === CODEX_REVIEW_WAIT)
+    lines.push(
+      `${CODEX_REVIEW_WAIT_NOTE} Then read the result from the task output; if the notice was lost, check whether the codex-review result is in the background task output, then run lw.mjs resume.`,
+    );
+  else if (wait) lines.push(`Waiting on the user: ${wait} — do not proceed until they answer; then run lw.mjs resume.`);
+  else lines.push(state.stage === 'build' && next === 'review' ? REPORT_SAVED : (NEXT[next] ?? NEXT.plan));
+  // Compaction can also come in the middle of the intake, which must not turn to this task.
+  if (intake)
+    lines.push(
+      'Still handing a new goal to a new worktree in this conversation? Finish that and leave this task alone.',
+    );
+  if (wait && question)
+    lines.push(
+      'The question asked, with its options:',
+      ...question.flatMap((q) => [q.question, ...(q.options ?? []).map((o) => `- ${o.label}: ${o.description}`)]),
+    );
+  return lines;
+}
+
+/**
+ * The starting context of `role` (`pass` for the reviewer). `slice` is the state tool's pick for the role's stage, for
+ * the main thread for `next`, the stage it goes on with. `wentBack`: the task went back to Plan or Test after its last
+ * review result. `saved(kind)` reads a saved text, and `text` is the task file with LF line endings, empty when it is
+ * missing.
+ */
+export function startingContext({ role, pass, task, text, state, slice, next, wentBack, saved }) {
+  const main = role === 'main';
+  const seesFindings = main || role === 'implementer' || pass === 'change';
+  const scope = /^S\d/.test(slice ?? '') ? slice.split(',') : null;
+  const all = (letters) => entriesOf(text, ID_SECTIONS[letters], `${letters}\\d+`);
+
+  const slices = all('S');
+  const mine = scope ? slices.filter((s) => scope.includes(s.id)) : slices;
+  const criteriaOf = (list) => new Set(list.flatMap((s) => s.lines[0].match(/\bAC\d+\b/g) ?? []));
+  const [here, anywhere] = [criteriaOf(mine), criteriaOf(slices)];
+  const criteria = all('AC');
+  const shownCriteria = criteria.filter((c) => here.has(c.id) || !anywhere.has(c.id));
+  const work = (scope ? mine.flatMap((s) => s.lines) : sectionsText(text, ID_SECTIONS.W).split('\n')).filter(
+    (l) => l.trim() && !FINISHED_ITEM.test(l),
+  );
+  const items = all('W');
+  const decisions = decisionsFor(text, scope);
+
+  const texts = [];
+  const note = (main || role === 'implementer') && saved('note');
+  if (note) texts.push(...part(savedTitle('note', note), note.text));
+  // Findings from before a go-back are about a plan or tests that have changed since, so they are not work to do.
+  const findings = seesFindings && !(role === 'implementer' && wentBack) && saved('findings');
+  // A helper would take another slice's findings for its own work; the main thread only relays them.
+  if (findings && (main || findings.slice === slice)) {
+    const body = main
+      ? findingsText(findings.results)
+      : // The implementer fixes an undecided finding only once the user said so.
+        keptFindings(findings.results, role === 'implementer' ? approvedIn(text, findings) : undefined);
+    texts.push(...part(savedTitle('findings', findings), body));
+  }
+  const report = (main || pass === 'second') && saved('report');
+  if (report && pass === 'second' && report.slice === slice)
+    texts.push(...part(savedTitle('report', report), report.text));
+  if (pass === 'blind' || pass === 'change')
+    texts.push('The implementer report is withheld from this pass: do not read it or ask for it.');
+
+  const left = [
+    ['decisions replaced or for other slices', decisions.all.filter((d) => !decisions.shown.includes(d))],
+    ['rejected options of', decisions.shown.filter((d) => d.lines.some((l) => REJECTED.test(l)))],
+    ['criteria of other slices', criteria.filter((c) => !shownCriteria.includes(c))],
+    ['finished work items', items.filter((w) => FINISHED_ITEM.test(w.lines[0]))],
+    [
+      'open work items of other slices',
+      items.filter((w) => !FINISHED_ITEM.test(w.lines[0]) && !work.includes(w.lines[0])),
+    ],
+    ['other slices', slices.filter((s) => !mine.includes(s))],
+    ['assumptions', all('A')],
+    ['review rounds', seesFindings ? all('R') : []],
+  ]
+    .filter(([, list]) => list.length)
+    .map(([name, list]) => `- ${name}: ${[...new Set(list.map((e) => e.id))].join(', ')}`);
+  if (main && report) left.push(`- the implementer report: ${LW_COMMAND} saved report`);
+
+  const fix = settingValue(header(text), 'kind') === 'fix';
+  return [
+    opening(role, task, state, slice, next).join('\n'),
+    ...(text ? [] : ['The task file is missing.']),
+    ...repeatedSections(text).map(
+      (name) =>
+        `Warning: the task file holds the "## ${name}" section more than once; only the first one is read, so move what the others hold into it.`,
+    ),
+    ...(main ? part('Open questions', sectionBody(text, 'Open questions')) : []),
+    ...part(
+      'Settings',
+      header(text)
+        .split('\n')
+        .filter((l) => SETTING_LINE.test(l))
+        .join('\n'),
+    ),
+    ...part('Goal', sectionBody(text, 'Goal')),
+    ...(fix
+      ? [...part('Bug report', sectionBody(text, 'Bug report')), ...part('Root cause', sectionBody(text, 'Root cause'))]
+      : []),
+    ...part('Acceptance criteria', shownCriteria.flatMap((c) => c.lines).join('\n')),
+    ...part('Open work items', work.join('\n')),
+    ...part('Decisions', decisions.shown.flatMap((d) => d.lines.filter((l) => !REJECTED.test(l))).join('\n')),
+    ...texts,
+    ...part(
+      'Left out',
+      left.length ? [`Print any of these ids in full with ${LW_COMMAND} show <id>…`, ...left].join('\n') : '',
+    ),
+  ].join('\n\n');
+}

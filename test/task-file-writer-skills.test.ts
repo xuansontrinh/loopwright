@@ -45,7 +45,6 @@ const WRITER_STEPS: Record<string, RegExp[]> = {
     lw('add followup'),
     lw('add decision'),
     lw('mark S<n> passed'),
-    lw(`section ${name('Notes for Done')}`),
   ],
   done: [
     lw('add decision'),
@@ -53,7 +52,7 @@ const WRITER_STEPS: Record<string, RegExp[]> = {
     lw('set status done'),
     lw('set blocks\\b[^\\n]*(--unset[^\\n]*--file|--file[^\\n]*--unset)'),
   ],
-  flow: [lw('set status dropped[^\\n]*--file')],
+  flow: [lw('set status dropped[^\\n]*--file'), lw('add decision'), lw(`section ${name('Notes for Done')}`)],
   park: [lw('section Goal\\b[^\\n]*--file'), lw('section Evidence\\b[^\\n]*--file')],
 };
 

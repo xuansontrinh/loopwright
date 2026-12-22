@@ -148,7 +148,7 @@ describe('recorded slices', () => {
     lw('stage', 'review');
     lw('mark', 'S2', 'passed');
     lw('stage', 'review');
-    const { stdout } = runLw(repo, ['status']);
+    const { stdout } = runLw(repo, ['status', '--history']);
     const history: Record<string, unknown>[] = JSON.parse(stdout).history;
     const scoped = history.filter((e) => e.event === 'stage' || e.event === 'verdict');
     const text = (e: Record<string, unknown>) => JSON.stringify(e);

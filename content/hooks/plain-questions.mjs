@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// PreToolUse hook (Claude Code only): send an AskUserQuestion back for a rewrite when it holds a bare task id.
+// PreToolUse hook (Claude Code only): send an AskUserQuestion back for a rewrite when it holds a bare task id;
+// while loopwright waits for the user, save the question that is let through for the starting context.
 // https://code.claude.com/docs/en/hooks.md (PreToolUse): tool_input.questions[] has question, header, options[].label and .description.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -54,8 +55,9 @@ try {
 
   const blocks = Number(state.questionBlocks) || 0;
   if (found.length === 0 || blocks >= CAP) {
-    if (blocks) {
+    if (blocks || state.awaitingUser) {
       delete state.questionBlocks;
+      if (state.awaitingUser) state.question = questions;
       writeState(dir, id, state);
     }
     allow();

@@ -25,15 +25,19 @@ describe('reviewer procedure and duplicated code', () => {
   it('leaves a violation inside a locked test file Undecided', () => {
     expect(reviewer()).toMatch(/violation inside a locked test file[^\n]*Undecided/i);
   });
+
+  it('leaves saving the verdict to the caller when a schema is forced on the output', () => {
+    expect(reviewer()).toMatch(/do not save[^\n]*--json-schema[^\n]*--output-schema[^\n]*caller saves/i);
+  });
 });
 
 describe('reviewer agent', () => {
   const agent = () => readContent('agents/reviewer.md');
 
-  it('follows the reviewer procedure directly and ends with the JSON verdict', () => {
+  it('follows the reviewer procedure directly and replies as its output section says', () => {
     expect(agent()).toContain('Read `{{LW_HOME}}/prompts/reviewer.md` and follow it exactly');
     expect(agent()).not.toMatch(/caller names|named procedure/i);
-    expect(agent()).toContain('Your final message is the JSON verdict object and nothing else.');
+    expect(agent()).toContain('Save your verdict and reply as the procedure\'s "Output" says.');
   });
 
   it('still modifies no file', () => {

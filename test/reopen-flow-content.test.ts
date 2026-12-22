@@ -13,7 +13,7 @@ describe('going back keeps the task file header in step', () => {
 
   it('plan skill resumes a reopened task for the added scope and keeps the base commit', () => {
     const body = readSkill('plan');
-    expect(lineWith(body, /reopen. event/)).toMatch(/not a second task/);
+    expect(lineWith(body, /not a second task/)).toContain('(`reopened` in `status`');
     expect(lineWith(body, /unless the task was reopened/)).toContain('start tasks/<file>.md --force');
   });
 });

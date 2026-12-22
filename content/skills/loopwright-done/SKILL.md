@@ -12,13 +12,13 @@ Before your first message to the user, read `{{LW_HOME}}/prompts/user-messages.m
 
 1. Run every loopwright command from the worktree root: `cd -P "./$(git rev-parse --show-cdup)"`.
 2. `node "{{LW_HOME}}/hooks/lw.mjs" brief` → `dir` (`<lw>`), `task`, `verdict`, `config.docsDir` (the main checkout's config; default `docs/agents`). `dir` `null` inside a git repo → no task has started here yet; `lw.mjs start` creates `.loopwright/` with the first task, so continue and `task: null` reports "no active task". Not a git repo → tell the user loopwright must run inside a git repo, stop.
-3. `task: null` → "no active task": stop. Then `node "{{LW_HOME}}/hooks/lw.mjs" fingerprint`.
-   - No `verdict.pass: true`, or its `fingerprint` differs from the current one → the code changed since review or never passed: run `/loopwright-review` first. Continue only if the user explicitly says so, and record that as a decision (`node "{{LW_HOME}}/hooks/lw.mjs" add decision --tag asked <<'LW_TEXT'`, the text on the next line, then `LW_TEXT`).
+3. `task: null` → "no active task": stop. Then run `node "{{LW_HOME}}/hooks/lw.mjs" context main`, the starting context (goal, settings, decisions, what was left out), instead of reading the whole task file, and `node "{{LW_HOME}}/hooks/lw.mjs" fingerprint`.
+   - No `verdict.pass: true`, or its `fingerprint` differs from the current one → the code changed since review or never passed: run `/loopwright-review` first. Continue only if the user explicitly says so, and record that as a decision (`node "{{LW_HOME}}/hooks/lw.mjs" add decision --tag asked <<'LW_TEXT'`, the text on the next line, then `LW_TEXT`, labeled as `{{LW_HOME}}/prompts/decision-labels.md` says).
 4. `node "{{LW_HOME}}/hooks/lw.mjs" stage done` (it updates the task file header `stage:` line; if it prints `"header": false`, run `node "{{LW_HOME}}/hooks/lw.mjs" set stage done`).
 
 ## 1. Knowledge (AGENTS.md)
 
-From the task file (decisions, overrides, review log, and `## Notes for Done` when present, written before a fresh-context reset) and what this task taught you, find durable cross-task knowledge: conventions, "we don't do X here", gotchas a future task would hit. Not task history, not what the code or README already says. A fact already stated in the repo docs or the contract (spec, schema, config) is not added: link instead of restating.
+From the task file (decisions, overrides, review log, and `## Notes for Done` when present, written before a fresh session) and what this task taught you, find durable cross-task knowledge: conventions, "we don't do X here", gotchas a future task would hit. Not task history, not what the code or README already says. A fact already stated in the repo docs or the contract (spec, schema, config) is not added: link instead of restating.
 - Write concepts, not file paths; one line per entry.
 - An entry that needs more than ~3 lines goes to `docs/agents/<topic>.md` (the configured `docsDir`), plus one line in AGENTS.md: "Read `docs/agents/<topic>.md` when <situation>."
 - Prune: AGENTS.md or docs entries this task showed to be stale or wrong → propose an edit or removal.
@@ -46,7 +46,7 @@ Draft both by `{{LW_HOME}}/prompts/commit-and-pr.md` and show them to the user. 
 
 When the user says at any question above that something needs fixing, and before Close, offer to go back; do not ask it on every run. Run `node "{{LW_HOME}}/hooks/lw.mjs" await-user "go back from done"` before asking one question, in plain words following the rules file: back to Test, back to Plan, or stay in Done. Recommend Test when only a test or the code changes, Plan when a decision, acceptance criterion or the scope changes.
 - Stay in Done → run `node "{{LW_HOME}}/hooks/lw.mjs" resume` and continue.
-- Plan or Test → run `node "{{LW_HOME}}/hooks/lw.mjs" resume`, run `node "{{LW_HOME}}/hooks/lw.mjs" add scope-change` with the reason on stdin (the fix-round budget starts fresh after it), and record the go-back with `add decision --tag asked` and the user's reason.
+- Plan or Test → run `node "{{LW_HOME}}/hooks/lw.mjs" resume`, run `node "{{LW_HOME}}/hooks/lw.mjs" add scope-change` with the reason on stdin (the fix-round budget starts fresh after it), and record the go-back with `add decision --tag asked` and the user's reason, labeled as `{{LW_HOME}}/prompts/decision-labels.md` says.
   Then run `node "{{LW_HOME}}/hooks/lw.mjs" reopen <plan|test> "<reason>"`, with `--slice S<n>,S<m>` listing exactly the slices the go-back redoes (without the flag the whole branch is redone; the flag replaces that default, and a passed slice named there is redone too) (it sets the header `stage:` line, and `plan: draft` for plan; if it prints `"header": false`, run `set stage <plan|test>` and, for plan, `set plan draft`), directly after `resume` with no other state-changing `lw.mjs` call between (the writer calls above only edit the task file), and only after the user chooses it. Then continue with `/loopwright-plan` or `/loopwright-test`.
 - Applied AGENTS.md/docs edits and carried stubs are kept, not reverted; tell the user they enter the next review's diff.
 

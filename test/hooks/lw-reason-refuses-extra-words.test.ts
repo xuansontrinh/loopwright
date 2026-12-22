@@ -10,7 +10,7 @@ function repoPastBuild(): string {
   return repo;
 }
 
-const state = (repo: string) => JSON.parse(runLw(repo, ['status']).stdout);
+const state = (repo: string) => JSON.parse(runLw(repo, ['status', '--history']).stdout);
 
 describe('await-user takes its reason as one quoted word', () => {
   it('an extra word is named and nothing is written', () => {

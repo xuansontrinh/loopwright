@@ -28,8 +28,12 @@ Use one term for each idea, in every skill, agent file, prompt, doc and message 
   Not: code writer
 - **stage**: one of Plan, Test, Build, Review and Done; "step" is kept for the numbered steps inside a stage.
   Not: Plan step, Test step, Review step, Done step, Build step
-- **context restore**: what runs after compaction to print the goal, stage, decisions and next step again from the task file.
+- **context restore**: what runs after compaction to print the session's starting context again.
   Not: context reinjection
+- **starting context**: what a role needs from its task, printed by the state tool (`lw.mjs context`) instead of the whole task file.
+- **handoff note**: a short saved note, replaced each time, with what cannot be found elsewhere: work in progress, failed attempts, environment quirks.
+- **fresh session**: a new conversation that picks the task up from disk, so the old conversation is not re-read.
+  Not: fresh context, fresh-context
 - **go back**: return to an earlier stage after Build began, by `reopen`, only on your choice.
 - **state tool**: the script (`lw.mjs`) that records the stage, history and locked tests and edits the task file; name the file only in brackets or in commands.
 - **stub**: a short task file saved for later by Park, with a goal and nothing decided.

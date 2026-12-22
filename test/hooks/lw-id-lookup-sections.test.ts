@@ -33,6 +33,13 @@ describe('mark finds a work item in the work item sections', () => {
     expect(sectionOf(text, 'Work items')).toBe('- W1 ✅ real item');
   });
 
+  it('marks the work item, not a line nested under another one that starts with its id', () => {
+    const { repo } = task('## 🧩 Slices\n\n- S1 ⬜ [todo] one\n  - W1 ⬜ a\n    - W2 ⬜ is next\n  - W2 ⬜ b\n');
+    expect(sectionOf(write(repo, ['mark', 'W2', 'done']), 'Slices')).toBe(
+      '- S1 ⬜ [todo] one\n  - W1 ⬜ a\n    - W2 ⬜ is next\n  - W2 ✅ b',
+    );
+  });
+
   it('refuses an id that only an open question has', () => {
     const { repo } = task(`${WORK_ITEMS}\n## ❓ Open questions\n\n- W4 [high] a question\n`);
     refused(repo, ['mark', 'W4', 'done'], /mark: W4 not found/);

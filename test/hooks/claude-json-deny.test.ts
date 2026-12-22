@@ -110,7 +110,7 @@ describe('stop gate on Claude Code', () => {
     const input = fixture('claude-stop', repo);
     for (let i = 1; i <= 3; i++) {
       expect(JSON.parse(run('stop-gate.mjs', 'claude', input, repo).stdout).decision).toBe('block');
-      const s = JSON.parse(runLw(repo, ['status']).stdout);
+      const s = JSON.parse(runLw(repo, ['status', '--history']).stdout);
       expect(s.history.at(-1)).toMatchObject({ event: 'stop-blocked', detail: String(i) });
     }
     const r = run('stop-gate.mjs', 'claude', input, repo);

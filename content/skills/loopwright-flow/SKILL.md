@@ -18,7 +18,7 @@ Before your first message to the user, read `{{LW_HOME}}/prompts/user-messages.m
 ## Resume
 
 `node "{{LW_HOME}}/hooks/lw.mjs" status`:
-- Prints a task, and the user gave a new goal → the worktree is occupied: follow "Goal intake" below, never continue the task unasked. Prints a task, and no goal or the goal is that task → read `<lw>/<task>` and continue at its `stage` (plan: run `loopwright-plan`, which resumes the open plan; review: count rounds from the review log).
+- Prints a task, and the user gave a new goal → the worktree is occupied: follow "Goal intake" below, never continue the task unasked. Prints a task, and no goal or the goal is that task → run `node "{{LW_HOME}}/hooks/lw.mjs" context main`: the starting context, with the next step or the question still open (ask it again), the goal, settings, criteria, open work items, decisions, saved findings and handoff note; `node "{{LW_HOME}}/hooks/lw.mjs" show <id>…` prints a left-out item in full. Do not read the whole task file. Continue with the next step it names (plan: `loopwright-plan` resumes the open plan; review: count rounds from the review log).
 - "no active task" → `grep -lE "^([^ ]+ )?status: active" <lw>/tasks/*.md`.
   - One or more files → ask the user which one (or a new task). For the chosen file, offer to rebuild state from it: `node "{{LW_HOME}}/hooks/lw.mjs" start tasks/<file>.md --base <base commit from its header>`, then `node "{{LW_HOME}}/hooks/lw.mjs" stage <stage from its header>`. Locked-test hashes are lost with the state: if the task already has acceptance tests and is past Test, tell the user; re-lock the test files named in its AC lines (`stage test`, `lock <files>`, then `stage <stage>`) only if the user confirms they are unchanged.
   - None, or the user wants a new task → continue below.
@@ -53,7 +53,7 @@ Follow each stage skill in turn (Claude Code `/loopwright-<stage>`, Codex `$loop
 - Going back is the user's choice only: at a deviation, an undecided review finding, blocking findings in review that show the approach is wrong, or a fix the user raises at Done, run `node "{{LW_HOME}}/hooks/lw.mjs" reopen <plan|test> "<reason>"`, with `--slice S<n>,S<m>` listing exactly the slices the go-back redoes (without the flag the state tool records the current slice, or the whole branch from Done; the flag replaces that default) (plan or test; accepted only after Build began; it sets the header `stage:` line, and `plan: draft` for plan; if it prints `"header": false`, run `set stage <plan|test>` and, for plan, `set plan draft`), then follow the stage skill it names. Locked tests may then be edited by the tester in Test and are re-locked.
 - A failed review returns to `loopwright-build` and then `loopwright-review`, up to the task's fix-round cap.
 
-A "fresh context" answer (at the plan confirmation, or at a slice boundary) ends the turn after the stage is advanced; the next session resumes from `status` and the task file, as in Resume.
+A "fresh session" answer (at the plan confirmation, or to the offer below) ends the turn after the stage is advanced; the next session resumes from `status` and the starting context, as in Resume.
 
 Exploring is not a stage of the loop: to understand an unfamiliar codebase before any task, run `loopwright-explore` (`/loopwright-explore [folder]`).
 
@@ -61,10 +61,25 @@ Work found along the way that does not belong in the task goes to `loopwright-pa
 
 When a stage says to spawn the `loopwright-<role>` subagent, spawn the subagent and wait for its result; never do its work in this thread. After each stage, tell the user one line in plain words, following the rules file: what finished and what the next stage does for the user.
 
+## Fresh session offer
+
+The next stage needs nothing from the conversation, because the task file and the state tool hold it. So this offer is made when every stage of a task ends: Plan, Test, Build and each Review (a failed one before its fix round, a slice's and the whole-branch one). The stage skills point here. The plan confirmation is this offer for Plan; a reopened large task, which gets none there, gets it here after the confirmation.
+
+On a small or standard task, do not stop: move the task on (step 3), say in one line that it is safe to switch to a fresh session now (`/clear`, then `/loopwright-flow`), and go on.
+
+On a large task, after every stage, stop and ask whether to continue here or in a fresh session:
+1. Write up to five lines of things learned so far that Done may propose for `AGENTS.md`: `node "{{LW_HOME}}/hooks/lw.mjs" section "Notes for Done" --append`, the lines on stdin through a quoted heredoc. Add any decision made in this conversation that the task file does not hold, with `node "{{LW_HOME}}/hooks/lw.mjs" add decision`, labeled as `{{LW_HOME}}/prompts/decision-labels.md` says. One missing from the Decisions part of `context main` can be listed under its `Left out` part, as replaced or for another slice: `show <id>…` prints it, and it is never added again.
+2. Save the handoff note: `node "{{LW_HOME}}/hooks/lw.mjs" save note <<'LW_TEXT'`, the note, then `LW_TEXT`. It holds only what the task file, the code and git do not show: work in progress, failed attempts, environment quirks. At most 1,500 characters; it replaces the last one.
+3. Move the task to the stage that comes next: `node "{{LW_HOME}}/hooks/lw.mjs" stage <test|build|review|done>`. After Plan, Build for a small feature and Test for every other task; Build after Test (Review, when Review sent the tests there after a pull), Review after Build, Build after a failed Review; after a passing one, as "After a pass" in `loopwright-review` says. If it prints `"header": false`, run `set stage <stage>`.
+4. Run `node "{{LW_HOME}}/hooks/lw.mjs" await-user "fresh session offer"` and ask one question, continue here or in a fresh session, with the reason in one sentence, stated as a tradeoff: later turns re-read the whole conversation, so a fresh session saves tokens when much of the task remains, but it rewrites the cache, which can cost more than it saves when little remains; nothing is lost either way.
+   - Continue here → run `node "{{LW_HOME}}/hooks/lw.mjs" resume` and go on.
+   - Fresh session → run `node "{{LW_HOME}}/hooks/lw.mjs" resume && node "{{LW_HOME}}/hooks/lw.mjs" await-user "switching to a fresh session"` as one call, so the stop gate lets the turn end; the next stage call clears that wait. Tell the user what to type, by tool: Claude Code "`/clear`, then `/loopwright-flow`" (`/compact` also works and keeps a summary). On Claude Code also say, in plain words following the rules file, that the remaining stages cost less on a cheaper model: instead of `/clear`, leave this session and run `claude --model sonnet "/loopwright-flow"` in the same folder; subagents keep their configured models, and a role whose model is `inherit` follows the session model, so it would run on the cheaper model too; Codex and Junie: start a new session and run the flow. End the turn. If the user's next message arrives in the same session, run `resume` and continue with the next stage.
+
 ## Gates: stop and wait for the user
 
 - the goal restatement and the effort profile (one prompt) before the scout, each high-impact question, the keep-or-stub question for work beyond the goal (right after an answer that widens the task, and once in the proposal), the "run this as a fix?" question for a bug-like goal, the low-impact batch, the tier/settings proposal, and the final plan confirmation;
-- the slice commit question after a large-tier slice review passes (commit the files added to git's index with the shown message, or not), and then the slice-boundary question while a `[todo]` slice remains (continue here or in a fresh context);
+- the slice commit question after a large-tier slice review passes (commit the files added to git's index with the shown message, or not);
+- on a large task, the fresh session offer after every stage (continue here or in a fresh session);
 - the new-branch question, when a commit is refused on a blocked branch (create a working branch and commit there, or skip the commit);
 - the commit-failed question, at a slice or at Done, when a commit fails (retry, skip, or commit it yourself);
 - tester `Uncovered`/`Needs` items and implementer `Deviations`;

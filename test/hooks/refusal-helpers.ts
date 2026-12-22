@@ -16,7 +16,7 @@ const tasksIn = (repo: string) =>
 
 export const snapshot = (repo: string) => ({
   tasks: tasksIn(repo),
-  state: runLw(repo, ['status']).stdout,
+  state: runLw(repo, ['status', '--history']).stdout,
   head: git(repo, ['rev-parse', 'HEAD']),
   branches: git(repo, ['branch', '--list']),
   worktrees: git(repo, ['worktree', 'list']),
