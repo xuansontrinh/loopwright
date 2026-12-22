@@ -19,11 +19,15 @@ import {
 function patchPaths(command) {
   const out = [];
   for (const line of String(command ?? '').split('\n')) {
+    const fileLine = line.trimStart(); // Codex also applies an indented file line
     for (const prefix of ['*** Add File: ', '*** Update File: ', '*** Delete File: ', '*** Move to: ']) {
-      if (line.startsWith(prefix)) out.push(line.slice(prefix.length).trim());
+      if (!fileLine.startsWith(prefix)) continue;
+      // Whitespace at either end may belong to the name or be ignored by the patch reader: check each reading.
+      const path = fileLine.slice(prefix.length);
+      out.push(path, path.trimEnd(), path.trim());
     }
   }
-  return out;
+  return new Set(out);
 }
 
 /** Top-level of the worktree holding abs (via its nearest existing folder); null outside git. */

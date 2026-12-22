@@ -12,17 +12,13 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { addWorktree } from '../checkout-name-helpers.js';
 import { git, makeRepo, runLw } from './helpers.js';
 
 /** A committed repo (main checkout) plus one linked worktree on branch `feat`. */
 function repoWithWorktree(branch = 'feat'): { repo: string; wt: string } {
   const repo = makeRepo();
-  return { repo, wt: addWorktree(repo, branch) };
-}
-function addWorktree(repo: string, branch: string): string {
-  const wt = join(realpathSync.native(mkdtempSync(join(tmpdir(), 'lw-wt-'))), 'wt');
-  git(repo, ['worktree', 'add', '-q', '-b', branch, wt]);
-  return wt;
+  return { repo, wt: addWorktree(repo, 'wt', branch) };
 }
 const files = (dir: string) => (existsSync(dir) ? readdirSync(dir).sort() : []);
 const stateId = (worktreePath: string) => createHash('sha256').update(worktreePath).digest('hex').slice(0, 12);
@@ -85,7 +81,7 @@ function listTasks(cwd: string) {
 describe('tasks: open-task listing across worktrees', () => {
   function seed() {
     const { repo, wt } = repoWithWorktree();
-    const idle = addWorktree(repo, 'idle'); // linked worktree with no .loopwright/ at all
+    const idle = addWorktree(repo, 'wt', 'idle'); // linked worktree with no .loopwright/ at all
     writeTask(
       repo,
       'main-open.md',
@@ -232,7 +228,7 @@ describe('tasks: open-task listing across worktrees', () => {
 describe('tasks: unreadable worktrees', () => {
   it('reports a registered worktree whose folder is missing as unreadable, and still lists the others', () => {
     const { repo, wt } = repoWithWorktree();
-    const gone = addWorktree(repo, 'vanished');
+    const gone = addWorktree(repo, 'wt', 'vanished');
     writeTask(
       repo,
       'main-open.md',

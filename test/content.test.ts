@@ -143,7 +143,7 @@ describe('content', () => {
       for (const n of SKILLS) {
         const b = readSkill(n);
         expect(b, n).toContain('node "{{LW_HOME}}/hooks/lw.mjs"');
-        expect(b, n).toContain('git rev-parse --show-toplevel');
+        expect(b, n).toContain('cd -P "./$(git rev-parse --show-cdup)"');
         expect(b, n).toContain('spawn the');
       }
     });

@@ -122,8 +122,10 @@ export function pickCodexModel(listed, configured) {
   return listed.filter((m) => m.visibility !== 'hide' && m.slug.split('-').includes(family)).sort(newerFirst)[0];
 }
 
-function git(cwd, args) {
-  return execFileSync('git', args, { cwd, stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8' }).trim();
+// Only git's own line ending is cut: whitespace at either end may belong to a path.
+export function git(cwd, args, env) {
+  const options = { cwd, stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8', env: { ...process.env, ...env } };
+  return execFileSync('git', args, options).replace(/\r?\n$/, '');
 }
 
 export function gitTopLevel(cwd) {

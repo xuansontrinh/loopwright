@@ -25,6 +25,7 @@ import {
   fingerprint,
   flatTrees,
   foldersLeftOut,
+  git,
   gitTopLevel,
   loopwrightDir,
   loopwrightPath,
@@ -715,20 +716,18 @@ function configOrDefault(command) {
   }
 }
 
-const gitOut = (args, env) =>
-  execFileSync('git', args, {
-    cwd,
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, ...env },
-  }).trim();
+const gitOut = (args, env) => git(cwd, args, env);
 
-/** The worktree a task header names: `worktree: <path> (branch <name>)`. */
+/** A path as a task file writes it: a JSON string when it would not survive on one line as it is. */
+const linePath = (path) => (/[\r\n]|^ | $/.test(path) ? JSON.stringify(path) : path);
+
+/** The worktree a task header names: `worktree: <path> (branch <name>)`, the path as `linePath` writes it. */
 function namedWorktree(header) {
-  const m = new RegExp(`^${ICON_PREFIX}worktree:[ \\t]*(.+?)(?:[ \\t]+\\(branch[ \\t]+(.*?)\\))?[ \\t]*$`, 'm').exec(
-    header,
-  );
-  return m ? { path: resolve(m[1]), branch: m[2] ?? null } : null;
+  const m = new RegExp(
+    `^${ICON_PREFIX}worktree:[ \\t]*(?:("(?:[^"\\\\]|\\\\.)*")|(.+?))(?:[ \\t]+\\(branch[ \\t]+(.*?)\\))?[ \\t]*$`,
+    'm',
+  ).exec(header);
+  return m ? { path: resolve(m[1] ? JSON.parse(m[1]) : m[2]), branch: m[3] ?? null } : null;
 }
 
 /** Task file fields: status/stage from the header (before the first `## `), title from `# `, goal from `## Goal`. */
@@ -746,21 +745,21 @@ function readTask(root, rel) {
 }
 
 /** `git worktree list`: the main checkout first, then linked worktrees. A missing folder is still listed. */
+// A path may hold line breaks and blank lines, so it ends at the line git always writes after it, not at the first break.
 const listWorktrees = () =>
-  gitOut(['worktree', 'list', '--porcelain'])
-    .split(/\r?\n\r?\n/)
-    .filter(Boolean)
-    .map((b) => ({
-      path: resolve(/^worktree (.+)$/m.exec(b)[1]),
-      branch: /^branch refs\/heads\/(.+)$/m.exec(b)?.[1] ?? null,
-    }));
+  Array.from(
+    gitOut(['worktree', 'list', '--porcelain']).matchAll(
+      /^worktree ([\s\S]*?)\r?\n(?:bare|HEAD [0-9a-f]+)$((?:\r?\n.+)*)/gm,
+    ),
+    ([, path, rest]) => ({ path: resolve(path), branch: /^branch refs\/heads\/(.+)$/m.exec(rest)?.[1] ?? null }),
+  );
 
 /** A move copies; the source stays, marked so no listing offers it again. */
 function markMoved(file, to) {
   const status = new RegExp(`^(${ICON_PREFIX})status:.*$`, 'm');
   writeFileAtomic(
     file,
-    readFileSync(file, 'utf8').replace(status, (_, icon) => `${icon}status: moved\nmoved to: ${to}`),
+    readFileSync(file, 'utf8').replace(status, (_, icon) => `${icon}status: moved\nmoved to: ${linePath(to)}`),
   );
 }
 
@@ -1098,7 +1097,7 @@ try {
       const baseCommit = gitOut(['rev-parse', base]);
       const worktree = gitTopLevel(cwd);
       const branch = gitOut(['rev-parse', '--abbrev-ref', 'HEAD']);
-      const fill = { profile, worktree: `${worktree} (branch ${branch})`, base: baseCommit };
+      const fill = { profile, worktree: `${linePath(worktree)} (branch ${branch})`, base: baseCommit };
       if (!task) task = writeUnique(dir, stubBase(titled), fillTask(skeleton(titled, kind), fill));
       const baseMoved = prior?.baseCommit !== baseCommit;
       // Locked tests out of step with their lock now that the base moves, that the commits it moves over touched:
@@ -1422,7 +1421,7 @@ try {
       state.branch = name;
       note(state, 'branch', name);
       writeState(dir, id, state);
-      headerResult([setHeader(join(dir, state.task), 'worktree', `${gitTopLevel(cwd)} (branch ${name})`)]);
+      headerResult([setHeader(join(dir, state.task), 'worktree', `${linePath(gitTopLevel(cwd))} (branch ${name})`)]);
       process.stdout.write(`switched to ${name}\n`);
       break;
     }

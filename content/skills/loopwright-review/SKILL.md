@@ -10,7 +10,7 @@ Reviewers judge in their own context. This thread dispatches them, merges their 
 
 Before your first message to the user, read `{{LW_HOME}}/prompts/user-messages.md` and `{{LW_HOME}}/prompts/glossary.md` unless you already read them in this conversation, and write every message to the user by them, using one term for each idea.
 
-1. Run every loopwright command from the worktree root: `cd "$(git rev-parse --show-toplevel)"`.
+1. Run every loopwright command from the worktree root: `cd -P "./$(git rev-parse --show-cdup)"`.
 2. Run the brief call for your tool:
    - on Claude Code: `node "{{LW_HOME}}/hooks/lw.mjs" brief reviewer --tool claude`
    - on Codex and Junie: `node "{{LW_HOME}}/hooks/lw.mjs" brief reviewer`

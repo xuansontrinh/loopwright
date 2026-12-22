@@ -21,7 +21,7 @@ describe('park skill', () => {
 
   it('has the standard setup', () => {
     const setup = section(readSkill('park'), /^## Setup/);
-    expect(setup).toContain('git rev-parse --show-toplevel');
+    expect(setup).toContain('cd -P "./$(git rev-parse --show-cdup)"');
     expect(setup).toContain('node "{{LW_HOME}}/hooks/lw.mjs" dir');
     expect(setup).toContain('`null` inside a git repo');
     expect(setup).toContain('creates `.loopwright/`');
