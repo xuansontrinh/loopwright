@@ -63,15 +63,21 @@ import {
   setSetting,
   skeleton,
   ID_SECTIONS,
+  entriesOf,
+  logScope,
   mapSections,
   nextRoundNumber,
   scopeRounds,
   sectionsText,
+  unquoted,
   writeSection,
+  WHOLE_BRANCH,
 } from './task-file.mjs';
+import { findingsOf, findingsText, savedTitle, startingContext } from './context.mjs';
 
 const STAGES = ['plan', 'test', 'build', 'review', 'done'];
 const BRIEF_STAGES = { tester: 'test', implementer: 'build', reviewer: 'review' };
+const REVIEW_PASSES = ['blind', 'change', 'second'];
 const SAVED_KINDS = ['report', 'findings', 'note'];
 const NOTE_LIMIT = 1500;
 const VERDICT_SCHEMA = fileURLToPath(new URL('../schemas/verdict.json', import.meta.url));
@@ -486,7 +492,6 @@ const PROGRESS_CLOSE = '<!-- /loopwright progress -->';
 const PROGRESS_BLOCK = /^<!-- loopwright progress[^\r\n]*-->[\s\S]*?^<!-- \/loopwright progress -->/m;
 
 const SLICE_ENTRY = new RegExp(`^- (S\\d+) ${ICON_PREFIX}\\[(todo|tested|passed)\\][ \\t]*(.*)$`, 'gm');
-const WHOLE_BRANCH = 'whole branch';
 
 const sliceEntries = (text) => [...sectionsText(text, ID_SECTIONS.S).matchAll(SLICE_ENTRY)];
 const sliceMarks = (entries) => new Map(entries.map((m) => [m[1], m[2]]));
@@ -566,7 +571,7 @@ function trailSteps(history, state, finished) {
  */
 function fixRoundsOf(text, slice) {
   const log = sectionsText(text, ['Review log']).split('\n');
-  const scope = slice === WHOLE_BRANCH ? 'whole' : slice || undefined;
+  const scope = logScope(slice);
   const failed = (r) => r.text.startsWith('fail');
   const after = scopeRounds(log.slice(log.findLastIndex((l) => l.startsWith('- Scope change:')) + 1), scope);
   const latest = after.at(-1);
@@ -579,7 +584,7 @@ function savedMark(dir, state) {
   const text = existsSync(file) ? readFileSync(file, 'utf8') : '';
   const slice = sliceFor(dir, state, state.stage);
   const log = sectionsText(text, ['Review log']).split('\n');
-  return { slice, round: nextRoundNumber(log, slice === WHOLE_BRANCH ? 'whole' : slice) };
+  return { slice, round: nextRoundNumber(log, logScope(slice)) };
 }
 
 const writeSaved = (dir, task, kind, saved) =>
@@ -604,19 +609,6 @@ function parseVerdict(text) {
   if (!fitsVerdict(verdict))
     fail('loopwright: save findings: the input does not fit the verdict schema (schemas/verdict.json)');
   return verdict;
-}
-
-const findingsOf = (verdict) => [...verdict.blocking, ...verdict.undecided];
-
-/** The saved review results without the dismissed findings, which are listed apart so no one takes them up again. */
-function findingsText(results) {
-  const open = (list) => list.filter((f) => !f.dismissed);
-  const shown = results.map((v) => ({ ...v, blocking: open(v.blocking), undecided: open(v.undecided) }));
-  const dismissed = results
-    .flatMap(findingsOf)
-    .filter((f) => f.dismissed)
-    .map((f) => `Dismissed by the user, do not fix or raise again: ${f.location} — ${f.expectation}`);
-  return [JSON.stringify(shown, null, 2), ...new Set(dismissed)].join('\n');
 }
 
 /**
@@ -822,15 +814,14 @@ function namedWorktree(header) {
 
 /** Task file fields: status/stage from the header (before the first `## `), title from `# `, goal from `## Goal`. */
 function readTask(root, rel) {
-  const [head, ...sections] = readFileSync(join(root, rel), 'utf8').split(/^## /m);
-  const goalHeading = new RegExp(`^${ICON_PREFIX}Goal[ \\t]*\\r?\\n`);
-  const goal = sections.find((s) => goalHeading.test(s));
+  const text = readFileSync(join(root, rel), 'utf8').replace(/\r\n/g, '\n');
+  const head = header(text);
   return {
     title: /^# (.*)$/m.exec(head)?.[1].trim() ?? null,
     status: settingValue(head, 'status') ?? null,
     stage: settingValue(head, 'stage') ?? null,
     named: namedWorktree(head),
-    goal: goal ? goal.replace(goalHeading, '').trim() : '',
+    goal: unquoted(sectionsText(text, ['Goal']).trim()),
   };
 }
 
@@ -885,7 +876,8 @@ function stubText(title, kind, goal = '', links = {}) {
   const lines = Object.entries({ kind, status: 'proposed', stage: 'plan', plan: 'draft', ...links }).map(
     ([key, value]) => `${settings[key]} ${key}: ${value}`,
   );
-  return `# ${title}\n\n\`\`\`yaml\n${lines.join('\n')}\n\`\`\`\n\n## ${headings.Goal} Goal\n\n${goal ? `${goal}\n\n` : ''}## ${headings.Evidence} Evidence\n`;
+  const stub = `# ${title}\n\n\`\`\`yaml\n${lines.join('\n')}\n\`\`\`\n\n## ${headings.Goal} Goal\n\n## ${headings.Evidence} Evidence\n`;
+  return goal.trim() ? writeSection(stub, 'Goal', goal) : stub;
 }
 
 /** The branch name a title suggests: lower-case words joined by dashes. */
@@ -1309,8 +1301,8 @@ try {
       if (!SECTION_NAMES.includes(name))
         fail(`loopwright: section: unknown section '${name ?? ''}' (one of ${SECTION_NAMES.join(', ')})`);
       if (set === append) fail('loopwright: section needs one of --set or --append');
-      const body = readInput().replace(/^\n+/, '').trimEnd();
-      if (set && !body) fail('loopwright: section --set needs text on stdin');
+      const body = readInput();
+      if (set && !body.trim()) fail('loopwright: section --set needs text on stdin');
       editTask(file, (t) => writeSection(t, name, body, append));
       break;
     }
@@ -1605,6 +1597,7 @@ try {
       if (!reason) fail('loopwright: usage: await-user "<reason>"');
       const { dir, id, state } = requireState();
       state.awaitingUser = reason;
+      delete state.question;
       note(state, 'await-user', reason);
       writeState(dir, id, state);
       refreshTaskFile(join(dir, state.task), state);
@@ -1616,6 +1609,7 @@ try {
       const { dir, id, state } = requireState();
       note(state, 'resume', state.awaitingUser ?? '');
       delete state.awaitingUser;
+      delete state.question;
       writeState(dir, id, state);
       refreshTaskFile(join(dir, state.task), state);
       outState(state);
@@ -1748,7 +1742,7 @@ try {
           fail(`loopwright: worktree: ${stubFlag} is not a proposed stub`);
       }
       let goal = '';
-      if (!source) goal = readInput().trim();
+      if (!source) goal = readInput();
       let base = baseFlag;
       if (base !== undefined) {
         if (base.startsWith('-') || !refExists(base)) fail(`loopwright: worktree: unknown base '${base}'`);
@@ -1881,6 +1875,42 @@ try {
       });
       break;
     }
+    case 'context': {
+      const pass = flag(rest, '--pass');
+      const [role, ...more] = rest;
+      refuseUnused(cmd, more);
+      if (role !== 'main' && !Object.hasOwn(BRIEF_STAGES, role ?? ''))
+        fail(`loopwright: context: the role is main, ${Object.keys(BRIEF_STAGES).join(', ')}, not '${role ?? ''}'`);
+      if (pass !== undefined && role !== 'reviewer') refuseUnused(cmd, ['--pass']);
+      if (pass !== undefined && !REVIEW_PASSES.includes(pass))
+        fail(`loopwright: context: unknown pass '${pass}' (one of ${REVIEW_PASSES.join(', ')})`);
+      const { dir, state } = requireState();
+      const file = join(dir, state.task);
+      const context = startingContext({
+        role,
+        pass: role === 'reviewer' ? (pass ?? 'blind') : undefined,
+        task: state.task,
+        text: existsSync(file) ? readFileSync(file, 'utf8').replace(/\r\n/g, '\n') : '',
+        state,
+        slice: sliceFor(dir, state, BRIEF_STAGES[role] ?? state.stage),
+        saved: (kind) => readSaved(dir, state.task, kind),
+      });
+      process.stdout.write(context + '\n');
+      break;
+    }
+    case 'show': {
+      if (!rest.length) fail('loopwright: usage: show <id>…');
+      const { dir, state } = requireState();
+      const text = readFileSync(join(dir, state.task), 'utf8').replace(/\r\n/g, '\n');
+      const found = rest.flatMap((id) => {
+        const kind = /^(D|A|AC|S|W|R|U)\d+$/.exec(id)?.[1];
+        const entries = kind ? entriesOf(text, ID_SECTIONS[kind], id) : [];
+        if (!entries.length) fail(`loopwright: show: no item '${id}'`);
+        return entries.flatMap((e) => e.lines);
+      });
+      process.stdout.write(found.join('\n') + '\n');
+      break;
+    }
     case 'codex-review': {
       // The whole Codex review in one call, so the skill never assembles the codex exec line itself.
       refuseUnused(cmd, rest);
@@ -1904,9 +1934,8 @@ try {
           process.stdout.write(`no saved ${kind}\n`);
           break;
         }
-        const slice = saved.slice ? `${saved.slice}, ` : '';
         const body = kind === 'findings' ? findingsText(saved.results) : saved.text;
-        process.stdout.write(`Saved ${kind} (${slice}review round ${saved.round})\n\n${body}\n`);
+        process.stdout.write(`${savedTitle(kind, saved)}\n\n${body}\n`);
         break;
       }
       const text = readInput().replace(/\n+$/, '');
@@ -2058,7 +2087,7 @@ try {
     }
     default: {
       const usage =
-        'loopwright: usage: lw.mjs <dir|start|set|add|mark|edit|section|stage|reopen|lock|unlock|check-locks|accept-locks|keep-base|fingerprint|codex-review|save|saved|commit|branch|verdict|review-diff|await-user|resume|park|explore|status|config|brief|tasks|adopt|worktree|carry|effort|done>';
+        'loopwright: usage: lw.mjs <dir|start|set|add|mark|edit|section|stage|reopen|lock|unlock|check-locks|accept-locks|keep-base|fingerprint|codex-review|save|saved|context|show|commit|branch|verdict|review-diff|await-user|resume|park|explore|status|config|brief|tasks|adopt|worktree|carry|effort|done>';
       if (cmd === '--help' || cmd === '-h') {
         refuseUnused(cmd, rest);
         process.stdout.write(usage + '\n');

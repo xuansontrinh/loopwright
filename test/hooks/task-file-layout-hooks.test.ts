@@ -49,11 +49,10 @@ describe('context restore on a task file in the new layout', () => {
     expect(text).toContain('- D2 ☑️ [batch-confirmed] keep the defaults');
   });
 
-  it('leaves out rejected-option sub-lines, criterion sub-lines and the progress list', () => {
+  it('leaves out rejected-option sub-lines and the progress list', () => {
     const { repo } = startedTask(layoutTask({ body }));
     const text = restore(repo);
     expect(text).not.toContain('rejected:');
-    expect(text).not.toContain('interface:');
     expect(text).not.toContain('loopwright progress');
     expect(text).not.toContain('Now:');
   });
@@ -63,7 +62,7 @@ describe('context restore on a task file in the new layout', () => {
     expect(restore(repo)).toContain('kind: fix');
   });
 
-  it('prints the first line under an icon Root cause heading of a fix task, and only that line', () => {
+  it('prints the whole section under an icon Root cause heading of a fix task', () => {
     const cause = `## 🌱 Root cause
 
 The cache key drops the locale.
@@ -73,8 +72,7 @@ It then serves the wrong page.
 `;
     const { repo } = startedTask(layoutTask({ body: `${body}\n${cause}`, settings: { kind: 'fix' } }));
     const text = restore(repo);
-    expect(text).toContain('Root cause: The cache key drops the locale.');
-    expect(text).not.toContain('serves the wrong page');
+    expect(text).toContain('## Root cause\n\nThe cache key drops the locale.\nIt then serves the wrong page.\n');
   });
 
   it('does not report a feature task as a fix', () => {

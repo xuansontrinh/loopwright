@@ -51,30 +51,29 @@ export function setSetting(t, key, value) {
   return head.slice(0, at) + added + head.slice(at) + rest;
 }
 
-const headingRe = (name) => new RegExp(`^## ${ICON_PREFIX}${name}[ \\t\\r]*$`, 'm');
+const headingRe = (name, flags = 'm') => new RegExp(`^## ${ICON_PREFIX}${name}[ \\t\\r]*$`, flags);
+const headingAt = (t, name) => headingRe(name).exec(t);
+
+/** The sections whose heading is there more than once; only the first of each is read. */
+export const repeatedSections = (t) => SECTION_NAMES.filter((n) => t.match(headingRe(n, 'gm'))?.length > 1);
 
 /** Add the section's heading when missing, before the first later section of the template order (else last). */
 export function ensureSection(t, name) {
-  if (headingRe(name).test(t)) return t;
+  if (headingAt(t, name)) return t;
   const heading = `## ${icon(t, HEADING_ICONS, name)}${name}`;
   const later = SECTION_NAMES.slice(SECTION_NAMES.indexOf(name) + 1)
-    .map((n) => headingRe(n).exec(t))
+    .map((n) => headingAt(t, n))
     .filter(Boolean);
   const at = Math.min(...later.map((m) => m.index));
   return later.length ? `${t.slice(0, at)}${heading}\n\n${t.slice(at)}` : `${t.replace(/\n*$/, '\n')}\n${heading}\n`;
 }
 
 function sectionSpan(t, name) {
-  const m = headingRe(name).exec(t);
+  const m = headingAt(t, name);
   const from = m.index + m[0].length;
   const next = t.slice(from).search(/^## /m);
   return { from, to: next === -1 ? t.length : from + next };
 }
-
-const sectionBody = (t, name) => {
-  const { from, to } = sectionSpan(t, name);
-  return t.slice(from, to).trim();
-};
 
 /** Where each kind of numbered entry lives; a line shaped like an id anywhere else is not that entry. */
 export const ID_SECTIONS = {
@@ -83,15 +82,23 @@ export const ID_SECTIONS = {
   AC: ['Acceptance criteria'],
   S: ['Slices'],
   W: ['Work items', 'Slices'],
+  R: ['Review log'],
+  U: ['Review log'],
 };
 
-const spansOf = (t, names) => names.filter((n) => headingRe(n).test(t)).map((n) => sectionSpan(t, n));
+const spansOf = (t, names) => names.filter((n) => headingAt(t, n)).map((n) => sectionSpan(t, n));
 
 /** The text of the named sections that exist, joined; empty when none does. */
 export const sectionsText = (t, names) =>
   spansOf(t, names)
     .map(({ from, to }) => t.slice(from, to))
     .join('\n');
+
+/** A section's text as written, without the blank lines around it; empty when the section is missing. */
+export const sectionBody = (t, name) =>
+  sectionsText(t, [name])
+    .replace(/^\s*\n/, '')
+    .trimEnd();
 
 /** `t` with `change` applied to the text of each named section that exists. */
 export function mapSections(t, names, change) {
@@ -121,8 +128,32 @@ function changeLines(t, name, change) {
   return `${text.slice(0, from)}${lines ? `\n\n${lines}\n` : '\n'}${to < text.length ? '\n' : ''}${text.slice(to)}`;
 }
 
-export const writeSection = (t, name, body, append) =>
-  changeLines(t, name, (lines) => [...(append ? lines : []), ...(body ? body.split('\n') : [])]);
+/** Sections of free text, often pasted: saved as a Markdown quote, so no line in them is a heading or an entry. */
+const FREE_TEXT = ['Goal', 'Bug report', 'Root cause', 'Evidence', 'Notes for Done'];
+// https://spec.commonmark.org/0.31.2/#block-quotes
+const isQuote = (lines) => lines.every((l) => /^>(?: |$)/.test(l));
+const quoted = (lines) => lines.map((l) => (l ? `> ${l}` : '>'));
+
+/** A section's text without its quote marks; text that is not one whole quote is returned as it is. */
+export function unquoted(body) {
+  const lines = body.split('\n');
+  return isQuote(lines) ? lines.map((l) => l.slice(2)).join('\n') : body;
+}
+
+export function writeSection(t, name, input, append) {
+  const free = FREE_TEXT.includes(name);
+  // Free text keeps every line it was given: only the newline that ends the input goes.
+  const body = free ? input.replace(/\n$/, '') : input.replace(/^\n+/, '').trimEnd();
+  const added = body ? body.split('\n') : [];
+  if (!free && added.some((l) => l.startsWith('## ')))
+    throw new Error(`section ${name}: it holds list entries and is not quoted, so a '## ' line would start a section`);
+  return changeLines(t, name, (lines) => {
+    const old = append ? lines : [];
+    if (!free) return [...old, ...added];
+    // An older file may hold the text unquoted.
+    return [...(isQuote(old) ? old : quoted(old)), ...quoted(added)];
+  });
+}
 
 const DECISION_TAGS = ['asked', 'batch-confirmed', 'overridden'];
 const ASSUMPTION_TAGS = ['confirmed', 'batch-confirmed', 'overridden'];
@@ -147,9 +178,12 @@ const ENTRY_TYPES = {
   followup: { section: 'Follow-ups', flags: [], prefix: '- ' },
 };
 export const WHOLE_BRANCH_LINE = '- Whole branch';
+export const WHOLE_BRANCH = 'whole branch';
+/** The state tool's slice pick as the Review log names it. */
+export const logScope = (slice) => (slice === WHOLE_BRANCH ? 'whole' : slice || undefined);
 export const ENTRY_NAMES = Object.keys(ENTRY_TYPES);
 
-const hasSlices = (t) => headingRe('Slices').test(t) && /^- S\d+ /m.test(sectionBody(t, 'Slices'));
+const hasSlices = (t) => /^- S\d+ /m.test(sectionBody(t, 'Slices'));
 
 /** `lines` with `line` added at the end of the slice's (or the Whole branch line's) block; `who` prefixes the error. */
 function placeUnderSlice(lines, slice, line, who) {
@@ -265,7 +299,7 @@ export function addEntry(t, type, opts, input) {
   let next = t;
   if (opts.resolves !== undefined) {
     const pending = `- ${opts.resolves} — pending`;
-    if (!headingRe('Open questions').test(t) || !sectionBody(t, 'Open questions').split('\n').includes(pending))
+    if (!sectionBody(t, 'Open questions').split('\n').includes(pending))
       throw new Error(`add ${type}: no open question '${opts.resolves}'`);
     next = changeLines(t, 'Open questions', (lines) => lines.filter((l) => l !== pending));
   }
@@ -293,11 +327,25 @@ export function markEntry(t, id, state) {
   return lines.join('\n');
 }
 
-/** The end of the indented block under the line at `at`. */
+/** The end of the block indented under the line at `at`. */
 function blockEnd(lines, at) {
+  const deeper = `${/^ */.exec(lines[at])[0]}  `;
   let end = at + 1;
-  while (lines[end]?.startsWith('  ')) end++;
+  while (lines[end]?.startsWith(deeper)) end++;
   return end;
+}
+
+/** The indentation each kind of entry is written at, so a sub-line that starts with an id is not taken for one. */
+const ENTRY_INDENT = { D: '', A: '', AC: '', S: '', W: '(?: {2})?', R: '', U: ' {2}' };
+
+/** The list entries of the named sections whose id matches `id`: each its line and the lines indented under it. */
+export function entriesOf(t, names, id) {
+  const lines = sectionsText(t, names).split('\n');
+  const start = new RegExp(`^${ENTRY_INDENT[/^[A-Z]+/.exec(id)[0]]}- (${id})\\b`);
+  return lines.flatMap((line, at) => {
+    const found = start.exec(line);
+    return found ? [{ id: found[1], lines: lines.slice(at, blockEnd(lines, at)) }] : [];
+  });
 }
 
 /** Move finding `id` from round `from` (default: the last one) to just after the last finding of round `round`; it keeps its number unless the target round uses it. */

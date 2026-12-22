@@ -1,7 +1,7 @@
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { hookSpecs } from '../../src/install/hook-wiring.js';
-import { makeBareRepo, makeRepo, runLw } from './helpers.js';
+import { LW, makeBareRepo, makeRepo, runLw } from './helpers.js';
 import { activeTask, precompact } from './precompact-helpers.js';
 
 const RULES = resolve(__dirname, '../../content/prompts/user-messages.md');
@@ -19,7 +19,7 @@ const instructions = (taskLine: string, wait?: string) =>
     '- the implementer report, if a second review pass is still due;',
     '- any user decision that is not yet written in the task file;',
     `- that every message to the user follows ${RULES}, which is read again after compaction.`,
-    'After compaction, re-read the task file before continuing.',
+    `After compaction, the starting context is restored; if it is missing or cut, run node "${LW}" context main instead of reading the whole task file.`,
   ].join('\n');
 
 describe('compaction instructions hook', () => {

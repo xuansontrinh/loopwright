@@ -73,7 +73,7 @@ describe('worktree writes a stub in the new layout', () => {
     const out = JSON.parse(r.stdout) as { worktree: string; stub: string };
     const text = readFileSync(join(out.worktree, '.loopwright', out.stub), 'utf8');
     expect(settingsFence(text)).toEqual(['🏷️ kind: fix', '🚦 status: proposed', '📍 stage: plan', '📋 plan: draft']);
-    expect(text).toMatch(/^## 🎯 Goal\s*\nLogin crashes\.\s*\n+## 📎 Evidence/m);
+    expect(text).toMatch(/^## 🎯 Goal\s*\n> Login crashes\.\s*\n+## 📎 Evidence/m);
     expect(proposedOf(real(out.worktree))).toEqual([out.stub]);
   });
 });

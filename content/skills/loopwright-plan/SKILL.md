@@ -156,7 +156,7 @@ Plan ▶️
 
 ## 🎯 Goal
 
-<one paragraph: what and why>
+> <one paragraph: what and why>
 
 ## ⚖️ Decisions
 

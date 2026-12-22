@@ -88,6 +88,9 @@ export const settingValue = (text, key) => new RegExp(`^${ICON_PREFIX}${key}:[ \
 /** Hooks sit in `<loopwright home>/hooks`, the prompts beside them. */
 export const USER_MESSAGES_RULES = fileURLToPath(new URL('../prompts/user-messages.md', import.meta.url));
 
+export const LW_PATH = fileURLToPath(new URL('./lw.mjs', import.meta.url));
+export const LW_COMMAND = `node "${LW_PATH}"`;
+
 /** The `await-user` reason the Review skill gives while Codex runs: a wait for a background task, not for the user. */
 export const CODEX_REVIEW_WAIT = 'codex review running';
 export const CODEX_REVIEW_WAIT_NOTE =

@@ -4,6 +4,7 @@
 import {
   CODEX_REVIEW_WAIT,
   CODEX_REVIEW_WAIT_NOTE,
+  LW_COMMAND,
   USER_MESSAGES_RULES,
   allow,
   exitIfHooksOff,
@@ -37,7 +38,7 @@ try {
     '- the implementer report, if a second review pass is still due;',
     '- any user decision that is not yet written in the task file;',
     `- that every message to the user follows ${USER_MESSAGES_RULES}, which is read again after compaction.`,
-    'After compaction, re-read the task file before continuing.',
+    `After compaction, the starting context is restored; if it is missing or cut, run ${LW_COMMAND} context main instead of reading the whole task file.`,
   );
   process.stdout.write(lines.join('\n') + '\n');
   allow();
