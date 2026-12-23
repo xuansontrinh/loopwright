@@ -307,7 +307,24 @@ const subLineText = (l) => l.trim().replace(/^- /, '');
 const LABEL = /^(?: {2}- )?(?:slice|replaces):/;
 
 /** The value of a decision's `slice:` or `replaces:` label among its lines, else undefined. */
-export const labelOf = (lines, name) => new RegExp(`^ {2}- ${name}: *(\\S+)`, 'm').exec(lines.join('\n'))?.[1];
+const labelOf = (lines, name) => new RegExp(`^ {2}- ${name}: *(\\S+)`, 'm').exec(lines.join('\n'))?.[1];
+
+/** The decisions of `t`, each with the values of its labels. */
+export const decisionsOf = (t) =>
+  entriesOf(t, ID_SECTIONS.D, 'D\\d+').map((d) => ({
+    ...d,
+    slice: labelOf(d.lines, 'slice'),
+    replaces: labelOf(d.lines, 'replaces'),
+  }));
+
+export const reaches = (decision, slice) => !decision.slice || decision.slice === slice;
+
+/**
+ * The last of `decisions` that replaces decision `id` in `slice`, else undefined: a newer decision replaces an older
+ * one only where it applies itself. Everywhere the older one applies is its own `slice`, undefined for the whole task.
+ */
+export const replacementIn = (decisions, id, slice) =>
+  decisions.findLast((d) => d.replaces === id && reaches(d, slice));
 
 /** A label typed as a sub-line would skip the id checks below. */
 function checkLabels(t, who, { slice }, subLines) {
@@ -357,13 +374,10 @@ function replaceEntry(t, id, by) {
 
 /** Cross decision `id` out when the labels say that another one replaces it everywhere it applies. */
 function crossOutReplaced(t, id) {
-  const all = entriesOf(t, ID_SECTIONS.D, 'D\\d+');
+  const all = decisionsOf(t);
   const old = all.find((d) => d.id === id);
   if (!old || replacedBy(old.lines[0])) return t;
-  const everywhere = [undefined, labelOf(old.lines, 'slice')];
-  const by = all.findLast(
-    ({ lines }) => labelOf(lines, 'replaces') === id && everywhere.includes(labelOf(lines, 'slice')),
-  );
+  const by = replacementIn(all, id, old.slice);
   return by ? replaceEntry(t, id, by.id) : t;
 }
 
@@ -451,7 +465,7 @@ export function addEntry(t, type, opts, input) {
     };
   } else if (spec.nested) {
     change = (log) => {
-      const round = log.findLastIndex((l) => new RegExp(`^${ENTRY_START.R}R\\d+`).test(l));
+      const round = log.findLastIndex(roundOf);
       if (round === -1) throw new Error(`add ${type}: no review round to attach it to`);
       let end = round + 1;
       while (log[end]?.startsWith('  ')) end++;
@@ -462,7 +476,7 @@ export function addEntry(t, type, opts, input) {
   } else change = entry([`${spec.prefix}${text}${spec.suffix ?? ''}`, ...subs]);
   let next = t;
   if (opts.resolves !== undefined) {
-    const resolved = (l) => withoutLabel(l) === `- ${opts.resolves} — pending`;
+    const resolved = (l) => [l, withoutLabel(l)].includes(`- ${opts.resolves} — pending`);
     if (!sectionBody(t, 'Open questions').split('\n').some(resolved))
       throw new Error(`add ${type}: no open question '${opts.resolves}'`);
     next = changeLines(t, 'Open questions', (lines) => lines.filter((l) => !resolved(l)));
@@ -634,8 +648,9 @@ export function editEntry(t, id, { text, interface: iface, test, tag, slice, rep
   const edited = lines.join('\n');
   if (slice === undefined && replaces === undefined) return { text: edited };
   if (kind === 'D') {
-    const target = labelOf(entriesOf(edited, ID_SECTIONS.D, id)[0].lines, 'replaces');
-    const before = entriesOf(edited, ID_SECTIONS.D, 'D\\d+').filter((d) => replacedBy(d.lines[0]) === id);
+    const all = decisionsOf(edited);
+    const target = all.find((d) => d.id === id).replaces;
+    const before = all.filter((d) => replacedBy(d.lines[0]) === id);
     const changed = [...before.map((d) => d.id), target, id];
     return { text: changed.reduce((acc, d) => crossOutReplaced(acc, d), restoreReplacedBy(edited, id)) };
   }

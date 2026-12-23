@@ -4,12 +4,14 @@ import {
   FINISHED_ITEM,
   ID_SECTIONS,
   SETTING_KEYS,
+  decisionsOf,
   entriesOf,
   header,
-  labelOf,
   logScope,
+  reaches,
   repeatedSections,
   replacedBy,
+  replacementIn,
   roundOf,
   sectionBody,
   sectionsText,
@@ -69,18 +71,9 @@ function approvedIn(text, { slice, round }) {
 
 /** `shown`: the decisions that apply somewhere in `scope` (slice ids; none for the whole branch). */
 function decisionsFor(text, scope) {
-  const all = entriesOf(text, ID_SECTIONS.D, 'D\\d+').map((d) => ({
-    ...d,
-    slice: labelOf(d.lines, 'slice'),
-    replaces: labelOf(d.lines, 'replaces'),
-  }));
-  const reaches = (d, slice) => !d.slice || d.slice === slice;
-  // A newer decision replaces an older one only where it applies itself. On the whole branch that means the newer
-  // one has to reach the older one's own label.
+  const all = decisionsOf(text);
   const applies = (d) =>
-    (scope ? scope.filter((s) => reaches(d, s)) : [d.slice]).some(
-      (s) => !all.some((n) => n.replaces === d.id && reaches(n, s)),
-    );
+    (scope ? scope.filter((s) => reaches(d, s)) : [d.slice]).some((s) => !replacementIn(all, d.id, s));
   return { all, shown: all.filter(applies) };
 }
 

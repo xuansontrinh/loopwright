@@ -48,6 +48,28 @@ describe('origin label', () => {
   });
 });
 
+describe('an open question given with its origin label', () => {
+  const FIRST = label('Planner', 'first plan');
+
+  it('is resolved', () => {
+    const repo = unreviewedTask();
+    write(repo, ['add', 'question'], 'Which store?\n');
+    const before = sectionLines(repo, 'Open questions');
+    expect(before.at(-1)).toBe(`- ${FIRST} Which store? — pending`);
+    write(repo, [...add, '--resolves', `${FIRST} Which store?`], 'the small one\n');
+    expect(sectionLines(repo, 'Open questions')).toEqual(before.slice(0, -1));
+  });
+
+  it('is refused when the label is not its own', () => {
+    refused(
+      unreviewedTask(),
+      [...add, '--resolves', `${FIRST} Which cache?`],
+      /no open question '\[from Planner, first plan\] Which cache\?'/,
+      'x\n',
+    );
+  });
+});
+
 describe('review log', () => {
   it('a finding moves to a round named slice first by its older name', () => {
     const { repo } = writerTask(

@@ -840,24 +840,22 @@ function editTask(file, change) {
   rewriteTask(file, (t) => (state ? withProgress(change(t), state) : change(t)));
 }
 
-/** Whether the active task is in a return to Plan: there, entries from before it are replaced, not rewritten. */
-const planReturned = (state) =>
-  state?.stage === 'plan' && taskHistory(state).some((e) => e.event === 'stage' && e.detail === 'build');
+const buildBegan = (state) => taskHistory(state).some((e) => e.event === 'stage' && e.detail === 'build');
 
-/** Refuses to overwrite an entry a Build may have worked from; one added since the last Build started is still open. */
+/** Refuses, on a return to Plan, to overwrite an entry a Build may have worked from. */
 function refuseOverwrite(cmd, file, id) {
   const state = activeState(file);
   const type = REPLACEABLE[/^[A-Z]+/.exec(id)[0]];
-  if (type && planReturned(state) && !state.newEntries?.includes(id))
+  if (type && state?.stage === 'plan' && buildBegan(state) && !state.newEntries?.includes(id))
     fail(
       `loopwright: ${cmd}: Build has begun, so ${id} stays readable as it was; add its new version with add ${type} --replaces ${id}`,
     );
 }
 
-/** Remembers an entry added in a return to Plan, whose text can change until the next Build starts. */
+/** Remembers an entry added after a Build, whose text can change until the next Build starts. */
 function rememberNew(file, id) {
   const state = activeState(file);
-  if (!planReturned(state)) return;
+  if (!state || state.stage === 'build' || !buildBegan(state)) return;
   state.newEntries = [...(state.newEntries ?? []), id];
   writeState(loopwrightPath(cwd), worktreeId(cwd), state);
 }

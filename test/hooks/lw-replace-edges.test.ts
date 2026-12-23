@@ -113,6 +113,33 @@ describe('an entry added in a return to Plan', () => {
   });
 });
 
+describe('an entry added after a Build but outside Plan', () => {
+  /** A task that has been through Build and is now in `stage`. */
+  function afterBuild(stage: string): string {
+    const { repo } = writerTask();
+    returnToPlan(repo);
+    lw(repo, ['stage', stage]);
+    return repo;
+  }
+
+  it.each(['test', 'review', 'done'])('in %s is edited in place in the return to Plan that follows', (stage) => {
+    const repo = afterBuild(stage);
+    write(repo, ADD, 'new choice\n');
+    lw(repo, ['reopen', 'plan', 'the plan changed']);
+    expect(write(repo, ['edit', 'D5'], 'reworded\n')).toMatch(/^- D5 .* reworded$/m);
+    refused(repo, ['edit', 'D1'], /add decision --replaces D1/, 'reworded\n');
+    returnToPlan(repo);
+    refused(repo, ['edit', 'D5'], /add decision --replaces D5/, 'reworded again\n');
+  });
+
+  it('in Build is replaced, not edited, because it may have been built from', () => {
+    const repo = afterBuild('build');
+    write(repo, ADD, 'new choice\n');
+    lw(repo, ['reopen', 'plan', 'the plan changed']);
+    refused(repo, ['edit', 'D5'], /add decision --replaces D5/, 'reworded\n');
+  });
+});
+
 it('a work item that is not done can be marked todo in a return to Plan', () => {
   const { repo } = slicedTask([['- S1 ⬜ [todo] first — AC1', '- W1 ⬜ open item']]);
   returnToPlan(repo);
