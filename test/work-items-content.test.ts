@@ -67,7 +67,7 @@ describe('build skill and implementer file', () => {
     const step = lines(build, /wants it fixed/);
     expect(step).toHaveLength(1);
     expect(step[0]).toMatch(/add a work item for the deviation/);
-    expect(step[0]).toContain('Deviation:');
+    expect(step[0]).toContain('--from User');
     expect(step[0]).toMatch(/new work item's id named in the prompt/);
   });
 

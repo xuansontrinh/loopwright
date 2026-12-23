@@ -145,6 +145,7 @@ export function writeSection(t, name, input, append) {
   // Blank lines and indentation can carry meaning in pasted text, such as a log or code.
   const body = free ? input.replace(/\n$/, '') : input.replace(/^\n+/, '').trimEnd();
   const added = body ? body.split('\n') : [];
+  if (name === 'Notes for Done' && append && body) added.unshift(originLabel(t, {}));
   if (!free && added.some((l) => l.startsWith('## ')))
     throw new Error(`section ${name}: it holds list entries and is not quoted, so a '## ' line would start a section`);
   return changeLines(t, name, (lines) => {
@@ -158,29 +159,115 @@ export function writeSection(t, name, input, append) {
 const DECISION_TAGS = ['asked', 'batch-confirmed', 'overridden'];
 const ASSUMPTION_TAGS = ['confirmed', 'batch-confirmed', 'overridden'];
 
+// The names a caller can give; the state tool writes Planner itself.
+const SOURCES = ['Reviewer', 'Tester', 'Implementer', 'User', 'Main thread'];
+/** An origin label as `originLabel` writes it, with the space after it. */
+export const ORIGIN_LABEL = `\\[from (?:Planner|${SOURCES.join('|')}), [^\\]]+\\] `;
+const ENTRY_LABEL = new RegExp(`^( *- (?:[A-Z]+\\d+ )?(?:${WORK_ICON} |${ICON_PREFIX}\\[[a-z-]+\\] )?)${ORIGIN_LABEL}`);
+/** An entry's line without its origin label. */
+export const withoutLabel = (line) => line.replace(ENTRY_LABEL, '$1');
+
+/** What a review round covers, as the Review log names it. */
+export const ROUND_SCOPE = '(?:whole|S\\d+(?:,S\\d+)*)';
+
+const ROUND_LINE = new RegExp(`^- (?:(${ROUND_SCOPE}) )?R(\\d+)(?: (\\S+))?: ?(.*)`);
+/** The review round a Review log line starts, else null. Older lines name the scope after the round (`R5 S2`). */
+export function roundOf(line) {
+  const m = ROUND_LINE.exec(line);
+  if (!m) return null;
+  const scope = m[1] ?? m[3];
+  return { n: Number(m[2]), scope, name: `${scope ? `${scope} ` : ''}R${m[2]}`, text: m[4] };
+}
+
+/** A round name in either spelling as new lines write it. */
+const roundName = (given) => roundOf(`- ${given}:`)?.name ?? given;
+
+const roundNames = (t) =>
+  sectionBody(t, 'Review log')
+    .split('\n')
+    .flatMap((l) => roundOf(l)?.name ?? []);
+
+/** The label of a new entry: whose idea it was, and the last review round or the stage it was added at. */
+function originLabel(t, { from, round }, who) {
+  if (from !== undefined && !SOURCES.includes(from))
+    throw new Error(`${who}: --from needs one of ${SOURCES.join(', ')}, not '${from}'`);
+  if (round !== undefined && from === undefined) throw new Error(`${who}: --round needs --from`);
+  const rounds = roundNames(t);
+  const after = round === undefined ? rounds.at(-1) : roundName(round);
+  if (round !== undefined && !rounds.includes(after))
+    throw new Error(`${who}: the review log holds no round '${after}'`);
+  // A file without a stage line has not left Plan.
+  const stage = settingValue(header(t), 'stage') ?? 'plan';
+  const wentBack = /^- (?:Back to |Scope change:)/m.test(sectionBody(t, 'Review log'));
+  const first = ['plan', 'test', 'build'].includes(stage) && !wentBack ? `first ${stage}` : 'before the first review';
+  return `[from ${from ?? (stage === 'plan' ? 'Planner' : 'Main thread')}, ${after ? `after ${after}` : first}]`;
+}
+
+const TYPED_LABEL = new RegExp(
+  `^(?:\\d+[.)](?=\\s|$)|(?:${ROUND_SCOPE} )?R\\d+(?=[\\s:.,;)]|$)|[Dd]eviation:|\\[from\\b)`,
+);
+
+/** An origin or order typed into the text would stand beside the label the state tool writes. */
+export function refuseTypedLabel(who, text) {
+  const typed = TYPED_LABEL.exec(text.trimStart())?.[0];
+  if (typed)
+    throw new Error(
+      `${who}: the text starts with the typed label '${typed}'; leave it out: the state tool writes the origin and order, and add takes the source as --from <name> [--round <round>]`,
+    );
+}
+
+const SCOPE_CHANGE = '- Scope change:';
+
 /**
- * `flags`: the options an entry type takes; `tags`: its allowed `--tag` values; `section`: where it is appended;
- * `nested`: it goes under the latest review round, after its `label` when it has no id; `once`: a second one is refused.
+ * Record a go-back to `target` as one line in the Review log. A scope-change line added just before it is the same
+ * go-back, so that line is completed instead.
+ */
+export function logGoBack(t, target, reason) {
+  const after = roundNames(t).at(-1);
+  const stage = target === 'plan' ? 'Plan' : 'Test';
+  const back = `to ${stage}${after ? ` after ${after}` : ''}: ${reason.replace(/\s*[\r\n]+\s*/g, ' ')}`;
+  return changeLines(t, 'Review log', (log) => {
+    const last = log.findLastIndex((l) => l.startsWith('- '));
+    if (!log[last]?.startsWith(SCOPE_CHANGE) || / — back to (?:Plan|Test)(?: after [^:]+)?: /.test(log[last]))
+      return [...log, `- Back ${back}`];
+    return log.with(last, `${log[last]} — back ${back}`);
+  });
+}
+
+const ORIGIN_FLAGS = ['from', 'round'];
+/**
+ * `flags`: the options an entry type takes (`from` marks one that gets an origin label); `tags`: its allowed `--tag`
+ * values; `section`: where it is appended; `nested`: it goes under the latest review round, after its `label` when it
+ * has no id; `once`: a second one is refused.
  */
 const ENTRY_TYPES = {
   decision: {
     section: 'Decisions',
-    flags: ['tag', 'resolves', 'slice', 'replaces'],
+    flags: ['tag', 'resolves', 'slice', 'replaces', ...ORIGIN_FLAGS],
     tags: DECISION_TAGS,
     tagRequired: true,
   },
-  assumption: { section: 'Assumptions', flags: ['tag', 'resolves'], tags: ASSUMPTION_TAGS, tagRequired: true },
-  question: { section: 'Open questions', flags: [], prefix: '- ', suffix: ' — pending' },
-  ac: { section: 'Acceptance criteria', flags: ['tag', 'interface', 'test'], tags: ['repro', 'regression'] },
-  slice: { section: 'Slices', flags: [] },
-  'work-item': { section: 'Work items', flags: ['slice'] },
+  assumption: {
+    section: 'Assumptions',
+    flags: ['tag', 'resolves', ...ORIGIN_FLAGS],
+    tags: ASSUMPTION_TAGS,
+    tagRequired: true,
+  },
+  question: { section: 'Open questions', flags: ORIGIN_FLAGS, prefix: '- ', suffix: ' — pending' },
+  ac: {
+    section: 'Acceptance criteria',
+    flags: ['tag', 'interface', 'test', ...ORIGIN_FLAGS],
+    tags: ['repro', 'regression'],
+  },
+  slice: { section: 'Slices', flags: ORIGIN_FLAGS },
+  'work-item': { section: 'Work items', flags: ['slice', ...ORIGIN_FLAGS] },
   round: { section: 'Review log', flags: ['scope'] },
   finding: { section: 'Review log', flags: [], nested: true },
   sibling: { section: 'Review log', flags: [], nested: true, label: 'Sibling' },
   minor: { section: 'Review log', flags: [], nested: true, label: 'Minor' },
   'minor-answer': { section: 'Review log', flags: [], prefix: '- Minor findings answered: ', once: true },
-  'scope-change': { section: 'Review log', flags: [], prefix: '- Scope change: ' },
-  followup: { section: 'Follow-ups', flags: [], prefix: '- ' },
+  'scope-change': { section: 'Review log', flags: [], prefix: `${SCOPE_CHANGE} ` },
+  followup: { section: 'Follow-ups', flags: ORIGIN_FLAGS, prefix: '- ' },
 };
 export const WHOLE_BRANCH_LINE = '- Whole branch';
 export const WHOLE_BRANCH = 'whole branch';
@@ -202,11 +289,7 @@ function placeUnderSlice(lines, slice, line, who) {
 }
 
 /** The review rounds of `scope` (none for the task itself) among Review log `lines`, in the order written: number and text. */
-export const scopeRounds = (lines, scope) =>
-  lines
-    .map((l) => /^- R(\d+)(?: (\S+))?: ?(.*)/.exec(l))
-    .filter((m) => m && m[2] === scope)
-    .map((m) => ({ n: Number(m[1]), text: m[3] }));
+export const scopeRounds = (lines, scope) => lines.map(roundOf).filter((r) => r && r.scope === scope);
 
 export const nextRoundNumber = (lines, scope) => 1 + Math.max(0, ...scopeRounds(lines, scope).map((r) => r.n));
 
@@ -246,7 +329,11 @@ export function addEntry(t, type, opts, input) {
   if (spec.once && findLine(t, [spec.section], (l) => l.startsWith(spec.prefix)) !== -1)
     throw new Error(`add ${type}: the task file already holds one`);
   const [first, ...more] = input;
-  const text = first.trimStart();
+  let text = first.trimStart();
+  if (spec.flags.includes('from')) {
+    refuseTypedLabel(`add ${type}`, text);
+    text = `${originLabel(t, opts, `add ${type}`)} ${text}`;
+  }
   const flagged = (key) => (opts[key] === undefined ? [] : [`${key}: ${opts[key]}`]);
   const subs = [
     ...flagged('interface'),
@@ -288,13 +375,15 @@ export function addEntry(t, type, opts, input) {
         ? placeUnderSlice(lines, opts.slice, `  - ${id} ${TODO} ${text}`, 'add work-item')
         : [...lines, `- ${id} ${TODO} ${text}`];
   } else if (type === 'round') {
+    if (opts.scope !== undefined && !new RegExp(`^${ROUND_SCOPE}$`).test(opts.scope))
+      throw new Error(`add round: --scope is a slice (S2), several (S1,S2) or whole, not '${opts.scope}'`);
     change = (log) => {
       id = `R${nextRoundNumber(log, opts.scope)}`;
-      return [...log, `- ${id}${opts.scope ? ` ${opts.scope}` : ''}: ${text}`, ...subs];
+      return [...log, `- ${opts.scope ? `${opts.scope} ` : ''}${id}: ${text}`, ...subs];
     };
   } else if (spec.nested) {
     change = (log) => {
-      const round = log.findLastIndex((l) => /^- R\d+/.test(l));
+      const round = log.findLastIndex((l) => new RegExp(`^${ENTRY_START.R}R\\d+`).test(l));
       if (round === -1) throw new Error(`add ${type}: no review round to attach it to`);
       let end = round + 1;
       while (log[end]?.startsWith('  ')) end++;
@@ -305,10 +394,10 @@ export function addEntry(t, type, opts, input) {
   } else change = entry([`${spec.prefix}${text}${spec.suffix ?? ''}`, ...subs]);
   let next = t;
   if (opts.resolves !== undefined) {
-    const pending = `- ${opts.resolves} — pending`;
-    if (!sectionBody(t, 'Open questions').split('\n').includes(pending))
+    const resolved = (l) => withoutLabel(l) === `- ${opts.resolves} — pending`;
+    if (!sectionBody(t, 'Open questions').split('\n').some(resolved))
       throw new Error(`add ${type}: no open question '${opts.resolves}'`);
-    next = changeLines(t, 'Open questions', (lines) => lines.filter((l) => l !== pending));
+    next = changeLines(t, 'Open questions', (lines) => lines.filter((l) => !resolved(l)));
   }
   return { text: changeLines(next, section, change), id };
 }
@@ -317,7 +406,7 @@ export function addEntry(t, type, opts, input) {
 export function markEntry(t, id, state) {
   if (/^W\d+$/.test(id ?? '')) {
     if (!['todo', 'done'].includes(state)) throw new Error('mark: the state of a work item is todo or done');
-    const item = new RegExp(`^(${ENTRY_INDENT.W}- ${id}) (?:${WORK_ICON}[ \\t]+)?`);
+    const item = new RegExp(`^(${ENTRY_START.W}${id}) (?:${WORK_ICON}[ \\t]+)?`);
     const lines = t.split('\n');
     const at = findLine(t, ID_SECTIONS.W, (l) => item.test(l));
     if (at === -1) throw new Error(`mark: ${id} not found`);
@@ -342,13 +431,13 @@ function blockEnd(lines, at) {
   return end;
 }
 
-/** The indentation each kind of entry is written at, so a sub-line that starts with an id is not taken for one. */
-const ENTRY_INDENT = { D: '', A: '', AC: '', S: '', W: '(?: {2})?', R: '', U: ' {2}' };
+/** What each kind of entry has before its id: its own indentation, so a sub-line that starts with an id is not taken for one, and a round's scope before it. */
+const ENTRY_START = { D: '- ', A: '- ', AC: '- ', S: '- ', W: '(?: {2})?- ', R: `- (?:${ROUND_SCOPE} )?`, U: ' {2}- ' };
 
 /** The list entries of the named sections whose id matches `id`: each its line and the lines indented under it. */
 export function entriesOf(t, names, id) {
   const lines = sectionsText(t, names).split('\n');
-  const start = new RegExp(`^${ENTRY_INDENT[/^[A-Z]+/.exec(id)[0]]}- (${id})\\b`);
+  const start = new RegExp(`^${ENTRY_START[/^[A-Z]+/.exec(id)[0]]}(${id})\\b`);
   return lines.flatMap((line, at) => {
     const found = start.exec(line);
     return found ? [{ id: found[1], lines: lines.slice(at, blockEnd(lines, at)) }] : [];
@@ -359,17 +448,18 @@ export function entriesOf(t, names, id) {
 function moveFinding(t, id, round, from) {
   let moved;
   const text = changeLines(t, 'Review log', (log) => {
-    const first = log.findLastIndex((l) => l.startsWith('- Scope change:')) + 1;
+    const first = log.findLastIndex((l) => l.startsWith(SCOPE_CHANGE)) + 1;
     const rounds = log.flatMap((l, at) => {
-      const m = /^- (R\d+(?: \S+)?):/.exec(l);
-      return m ? [{ name: m[1], at }] : [];
+      const name = roundOf(l)?.name;
+      return name ? [{ name, at }] : [];
     });
-    const find = (name) => rounds.findLast((r) => r.name === name && r.at >= first);
+    const find = (given) => rounds.findLast((r) => r.name === roundName(given) && r.at >= first);
     const target = find(round);
-    if (!target) throw new Error(`edit: no round ${round}`);
+    if (!target) throw new Error(`edit: no round ${roundName(round)}`);
     const source = from === undefined ? rounds.at(-1) : find(from);
-    if (!source) throw new Error(from === undefined ? 'edit: no review round to move from' : `edit: no round ${from}`);
-    if (source.at === target.at) throw new Error(`edit: ${id} is already in ${round}`);
+    if (!source)
+      throw new Error(from === undefined ? 'edit: no review round to move from' : `edit: no round ${roundName(from)}`);
+    if (source.at === target.at) throw new Error(`edit: ${id} is already in ${target.name}`);
     const k = log.slice(source.at + 1, blockEnd(log, source.at)).findIndex((l) => l.startsWith(`  - ${id} `));
     if (k === -1) throw new Error(`edit: ${id} not found in ${source.name}`);
     const line = log[source.at + 1 + k];
@@ -420,17 +510,18 @@ export function editEntry(t, id, { text, interface: iface, test, tag, slice, rep
   const kinds = kind === 'AC' ? ENTRY_TYPES.ac.tags : kind === 'D' ? DECISION_TAGS : ASSUMPTION_TAGS;
   if (tag !== undefined && !kinds.includes(tag)) throw new Error(`edit ${id} --tag needs one of ${kinds.join(', ')}`);
   const lines = t.split('\n');
-  const at = findLine(t, ID_SECTIONS[kind], (l) => new RegExp(`^${ENTRY_INDENT[kind]}- ${id} `).test(l));
+  const at = findLine(t, ID_SECTIONS[kind], (l) => new RegExp(`^${ENTRY_START[kind]}${id} `).test(l));
   if (at === -1) throw new Error(`edit: ${id} not found`);
   if (kind === 'D') checkLabels(t, 'edit', { slice, replaces }, subLines ?? []);
   if (replaces === id) throw new Error(`edit: ${id} cannot replace itself`);
+  if (text !== undefined) refuseTypedLabel(`edit ${id}`, text);
   if (text !== undefined || tag !== undefined) {
     const own = kind === 'AC' ? `\\[(?:${kinds.join('|')})\\] ` : `${ICON_PREFIX}\\[[a-z-]+\\] `;
-    const [, lead, old, rest] = new RegExp(`^( *- ${id} )((?:${kind === 'W' ? `${WORK_ICON} ` : own})?)(.*)$`).exec(
-      lines[at],
-    );
+    const [, lead, old, label, rest] = new RegExp(
+      `^( *- ${id} )((?:${kind === 'W' ? `${WORK_ICON} ` : own})?)((?:${ORIGIN_LABEL})?)(.*)$`,
+    ).exec(lines[at]);
     const swapped = kind === 'AC' ? `[${tag}] ` : `${tagged(t, tag)} `;
-    lines[at] = lead + (tag === undefined ? old : swapped) + (text?.trimStart() ?? rest);
+    lines[at] = lead + (tag === undefined ? old : swapped) + label + (text?.trimStart() ?? rest);
   }
   if (subLines !== undefined) {
     const end = blockEnd(lines, at);

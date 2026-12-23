@@ -3,6 +3,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { makeBareRepo, makeRepo, runLw } from './helpers.js';
+import { label } from './origin-label-fixtures.js';
+
+const FROM = label('Planner', 'first plan');
 
 const A = 'tasks/2026-11-01-task-a.md';
 const env = () => {
@@ -72,13 +75,13 @@ describe('lw.mjs park', () => {
     const one = JSON.parse(runLw(repo, ['park', 'First'], undefined, e).stdout);
     const two = JSON.parse(runLw(repo, ['park', 'Second', '--blocks'], undefined, e).stdout);
     const text = readFileSync(join(repo, '.loopwright', A), 'utf8');
-    expect(text).toContain(`- First — ${one.stub}\n`);
-    expect(text).toContain(`- Second — ${two.stub} [blocking]\n`);
+    expect(text).toContain(`- ${FROM} First — ${one.stub}\n`);
+    expect(text).toContain(`- ${FROM} Second — ${two.stub} [blocking]\n`);
     const fu = text.indexOf('## Follow-ups');
     expect(text.indexOf('- old thing')).toBeGreaterThan(fu);
-    expect(text.indexOf('- First')).toBeGreaterThan(text.indexOf('- old thing'));
-    expect(text.indexOf('- First')).toBeLessThan(text.indexOf('## Review log'));
-    expect(text.indexOf('- Second')).toBeLessThan(text.indexOf('## Review log'));
+    expect(text.indexOf(`- ${FROM} First`)).toBeGreaterThan(text.indexOf('- old thing'));
+    expect(text.indexOf(`- ${FROM} First`)).toBeLessThan(text.indexOf('## Review log'));
+    expect(text.indexOf(`- ${FROM} Second`)).toBeLessThan(text.indexOf('## Review log'));
   });
 
   it('creates a Follow-ups section at the end when missing', () => {
@@ -86,7 +89,7 @@ describe('lw.mjs park', () => {
     const out = JSON.parse(runLw(repo, ['park', 'Later'], undefined, e).stdout);
     const text = readFileSync(join(repo, '.loopwright', A), 'utf8');
     expect(text.indexOf('## Goal')).toBeLessThan(text.indexOf('## Follow-ups'));
-    expect(text.split('## Follow-ups')[1]).toContain(`- Later — ${out.stub}`);
+    expect(text.split('## Follow-ups')[1]).toContain(`- ${FROM} Later — ${out.stub}`);
     expect(text.match(/Follow-ups/g)).toHaveLength(1);
   });
 

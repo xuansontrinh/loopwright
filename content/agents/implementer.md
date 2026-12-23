@@ -22,8 +22,8 @@ The main thread gives you the task file path and, in a large task, the slices to
 
 The task file lists the work items: the ordered plan, one line each with what changes and in which files (a large task: only those of the slices the main thread names, under their slice lines). Do them in that order.
 - Mark each work item done as soon as you finish it, so the task file shows progress: `node "{{LW_HOME}}/hooks/lw.mjs" mark W<n> done`.
-- You may add a work item (`node "{{LW_HOME}}/hooks/lw.mjs" add work-item`, the text on stdin through a quoted heredoc, plus `--slice S<n>` in a large task, never for a fix round's findings), split one, reword one (`node "{{LW_HOME}}/hooks/lw.mjs" edit W<n>`, the text on stdin), or move one to another slice (`edit W<n> --slice S<n>|whole`); list each such change in the report's Work items part.
-- On a fix round Build has already added one work item per finding, named in your prompt; mark each done as you fix it. You may still reword or split them.
+- You may add a work item (`node "{{LW_HOME}}/hooks/lw.mjs" add work-item --from Implementer`, the text on stdin through a quoted heredoc, plus `--slice S<n>` in a large task, never for a fix round's findings), split one, reword one (`node "{{LW_HOME}}/hooks/lw.mjs" edit W<n>`, the text on stdin), or move one to another slice (`edit W<n> --slice S<n>|whole`); list each such change in the report's Work items part.
+- On a fix round Build has already added the work items for the findings, one per problem, named in your prompt; mark each done as you fix it. You may still reword or split them.
 - Skipping a work item, or doing work the plan rules out, is a deviation: report it under "Deviations".
 - A task file without work items needs none of this.
 

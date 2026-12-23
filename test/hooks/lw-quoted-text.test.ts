@@ -5,6 +5,7 @@ import { makeRepo } from './helpers.js';
 import { lw } from './lw-save-helpers.js';
 import { HEADING_ICONS, refused, sectionOf, write, writerTask } from './lw-write-helpers.js';
 import { unquoted } from './quoted-fixtures.js';
+import { label } from './origin-label-fixtures.js';
 
 const FREE_TEXT = ['Goal', 'Bug report', 'Root cause', 'Evidence', 'Notes for Done'];
 const LIST_SECTIONS = [
@@ -54,7 +55,7 @@ describe('free text is saved as a quote', () => {
   it('--append to a missing section starts a quote', () => {
     const { repo } = writerTask();
     const text = write(repo, ['section', 'Notes for Done', '--append'], '- first note\n');
-    expect(held(text, 'Notes for Done')).toBe('- first note');
+    expect(held(text, 'Notes for Done')).toBe(`${label('Planner', 'after R1')}\n- first note`);
   });
 
   it('quotes a goal handed to a new worktree', () => {

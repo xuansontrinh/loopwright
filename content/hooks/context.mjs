@@ -14,8 +14,10 @@ import {
   header,
   logScope,
   repeatedSections,
+  roundOf,
   sectionBody,
   sectionsText,
+  withoutLabel,
 } from './task-file.mjs';
 
 const NEXT = {
@@ -58,12 +60,15 @@ export function findingsText(results) {
 export const savedTitle = (kind, { slice, round }) =>
   `Saved ${kind} (${slice ? `${slice}, ` : ''}review round ${round})`;
 
+const unlabelled = ({ lines: [first, ...subs] }) => [withoutLabel(first), ...subs];
+
 const part = (title, body) => (body ? [`## ${title}\n\n${body}`] : []);
 
 /** Whether the user answered "fix" for a location in the review round that raised `findings`. */
 function approvedIn(text, { slice, round }) {
-  const name = [`R${round}`, logScope(slice)].filter(Boolean).join(' ');
-  const logged = entriesOf(text, ID_SECTIONS.R, `R${round}`).find((r) => r.lines[0].startsWith(`- ${name}:`));
+  const logged = entriesOf(text, ID_SECTIONS.R, `R${round}`).find(
+    (r) => roundOf(r.lines[0])?.scope === logScope(slice),
+  );
   return ({ location }) => !!logged?.lines.some((l) => l.replace(/^ {2}- U\d+ /, '').startsWith(`${location}: fix`));
 }
 
@@ -195,9 +200,9 @@ export function startingContext({ role, pass, task, text, state, slice, next, we
     ...(fix
       ? [...part('Bug report', sectionBody(text, 'Bug report')), ...part('Root cause', sectionBody(text, 'Root cause'))]
       : []),
-    ...part('Acceptance criteria', shownCriteria.flatMap((c) => c.lines).join('\n')),
+    ...part('Acceptance criteria', shownCriteria.flatMap(unlabelled).join('\n')),
     ...part('Open work items', work.join('\n')),
-    ...part('Decisions', decisions.shown.flatMap((d) => d.lines.filter((l) => !REJECTED.test(l))).join('\n')),
+    ...part('Decisions', decisions.shown.flatMap((d) => unlabelled(d).filter((l) => !REJECTED.test(l))).join('\n')),
     ...texts,
     ...part(
       'Left out',

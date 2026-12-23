@@ -31,9 +31,8 @@ describe('editing decisions, assumptions and findings', () => {
     expect(line).toContain('--sub-lines');
   });
 
-  it('the review skill points to moving a finding and fixing the quotes of a renumbered one', () => {
+  it('the review skill points to moving a finding between rounds', () => {
     const line = review.split('\n').find((l) => l.includes('edit U<k>'))!;
     expect(line).toContain('--round');
-    expect(line).toContain('edit W<n>');
   });
 });

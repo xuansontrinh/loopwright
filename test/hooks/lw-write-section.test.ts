@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { HEADING_ICONS, headingsOf, refused, sectionOf, write, writerTask } from './lw-write-helpers.js';
 import { unquoted } from './quoted-fixtures.js';
+import { label } from './origin-label-fixtures.js';
 
 const withNotes = () =>
   writerTask(
@@ -31,7 +32,9 @@ describe('section --append', () => {
   it('adds lines after the existing body', () => {
     const { repo } = withNotes();
     const text = write(repo, ['section', 'Notes for Done', '--append'], '- three\n');
-    expect(unquoted(sectionOf(text, 'Notes for Done')!)).toBe('- one\n- two\n- three');
+    expect(unquoted(sectionOf(text, 'Notes for Done')!)).toBe(
+      `- one\n- two\n${label('Planner', 'first plan')}\n- three`,
+    );
   });
 
   it('keeps the blank line that separates an appended paragraph', () => {
@@ -53,7 +56,7 @@ describe('section creates a missing heading', () => {
     const { repo } = writerTask();
     const text = write(repo, ['section', 'Notes for Done', '--append'], '- first note\n');
     expect(headingsOf(text).at(-1)).toBe(`${HEADING_ICONS['Notes for Done']} Notes for Done`);
-    expect(unquoted(sectionOf(text, 'Notes for Done')!)).toBe('- first note');
+    expect(unquoted(sectionOf(text, 'Notes for Done')!)).toBe(`${label('Planner', 'after R1')}\n- first note`);
     expect(sectionOf(text, 'Open questions')).toBe('- Which cache? — pending\n- Other thing? — pending');
   });
 

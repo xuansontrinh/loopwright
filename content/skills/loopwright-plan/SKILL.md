@@ -69,7 +69,7 @@ node "{{LW_HOME}}/hooks/lw.mjs" start --profile <chosen profile> <<'LW_TEXT'
 <title>
 LW_TEXT
 ```
-It writes the task file in the layout of the Task file template, with status `active`, stage `plan`, `plan: draft`, the chosen profile, the worktree, branch and base commit, and the empty sections. Every command below that writes the task file follows the same shape: the ids, tags and values are flags, and the text comes on stdin through a quoted heredoc (pick a delimiter that does not appear alone on a line in the text). Put every unresolved ledger line under `## Open questions` with `node "{{LW_HOME}}/hooks/lw.mjs" add question`; it is removed as the decision or assumption is added with `--resolves '<question>'` (the question's text exactly as in the file, each apostrophe in it written as `'\''`), so a resumed session knows what is still open. Starting early lets the hooks restore this task after compaction; it builds nothing.
+It writes the task file in the layout of the Task file template, with status `active`, stage `plan`, `plan: draft`, the chosen profile, the worktree, branch and base commit, and the empty sections. Every command below that writes the task file follows the same shape: the ids, tags and values are flags, and the text comes on stdin through a quoted heredoc (pick a delimiter that does not appear alone on a line in the text). Put every unresolved ledger line under `## Open questions` with `node "{{LW_HOME}}/hooks/lw.mjs" add question`; it is removed as the decision or assumption is added with `--resolves '<question>'` (the question's text exactly as in the file, without its origin label, each apostrophe in it written as `'\''`), so a resumed session knows what is still open. Starting early lets the hooks restore this task after compaction; it builds nothing.
 
 ## 4. High-impact questions, one at a time
 
@@ -162,37 +162,37 @@ Plan ▶️
 
 ## ⚖️ Decisions
 
-- D1 🙋 [asked] <decision>
+- D1 🙋 [asked] [from Planner, first plan] <decision>
   - rejected: <option, why>
-- D2 ☑️ [batch-confirmed] <decision>
-- D3 ✏️ [overridden] <user's version> (was: <your assumption>)
+- D2 ☑️ [batch-confirmed] [from Planner, first plan] <decision>
+- D3 ✏️ [overridden] [from Planner, first plan] <user's version> (was: <your assumption>)
 
 ## 🔎 Assumptions
 
-- A1 ☑️ [confirmed] <fact about repo or environment> — <evidence>
+- A1 ☑️ [confirmed] [from Planner, first plan] <fact about repo or environment> — <evidence>
 
 ## 🧪 Acceptance criteria
 
-- AC1 <observable behavior>
+- AC1 [from Planner, first plan] <observable behavior>
   - interface: <module path, export>
   - test: <file>
 
 ## 🛠️ Work items
 
-- W1 ⬜ <what changes> [<files>]
+- W1 ⬜ [from Planner, first plan] <what changes> [<files>]
 
 ## 🧩 Slices
 
-- S1 ⬜ [todo] <slice> — AC1, AC2
-  - W2 ⬜ <what changes> [<files>]
+- S1 ⬜ [todo] [from Planner, first plan] <slice> — AC1, AC2
+  - W2 ⬜ [from Planner, first plan] <what changes> [<files>]
 
 ## 🔁 Review log
 
 ## ❓ Open questions
 
-- <question> — <who answers, when>
+- [from Planner, first plan] <question> — <who answers, when>
 ````
 
-The state tool writes this layout, icons and numbering included: `start` creates the file, and `set`, `add`, `mark`, `edit` and `section` change it, so no step edits the task file directly. Fix tasks add `## 🐞 Bug report`, `## 🌱 Root cause`, `## 📌 Follow-ups` and `## 📎 Evidence`; a slice mark `[tested]` or `[passed]` carries 🧪 or ✅ in place of ⬜.
+The state tool writes this layout, icons, numbering and origin labels (`[from …]`) included, so never type an order number or an origin into an entry's text: `start` creates the file, and `set`, `add`, `mark`, `edit` and `section` change it, so no step edits the task file directly. Fix tasks add `## 🐞 Bug report`, `## 🌱 Root cause`, `## 📌 Follow-ups` and `## 📎 Evidence`; a slice mark `[tested]` or `[passed]` carries 🧪 or ✅ in place of ⬜.
 The progress list between the two markers is written by the state tool and never edited by hand: `start` writes it with Plan running, and `lw.mjs` rewrites it at `stage`, `reopen`, `verdict`, `await-user`, `resume`, `done` and each writer command (`set`, `add`, `mark`, `edit`, `section`) on the active task, and overwrites any edit inside the markers.
 Omit `## Slices` unless the tier is large; a large task has no `## Work items`, its items sit indented under their slice, or under a final "Whole branch" line a whole-branch fix round adds, and keep counting on (W2 follows W1). A work item is `⬜` until the implementer marks it `✅`. Keep `## Goal` and the `- D<n>` line shape: the context restore hook reads them.

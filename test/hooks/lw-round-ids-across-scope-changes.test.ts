@@ -4,7 +4,7 @@ import { sectionOf, write, writerTask } from './lw-write-helpers.js';
 
 describe('review round numbers across scope changes', () => {
   it.each([
-    ['a named scope', ['--scope', 'S2'], '- R1 S2', '- R2 S2', '- R3 S2'],
+    ['a named scope', ['--scope', 'S2'], '- S2 R1', '- S2 R2', '- S2 R3'],
     ['the task scope', [] as string[], '- R1', '- R2', '- R3'],
   ])('rounds for %s keep counting up after each scope-change line', (_name, scopeArgs, r1, r2, r3) => {
     const { repo } = writerTask(DEFAULT_BODY);
@@ -35,6 +35,6 @@ describe('review round numbers across scope changes', () => {
     write(repo, ['add', 'round', '--scope', 'S2'], 'fail — 1 blocking\n');
     write(repo, ['add', 'scope-change'], 'siblings included\n');
     const log = sectionOf(write(repo, ['add', 'round', '--scope', 'whole'], 'pass — 0 blocking\n'), 'Review log')!;
-    expect(log.split('\n').at(-1)).toBe('- R1 whole: pass — 0 blocking');
+    expect(log.split('\n').at(-1)).toBe('- whole R1: pass — 0 blocking');
   });
 });

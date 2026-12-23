@@ -64,9 +64,12 @@ import {
   skeleton,
   ID_SECTIONS,
   entriesOf,
+  logGoBack,
   logScope,
   mapSections,
   nextRoundNumber,
+  ORIGIN_LABEL,
+  refuseTypedLabel,
   scopeRounds,
   sectionsText,
   unquoted,
@@ -491,7 +494,10 @@ const PROGRESS_CLOSE = '<!-- /loopwright progress -->';
 // Markers only count at a line start, so a decision that quotes them in running text is never taken for the block.
 const PROGRESS_BLOCK = /^<!-- loopwright progress[^\r\n]*-->[\s\S]*?^<!-- \/loopwright progress -->/m;
 
-const SLICE_ENTRY = new RegExp(`^- (S\\d+) ${ICON_PREFIX}\\[(todo|tested|passed)\\][ \\t]*(.*)$`, 'gm');
+const SLICE_ENTRY = new RegExp(
+  `^- (S\\d+) ${ICON_PREFIX}\\[(todo|tested|passed)\\][ \\t]*(?:${ORIGIN_LABEL})?(.*)$`,
+  'gm',
+);
 
 const sliceEntries = (text) => [...sectionsText(text, ID_SECTIONS.S).matchAll(SLICE_ENTRY)];
 const sliceMarks = (entries) => new Map(entries.map((m) => [m[1], m[2]]));
@@ -1282,7 +1288,7 @@ try {
     case 'add': {
       const file = writerTarget('add', rest);
       const opts = Object.fromEntries(
-        ['tag', 'interface', 'test', 'scope', 'resolves', 'slice', 'replaces'].map((name) => [
+        ['tag', 'interface', 'test', 'scope', 'resolves', 'slice', 'replaces', 'from', 'round'].map((name) => [
           name,
           flag(rest, `--${name}`),
         ]),
@@ -1401,6 +1407,7 @@ try {
             ),
           );
       }
+      set.push(tryRewrite(file, 'the go-back line', (t) => logGoBack(t, target, reason)));
       const header = headerResult(set);
       refreshTaskFile(file, state);
       out({ stage: target, reopened: true, header });
@@ -2028,6 +2035,7 @@ try {
         ...(foundWhile && { 'found while': foundWhile }),
         ...(blocks && foundWhile && { blocks: foundWhile }),
       };
+      if (foundWhile) refuseTypedLabel('park', title);
       const stub = writeUnique(dir, stubBase(title), stubText(title, kind, '', links));
       if (foundWhile)
         rewriteTask(

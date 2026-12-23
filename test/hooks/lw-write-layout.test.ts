@@ -3,6 +3,9 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { makeRepo, runLw } from './helpers.js';
 import { HEADING_ICONS, SETTING_ICONS, TAG_ICONS, startedTask, taskText } from './lw-write-helpers.js';
+import { label } from './origin-label-fixtures.js';
+
+const FROM = label('Planner', 'before the first review');
 
 const PLAIN_TASK = `# Old task
 
@@ -54,9 +57,9 @@ describe('writer commands in an older task file without a settings block', () =>
   it.each([
     [['set', 'plan', 'confirmed'], undefined, 'plan: confirmed'],
     [['set', 'blocks', 'tasks/x.md'], undefined, 'blocks: tasks/x.md'],
-    [['add', 'decision', '--tag', 'asked'], 'second\n', '- D2 [asked] second'],
-    [['add', 'ac', '--interface', 'src/b.ts'], 'two\n', '- AC2 two'],
-    [['add', 'slice'], 'two — AC2\n', '- S2 [todo] two — AC2'],
+    [['add', 'decision', '--tag', 'asked'], 'second\n', `- D2 [asked] ${FROM} second`],
+    [['add', 'ac', '--interface', 'src/b.ts'], 'two\n', `- AC2 ${FROM} two`],
+    [['add', 'slice'], 'two — AC2\n', `- S2 [todo] ${FROM} two — AC2`],
     [['mark', 'S1', 'passed'], undefined, '- S1 [passed] one — AC1'],
     [['section', 'Notes for Done', '--set'], 'a note\n', '## Notes for Done'],
   ] as [string[], string | undefined, string][])('%j writes the line %j without an icon', (args, input, expected) => {

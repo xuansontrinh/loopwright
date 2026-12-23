@@ -7,3 +7,5 @@ The starting context prints every unlabeled decision for every role in every sli
 - Both flags → it replaces the earlier decision in that slice only.
 
 `node "{{LW_HOME}}/hooks/lw.mjs" add decision` takes the flags when you record it; `edit D<n> --slice S<n> --replaces D<m> </dev/null`, with one flag or both, labels a recorded one.
+
+A decision about a review finding, a deviation or a test gap also names who raised it, for its origin label: `--from Reviewer`, `--from Implementer` or `--from Tester`, with `--round '<round>'` for a review before the last one.

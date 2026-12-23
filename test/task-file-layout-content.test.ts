@@ -141,7 +141,9 @@ describe('skills and the new layout', () => {
   });
 
   it('the plan skill says the state tool writes the icons and numbering', () => {
-    expect(readSkill('plan')).toMatch(/state tool writes this layout, icons and numbering included/i);
+    expect(readSkill('plan')).toMatch(
+      /state tool writes this layout, icons, numbering and origin labels \(`\[from …\]`\) included/i,
+    );
   });
 
   it('the flow or plan skill says the state tool writes the progress list and nobody edits it by hand', () => {

@@ -20,7 +20,7 @@ describe('a blocked test that cannot run on the host', () => {
     ['the user is asked', 'Only when it cannot run, ask the user (make it runnable, or go on without it).'],
     [
       'it is locked unseen only on that choice, which is recorded',
-      'Go on without it → lock the file yourself, record the choice with `add decision --tag asked`, and tell the user these tests were never seen to fail.',
+      'Go on without it → lock the file yourself, record the choice with `add decision --tag asked --from Tester`, and tell the user these tests were never seen to fail.',
     ],
     [
       "a fix's repro test never goes on without a run",
