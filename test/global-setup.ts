@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { chmodSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
@@ -29,6 +30,26 @@ export function removeDeadRunRoots(dir: string): void {
   }
 }
 
+/** Builds the repository that `makeRepo` and `makeBareRepo` copy, and names it in LW_TEST_TEMPLATE_REPO. */
+function buildTemplateRepo(root: string): void {
+  // Every repository of the run starts from this git template: only the hooks folder that commit tests write to,
+  // without git's sample hooks, info/exclude and description, which no test uses.
+  const gitTemplate = join(root, 'git-template');
+  mkdirSync(join(gitTemplate, 'hooks'), { recursive: true });
+  process.env['GIT_TEMPLATE_DIR'] = gitTemplate;
+  const repo = join(root, 'template-repo');
+  mkdirSync(repo);
+  writeFileSync(join(repo, 'a.txt'), 'one\n');
+  const identity = ['-c', 'user.name=Test', '-c', 'user.email=t@example.com'];
+  for (const args of [
+    ['init', '-q', '-b', 'main'],
+    ['add', '.'],
+    ['commit', '-q', '-m', 'init'],
+  ])
+    execFileSync('git', [...identity, ...args], { cwd: repo });
+  process.env['LW_TEST_TEMPLATE_REPO'] = repo;
+}
+
 // One root per run: workers and child processes inherit it as their temp dir, so a single removal
 // also covers dirs made outside any test's own cleanup (worktrees next to a repo, killed children).
 export default function setup(): () => void {
@@ -45,5 +66,6 @@ export default function setup(): () => void {
   chmodSync(join(bin, 'codex'), 0o755);
   writeFileSync(join(bin, 'codex.cmd'), '@exit /b 1\r\n');
   process.env['PATH'] = `${bin}${delimiter}${process.env['PATH'] ?? ''}`;
+  buildTemplateRepo(root);
   return () => remove(root);
 }

@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   test:
-    name: Typecheck & test · ${{ matrix.os }} · Node ${{ matrix.node-version }}
+    name: Typecheck & test · ${{ matrix.os }} · Node ${{ matrix.node-version }} · tests ${{ matrix.shard }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -18,6 +18,12 @@ jobs:
         os: [ubuntu-latest, windows-latest]
         # Lowest supported (engines >= 22.14), the release build's version (24), and the newest release.
         node-version: ['22.14', '24', '26']
+        # Windows runs the test files in two halves, Linux all in one job; reasons and timings: docs/ci-test-times.md
+        shard: ['1/1', '1/2', '2/2']
+        exclude:
+          - { os: ubuntu-latest, shard: '1/2' }
+          - { os: ubuntu-latest, shard: '2/2' }
+          - { os: windows-latest, shard: '1/1' }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -28,8 +34,23 @@ jobs:
           node-version: ${{ matrix.node-version }}
           cache: npm
 
+      # Puts the folder of the real git.exe first on PATH; reasons: docs/ci-test-times.md
+      - name: Start git without its launcher
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          exec_path="$(git --exec-path)"
+          bin="${exec_path%/libexec/git-core}/bin"
+          if [ -f "$bin/git.exe" ]; then
+            echo "$bin" >> "$GITHUB_PATH"
+          else
+            echo "::notice::No git.exe in $bin; the tests use the git launcher and take longer."
+          fi
+
       # No dependency needs install scripts; skipping them blocks a common malware vector.
       - run: npm ci --ignore-scripts
       - run: npm run typecheck
       - run: npm run format:check
-      - run: npm test
+      # bash passes the `--` on; reasons: docs/ci-test-times.md
+      - run: npm test -- --shard=${{ matrix.shard }}
+        shell: bash

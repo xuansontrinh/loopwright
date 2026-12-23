@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -29,19 +29,12 @@ export function git(cwd: string, args: string[]): string {
 /** A committed repo with no .loopwright/ (fresh clone / global install). */
 export function makeBareRepo(): string {
   const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'lw-hooks-')));
-  git(dir, ['init', '-q', '-b', 'main']);
-  writeFileSync(join(dir, 'a.txt'), 'one\n');
-  git(dir, ['add', '.']);
-  git(dir, ['commit', '-q', '-m', 'init']);
+  cpSync(process.env['LW_TEST_TEMPLATE_REPO']!, dir, { recursive: true });
   return dir;
 }
 
 export function makeRepo(): string {
-  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'lw-hooks-')));
-  git(dir, ['init', '-q', '-b', 'main']);
-  writeFileSync(join(dir, 'a.txt'), 'one\n');
-  git(dir, ['add', '.']);
-  git(dir, ['commit', '-q', '-m', 'init']);
+  const dir = makeBareRepo();
   scaffoldLoopwright(dir);
   return dir;
 }

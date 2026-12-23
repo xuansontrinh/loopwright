@@ -131,9 +131,13 @@ export function git(cwd, args, env) {
   return execFileSync('git', args, options).replace(/\r?\n$/, '');
 }
 
+// Starting git is slow on Windows, and one command looks up the same folder several times.
+const topLevels = new Map();
+
 export function gitTopLevel(cwd) {
   // Git prints forward slashes on Windows; resolve() gives the platform form.
-  return resolve(git(cwd, ['rev-parse', '--show-toplevel']));
+  if (!topLevels.has(cwd)) topLevels.set(cwd, resolve(git(cwd, ['rev-parse', '--show-toplevel'])));
+  return topLevels.get(cwd);
 }
 
 export function mainWorktreeRoot(cwd) {
