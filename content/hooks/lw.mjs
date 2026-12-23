@@ -50,6 +50,9 @@ import {
 } from './lib.mjs';
 import {
   ENTRY_NAMES,
+  FINISHED_ITEM,
+  REPLACEABLE,
+  REPLACED,
   SECTION_NAMES,
   SETTING_KEYS,
   WHOLE_BRANCH_LINE,
@@ -64,9 +67,12 @@ import {
   skeleton,
   ID_SECTIONS,
   entriesOf,
+  logGoBack,
   logScope,
   mapSections,
   nextRoundNumber,
+  ORIGIN_LABEL,
+  refuseTypedLabel,
   scopeRounds,
   sectionsText,
   unquoted,
@@ -491,7 +497,10 @@ const PROGRESS_CLOSE = '<!-- /loopwright progress -->';
 // Markers only count at a line start, so a decision that quotes them in running text is never taken for the block.
 const PROGRESS_BLOCK = /^<!-- loopwright progress[^\r\n]*-->[\s\S]*?^<!-- \/loopwright progress -->/m;
 
-const SLICE_ENTRY = new RegExp(`^- (S\\d+) ${ICON_PREFIX}\\[(todo|tested|passed)\\][ \\t]*(.*)$`, 'gm');
+const SLICE_ENTRY = new RegExp(
+  `^- (S\\d+) ${ICON_PREFIX}\\[(todo|tested|passed)\\][ \\t]*(?:${ORIGIN_LABEL})?(.*)$`,
+  'gm',
+);
 
 const sliceEntries = (text) => [...sectionsText(text, ID_SECTIONS.S).matchAll(SLICE_ENTRY)];
 const sliceMarks = (entries) => new Map(entries.map((m) => [m[1], m[2]]));
@@ -745,7 +754,7 @@ function progressLines(state, text) {
       ? scopeOf(WHOLE_BRANCH_LINE)
       : ids.map((id) => scopeOf(`- ${id} .*`)).join('\n')
     : sectionsText(text, ID_SECTIONS.W);
-  const items = scope.match(/^ *- W\d+ /gm)?.length;
+  const items = scope.match(new RegExp(`^ *- W\\d+ (?!${REPLACED})`, 'gm'))?.length;
   const doneItems = scope.match(new RegExp(`^ *- W\\d+ ${TASK_FILE_ICONS.tags.passed}`, 'gm'))?.length ?? 0;
   const facts = [
     state.stage === 'build' && fixRounds ? `fix round ${fixRounds}${cap ? ` of ${cap}` : ''}` : null,
@@ -782,14 +791,15 @@ function repairIcons(text) {
   const tagged = ['D', 'A', 'S'].reduce(
     (acc, letter) =>
       mapSections(acc, ID_SECTIONS[letter], (body) =>
-        body.replace(new RegExp(`^(- ${letter}\\d+) ${ICON_PREFIX}\\[([a-z-]+)\\]`, 'gm'), (all, id, tag) =>
-          Object.hasOwn(tags, tag) ? `${id} ${tags[tag]} [${tag}]` : all,
+        body.replace(
+          new RegExp(`^(- ${letter}\\d+) (?!${REPLACED})${ICON_PREFIX}\\[([a-z-]+)\\]`, 'gm'),
+          (all, id, tag) => (Object.hasOwn(tags, tag) ? `${id} ${tags[tag]} [${tag}]` : all),
         ),
       ),
     headed,
   );
   return mapSections(tagged, ID_SECTIONS.W, (body) =>
-    body.replace(new RegExp(`^( *- W\\d+) (?!${WORK_ICON})`, 'gm'), (_, id) => `${id} ${tags.todo} `),
+    body.replace(new RegExp(`^( *- W\\d+) (?!${WORK_ICON}|${REPLACED})`, 'gm'), (_, id) => `${id} ${tags.todo} `),
   );
 }
 
@@ -817,12 +827,37 @@ function refreshTaskFile(taskPath, state) {
   }
 }
 
-/** A writer command's edit; the active task's progress block is rewritten in the same write, any other file keeps its block. */
-function editTask(file, change) {
+/** The state of the active task when `file` is its task file, else null. */
+function activeState(file) {
   const dir = loopwrightPath(cwd);
   const state = dir && readState(dir, worktreeId(cwd));
-  const active = state?.task && resolve(dir, state.task) === file;
-  rewriteTask(file, (t) => (active ? withProgress(change(t), state) : change(t)));
+  return state?.task && resolve(dir, state.task) === file ? state : null;
+}
+
+/** A writer command's edit; the active task's progress block is rewritten in the same write, any other file keeps its block. */
+function editTask(file, change) {
+  const state = activeState(file);
+  rewriteTask(file, (t) => (state ? withProgress(change(t), state) : change(t)));
+}
+
+const buildBegan = (state) => taskHistory(state).some((e) => e.event === 'stage' && e.detail === 'build');
+
+/** Refuses, on a return to Plan, to overwrite an entry a Build may have worked from. */
+function refuseOverwrite(cmd, file, id) {
+  const state = activeState(file);
+  const type = REPLACEABLE[/^[A-Z]+/.exec(id)[0]];
+  if (type && state?.stage === 'plan' && buildBegan(state) && !state.newEntries?.includes(id))
+    fail(
+      `loopwright: ${cmd}: Build has begun, so ${id} stays readable as it was; add its new version with add ${type} --replaces ${id}`,
+    );
+}
+
+/** Remembers an entry added after a Build, whose text can change until the next Build starts. */
+function rememberNew(file, id) {
+  const state = activeState(file);
+  if (!state || state.stage === 'build' || !buildBegan(state)) return;
+  state.newEntries = [...(state.newEntries ?? []), id];
+  writeState(loopwrightPath(cwd), worktreeId(cwd), state);
 }
 
 /** The main checkout's config.json, else the seed config. */
@@ -1252,6 +1287,7 @@ try {
         lockedTests: Array.isArray(prior?.lockedTests) ? prior.lockedTests : [],
         verdict: null,
         stopBlocks: 0,
+        newEntries: prior?.task === task ? prior.newEntries : undefined,
         history: Array.isArray(prior?.history) ? prior.history : [],
       };
       note(state, 'start', force ? '--force' : task, { task });
@@ -1282,7 +1318,7 @@ try {
     case 'add': {
       const file = writerTarget('add', rest);
       const opts = Object.fromEntries(
-        ['tag', 'interface', 'test', 'scope', 'resolves', 'slice', 'replaces'].map((name) => [
+        ['tag', 'interface', 'test', 'scope', 'resolves', 'slice', 'replaces', 'from', 'round'].map((name) => [
           name,
           flag(rest, `--${name}`),
         ]),
@@ -1298,6 +1334,7 @@ try {
         id = added.id;
         return added.text;
       });
+      if (Object.values(REPLACEABLE).includes(type)) rememberNew(file, id);
       if (type === 'finding') markDismissed(file, input[0]);
       out({ id });
       break;
@@ -1305,7 +1342,13 @@ try {
     case 'mark': {
       const file = writerTarget('mark', rest);
       refuseUnused(cmd, rest.slice(2));
-      editTask(file, (t) => markEntry(t, rest[0], rest[1]));
+      const [id, to] = rest;
+      editTask(file, (t) => {
+        const marked = markEntry(t, id, to);
+        const reopens = to === 'todo' && entriesOf(t, ID_SECTIONS.W, id).some((e) => FINISHED_ITEM.test(e.lines[0]));
+        if (reopens) refuseOverwrite(cmd, file, id);
+        return marked;
+      });
       break;
     }
     case 'edit': {
@@ -1331,6 +1374,7 @@ try {
       editTask(file, (t) => {
         const edited = editEntry(t, rest[0], opts);
         id = edited.id;
+        if (opts.text !== undefined) refuseOverwrite(cmd, file, rest[0]);
         return edited.text;
       });
       if (id) out({ id });
@@ -1358,6 +1402,7 @@ try {
       state.stage = name;
       state.stopBlocks = 0;
       delete state.awaitingUser;
+      if (name === 'build') delete state.newEntries;
       note(state, 'stage', name, { slice: sliceFor(dir, state, name) });
       writeState(dir, id, state);
       const header = headerResult([setHeader(join(dir, state.task), 'stage', name)]);
@@ -1401,6 +1446,7 @@ try {
             ),
           );
       }
+      set.push(tryRewrite(file, 'the go-back line', (t) => logGoBack(t, target, reason)));
       const header = headerResult(set);
       refreshTaskFile(file, state);
       out({ stage: target, reopened: true, header });
@@ -2028,6 +2074,7 @@ try {
         ...(foundWhile && { 'found while': foundWhile }),
         ...(blocks && foundWhile && { blocks: foundWhile }),
       };
+      if (foundWhile) refuseTypedLabel('park', title);
       const stub = writeUnique(dir, stubBase(title), stubText(title, kind, '', links));
       if (foundWhile)
         rewriteTask(

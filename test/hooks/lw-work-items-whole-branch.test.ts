@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { refused, sectionOf, taskText, write } from './lw-write-helpers.js';
 import { flatTask, slicedTask } from './work-items-fixtures.js';
+import { label } from './origin-label-fixtures.js';
+
+const FROM = label('Planner', 'first plan');
 
 const addWhole = (repo: string, text: string) => write(repo, ['add', 'work-item', '--slice', 'whole'], text);
 
@@ -10,14 +13,14 @@ describe('add work-item --slice whole', () => {
       ['- S1 ✅ [passed] first — AC1', '- W1 ✅ a'],
       ['- S2 ✅ [passed] second — AC1', '- W4 ✅ b'],
     ]);
-    expect(sectionOf(addWhole(repo, 'R1 fix the parser [src/p.ts]\n'), 'Slices')).toBe(
+    expect(sectionOf(addWhole(repo, 'fix the parser [src/p.ts]\n'), 'Slices')).toBe(
       [
         '- S1 ✅ [passed] first — AC1',
         '  - W1 ✅ a',
         '- S2 ✅ [passed] second — AC1',
         '  - W4 ✅ b',
         '- Whole branch',
-        '  - W5 ⬜ R1 fix the parser [src/p.ts]',
+        `  - W5 ⬜ ${FROM} fix the parser [src/p.ts]`,
       ].join('\n'),
     );
   });
@@ -28,8 +31,8 @@ describe('add work-item --slice whole', () => {
     const text = addWhole(repo, 'second fix\n');
     expect(sectionOf(text, 'Slices')!.split('\n').slice(-3)).toEqual([
       '- Whole branch',
-      '  - W1 ⬜ first fix',
-      '  - W2 ⬜ second fix',
+      `  - W1 ⬜ ${FROM} first fix`,
+      `  - W2 ⬜ ${FROM} second fix`,
     ]);
     expect(text.match(/^- Whole branch$/gm)).toHaveLength(1);
   });
@@ -40,7 +43,7 @@ describe('add work-item --slice whole', () => {
     const lines = sectionOf(write(repo, ['add', 'slice'], 'third — AC1\n'), 'Slices')!.split('\n');
     const whole = lines.indexOf('- Whole branch');
     expect(lines[whole - 1]).toMatch(/^- S3 .*third — AC1/);
-    expect(lines.slice(whole)).toEqual(['- Whole branch', '  - W1 ⬜ fix']);
+    expect(lines.slice(whole)).toEqual(['- Whole branch', `  - W1 ⬜ ${FROM} fix`]);
   });
 
   it('is refused in a task without slices and leaves the task file unchanged', () => {

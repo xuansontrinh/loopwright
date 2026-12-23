@@ -4,12 +4,10 @@ import { lines, readContent, readSkill, readRepoFile } from './helpers.js';
 describe('build skill fix round', () => {
   const build = readSkill('build');
 
-  it('adds one work item per finding or deviation before spawning the implementer', () => {
+  it('adds one work item per problem or deviation before spawning the implementer', () => {
     const step = lines(build, 'add work-item', /fix round/i, /finding/i);
     expect(step).not.toEqual([]);
-    expect(step.join('\n')).toMatch(/one work item per finding|each finding/i);
-    expect(step.join('\n')).toContain('Deviation:');
-    expect(step.join('\n')).toMatch(/R<n>/);
+    expect(step.join('\n')).toMatch(/one work item per problem/i);
     expect(step.join('\n')).toMatch(/before (you )?spawn/i);
   });
 
@@ -31,8 +29,10 @@ describe('implementer file', () => {
     expect(implementer).not.toContain("also for a fix round's fix");
   });
 
-  it('says Build already added one work item per finding on a fix round, and the implementer marks each done', () => {
-    expect(lines(implementer, /fix round/i, /already added/i, /one work item per finding/i)).not.toEqual([]);
+  it('says Build already added the work items for the findings on a fix round, and the implementer marks each done', () => {
+    expect(
+      lines(implementer, /fix round/i, /already added/i, /work items for the findings, one per problem/i),
+    ).not.toEqual([]);
     expect(lines(implementer, /fix round/i, 'mark', /done/)).not.toEqual([]);
   });
 });

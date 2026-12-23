@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { sectionOf, write, writerTask } from './lw-write-helpers.js';
+import { label } from './origin-label-fixtures.js';
+
+const FROM = label('Planner', 'after R1');
 
 describe('add sub-lines', () => {
   it.each([
@@ -10,7 +13,7 @@ describe('add sub-lines', () => {
     const { repo } = writerTask();
     const text = write(repo, ['add', 'decision', '--tag', 'asked'], `Pick X\n${line}`);
     expect(sectionOf(text, 'Decisions')!.split('\n').slice(-2)).toEqual([
-      '- D5 🙋 [asked] Pick X',
+      `- D5 🙋 [asked] ${FROM} Pick X`,
       '  - rejected: x, because y',
     ]);
   });
@@ -18,7 +21,10 @@ describe('add sub-lines', () => {
   it('a slice sub-line is written trimmed with one dash', () => {
     const { repo } = writerTask();
     const text = write(repo, ['add', 'slice'], 'third — AC1\n  - note: z  \n');
-    expect(sectionOf(text, 'Slices')!.split('\n').slice(-2)).toEqual(['- S3 ⬜ [todo] third — AC1', '  - note: z']);
+    expect(sectionOf(text, 'Slices')!.split('\n').slice(-2)).toEqual([
+      `- S3 ⬜ [todo] ${FROM} third — AC1`,
+      '  - note: z',
+    ]);
   });
 });
 
@@ -26,7 +32,7 @@ describe('add entry text', () => {
   it('leading spaces on the first line are dropped', () => {
     const { repo } = writerTask();
     const text = write(repo, ['add', 'decision', '--tag', 'asked'], '  Pick X\n');
-    expect(sectionOf(text, 'Decisions')).toContain('- D5 🙋 [asked] Pick X');
+    expect(sectionOf(text, 'Decisions')).toContain(`- D5 🙋 [asked] ${FROM} Pick X`);
   });
 });
 

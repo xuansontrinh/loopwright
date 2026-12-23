@@ -35,12 +35,13 @@ describe('task header writes at the edges', () => {
     expect(readFileSync(file, 'utf8')).toMatch(/^stage: plan$/m);
   });
 
-  it('keeps the rest of the header and the body byte for byte', () => {
+  it('keeps the rest of the header and the body byte for byte, but for the go-back line', () => {
     const text = '# T\n\nstatus: active\nstage: plan\ntier: large\n\n## Goal\n\nplan: confirmed\n';
     const { repo, file } = built(text);
     runLw(repo, ['reopen', 'plan', 'scope grew']);
-    expect(withoutProgress(readFileSync(file, 'utf8'))).toBe(text);
+    const logged = `${text}\n## Review log\n\n- Back to Plan: scope grew\n`;
+    expect(withoutProgress(readFileSync(file, 'utf8'))).toBe(logged);
     runLw(repo, ['stage', 'test']);
-    expect(withoutProgress(readFileSync(file, 'utf8'))).toBe(text.replace('stage: plan', 'stage: test'));
+    expect(withoutProgress(readFileSync(file, 'utf8'))).toBe(logged.replace('stage: plan', 'stage: test'));
   });
 });

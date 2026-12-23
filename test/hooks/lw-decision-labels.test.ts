@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { refused, sectionOf, write, writerTask } from './lw-write-helpers.js';
 import { layoutTask, startedTask } from './task-file-fixtures.js';
+import { label } from './origin-label-fixtures.js';
+
+const FROM = label('Planner', 'after R1');
 
 const ADD = ['add', 'decision', '--tag', 'asked'];
 const REJECTED = '  - rejected: x, because y';
@@ -20,7 +23,7 @@ describe('add decision with a slice and a replaced decision', () => {
   it('writes both as indented lines under the new decision', () => {
     const { repo } = writerTask();
     const text = write(repo, [...ADD, '--slice', 'S2', '--replaces', 'D1'], 'newer choice\n');
-    expect(decision(text, 'D5')).toEqual(['- D5 🙋 [asked] newer choice', '  - replaces: D1', '  - slice: S2']);
+    expect(decision(text, 'D5')).toEqual([`- D5 🙋 [asked] ${FROM} newer choice`, '  - replaces: D1', '  - slice: S2']);
   });
 
   it.each([
@@ -29,14 +32,14 @@ describe('add decision with a slice and a replaced decision', () => {
   ])('writes only the line for %s when it is the one flag given', (flag, id, line) => {
     const { repo } = writerTask();
     const text = write(repo, [...ADD, flag, id], 'newer choice\n');
-    expect(decision(text, 'D5')).toEqual(['- D5 🙋 [asked] newer choice', line]);
+    expect(decision(text, 'D5')).toEqual([`- D5 🙋 [asked] ${FROM} newer choice`, line]);
   });
 
   it('keeps the sub-lines given with the text', () => {
     const { repo } = writerTask();
     const text = write(repo, [...ADD, '--slice', 'S2', '--replaces', 'D1'], 'newer choice\nrejected: x, because y\n');
     expect(decision(text, 'D5')).toEqual([
-      '- D5 🙋 [asked] newer choice',
+      `- D5 🙋 [asked] ${FROM} newer choice`,
       REJECTED,
       '  - replaces: D1',
       '  - slice: S2',

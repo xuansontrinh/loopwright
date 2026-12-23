@@ -66,7 +66,7 @@ describe('edit U<k> --round', () => {
     );
   });
 
-  it('names a round with a scope the way its line starts', () => {
+  it('names a round with a scope the way an older line starts', () => {
     const repo = task();
     expect(log(write(repo, ['edit', 'U3', '--round', 'R1 S2']))).toEqual(
       insertAfter(
@@ -115,11 +115,11 @@ describe('edit U<k> --round refusals', () => {
   });
 
   it('refuses a finding missing from its source round', () => {
-    refused(task(), ['edit', 'U9', '--round', 'R2'], /U9.*R1 whole/);
+    refused(task(), ['edit', 'U9', '--round', 'R2'], /U9.*whole R1/);
   });
 
   it('refuses a target round equal to the source', () => {
-    refused(task(), ['edit', 'U1', '--round', 'R1 whole'], /already in R1 whole/);
+    refused(task(), ['edit', 'U1', '--round', 'R1 whole'], /already in whole R1/);
   });
 
   it.each([

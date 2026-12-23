@@ -29,12 +29,6 @@ describe('plan skill', () => {
     expect(proposal).toContain('--slice');
     expect(proposal).toMatch(/work items/i);
   });
-
-  it('a go back to Plan sets the work items it changes back with mark todo', () => {
-    const goBack = lines(plan, 'mark W<n> todo');
-    expect(goBack.length).toBeGreaterThan(0);
-    expect(goBack.join('\n')).toMatch(/reopen|go(es)? back|return/i);
-  });
 });
 
 describe('build skill and implementer file', () => {
@@ -67,7 +61,7 @@ describe('build skill and implementer file', () => {
     const step = lines(build, /wants it fixed/);
     expect(step).toHaveLength(1);
     expect(step[0]).toMatch(/add a work item for the deviation/);
-    expect(step[0]).toContain('Deviation:');
+    expect(step[0]).toContain('--from User');
     expect(step[0]).toMatch(/new work item's id named in the prompt/);
   });
 

@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { TAG_ICONS, refused, sectionOf, write, writerTask } from './lw-write-helpers.js';
+import { label } from './origin-label-fixtures.js';
+
+const FROM = label('Planner', 'after R1');
 
 const added = (args: string[], input: string, section: string) => {
   const { repo } = writerTask();
@@ -19,7 +22,7 @@ describe('add decision', () => {
         `- D1 ${TAG_ICONS.asked} [asked] first`,
         '  - rejected: x, because y',
         `- D4 ${TAG_ICONS['batch-confirmed']} [batch-confirmed] fourth`,
-        `- D5 ${TAG_ICONS.asked} [asked] Pick the writer`,
+        `- D5 ${TAG_ICONS.asked} [asked] ${FROM} Pick the writer`,
         '  - rejected: hand edit, slips',
         '  - rejected: hook',
       ].join('\n'),
@@ -28,12 +31,12 @@ describe('add decision', () => {
 
   it.each(['asked', 'batch-confirmed', 'overridden'])('accepts the %s tag with its icon', (tag) => {
     const section = added(['decision', '--tag', tag], 'text\n', 'Decisions');
-    expect(section.split('\n').at(-1)).toBe(`- D5 ${TAG_ICONS[tag]} [${tag}] text`);
+    expect(section.split('\n').at(-1)).toBe(`- D5 ${TAG_ICONS[tag]} [${tag}] ${FROM} text`);
   });
 
   it('keeps backticks and dollar signs as written', () => {
     const section = added(['decision', '--tag', 'asked'], 'use `$&` and $1 and $$ as is\n', 'Decisions');
-    expect(section.split('\n').at(-1)).toBe(`- D5 ${TAG_ICONS.asked} [asked] use \`$&\` and $1 and $$ as is`);
+    expect(section.split('\n').at(-1)).toBe(`- D5 ${TAG_ICONS.asked} [asked] ${FROM} use \`$&\` and $1 and $$ as is`);
   });
 });
 
@@ -43,7 +46,7 @@ describe('add assumption', () => {
     expect(section).toBe(
       [
         `- A1 ${TAG_ICONS.confirmed} [confirmed] fact — evidence`,
-        `- A2 ${TAG_ICONS[tag]} [${tag}] a fact — evidence`,
+        `- A2 ${TAG_ICONS[tag]} [${tag}] ${FROM} a fact — evidence`,
       ].join('\n'),
     );
   });
@@ -52,7 +55,7 @@ describe('add assumption', () => {
 describe('add question and --resolves', () => {
   it('appends an open question as pending', () => {
     expect(added(['question'], 'Which store?\n', 'Open questions')).toBe(
-      ['- Which cache? — pending', '- Other thing? — pending', '- Which store? — pending'].join('\n'),
+      ['- Which cache? — pending', '- Other thing? — pending', `- ${FROM} Which store? — pending`].join('\n'),
     );
   });
 
@@ -77,7 +80,7 @@ describe('add ac', () => {
       )
         .split('\n')
         .slice(-3),
-    ).toEqual(['- AC3 writer adds criteria', '  - interface: src/w.ts', '  - test: test/w.test.ts']);
+    ).toEqual([`- AC3 ${FROM} writer adds criteria`, '  - interface: src/w.ts', '  - test: test/w.test.ts']);
   });
 
   it.each(['repro', 'regression'])('puts the %s tag after the number', (tag) => {
@@ -87,7 +90,7 @@ describe('add ac', () => {
       'Acceptance criteria',
     );
     expect(section.split('\n').slice(-2)).toEqual([
-      `- AC3 [${tag}] input → actual x, expected y`,
+      `- AC3 [${tag}] ${FROM} input → actual x, expected y`,
       '  - interface: src/w.ts',
     ]);
   });
@@ -96,7 +99,7 @@ describe('add ac', () => {
 describe('add slice', () => {
   it('appends the next number as todo with its icon', () => {
     expect(added(['slice'], 'Writer — AC3\n', 'Slices').split('\n').at(-1)).toBe(
-      `- S3 ${TAG_ICONS.todo} [todo] Writer — AC3`,
+      `- S3 ${TAG_ICONS.todo} [todo] ${FROM} Writer — AC3`,
     );
   });
 });
@@ -111,7 +114,7 @@ describe('add to the review log', () => {
   });
 
   it.each(['S2', 'whole'])('round --scope %s starts the numbering again at one for that scope', (scope) => {
-    expect(log(['round', '--scope', scope], 'fail — 1 blocking\n').at(-1)).toBe(`- R1 ${scope}: fail — 1 blocking`);
+    expect(log(['round', '--scope', scope], 'fail — 1 blocking\n').at(-1)).toBe(`- ${scope} R1: fail — 1 blocking`);
   });
 
   it('a second round in the same scope is numbered two', () => {
@@ -120,7 +123,7 @@ describe('add to the review log', () => {
     const lines = sectionOf(write(repo, ['add', 'round', '--scope', 'S2'], 'pass — 0 blocking\n'), 'Review log')!.split(
       '\n',
     );
-    expect(lines.slice(-2)).toEqual(['- R1 S2: fail — 1 blocking', '- R2 S2: pass — 0 blocking']);
+    expect(lines.slice(-2)).toEqual(['- S2 R1: fail — 1 blocking', '- S2 R2: pass — 0 blocking']);
   });
 
   it('rounds of other scopes do not count toward a scope number', () => {
@@ -130,12 +133,12 @@ describe('add to the review log', () => {
       write(repo, ['add', 'round', '--scope', 'whole'], 'pass — 0 blocking\n'),
       'Review log',
     )!.split('\n');
-    expect(lines.slice(-2)).toEqual(['- R1 S2: fail — 1 blocking', '- R1 whole: pass — 0 blocking']);
+    expect(lines.slice(-2)).toEqual(['- S2 R1: fail — 1 blocking', '- whole R1: pass — 0 blocking']);
   });
 
   it.each([
     ['the task scope', [] as string[], '- R3: pass — 0 blocking'],
-    ['a named scope', ['--scope', 'S2'], '- R2 S2: pass — 0 blocking'],
+    ['a named scope', ['--scope', 'S2'], '- S2 R2: pass — 0 blocking'],
   ])('a round for %s after a scope-change line keeps counting up', (_name, scopeArgs, expected) => {
     const { repo } = writerTask();
     write(repo, ['add', 'round', ...scopeArgs], 'fail — 1 blocking\n');
@@ -204,13 +207,13 @@ describe('add followup', () => {
     const { repo } = writerTask();
     const text = write(repo, ['add', 'followup'], 'Cache the thing — tasks/x.md\n');
     expect(text).toMatch(/^## 📌 Follow-ups$/m);
-    expect(sectionOf(text, 'Follow-ups')).toBe('- Cache the thing — tasks/x.md');
+    expect(sectionOf(text, 'Follow-ups')).toBe(`- ${FROM} Cache the thing — tasks/x.md`);
   });
 
   it('appends under an existing Follow-ups section', () => {
     const { repo } = writerTask();
     write(repo, ['add', 'followup'], 'one\n');
-    expect(sectionOf(write(repo, ['add', 'followup'], 'two\n'), 'Follow-ups')).toBe('- one\n- two');
+    expect(sectionOf(write(repo, ['add', 'followup'], 'two\n'), 'Follow-ups')).toBe(`- ${FROM} one\n- ${FROM} two`);
   });
 });
 

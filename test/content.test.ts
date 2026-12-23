@@ -329,6 +329,12 @@ describe('cross-agent rename', () => {
   });
 });
 
+it('plan skill says never to type an order number into the text of an entry', () => {
+  const [layout, ...more] = lines(readSkill('plan'), 'The state tool writes this layout');
+  expect(more).toEqual([]);
+  expect(layout).toMatch(/never type an order number[^.:;]* into an entry's text/);
+});
+
 describe('plan skill resolves flag quoting', () => {
   it('tells the agent to write an apostrophe in the question as the shell escape', () => {
     expect(readSkill('plan')).toContain("each apostrophe in it written as `'\\''`");

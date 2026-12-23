@@ -1,11 +1,18 @@
 // Task-file edits behind the writer commands of lw.mjs. Every function maps the file's text (LF line endings) to its
-// next text, or throws a message for the user; icons are written only in a file that has the yaml settings fence, except a work item's.
+// next text, or throws a message for the user; icons are written only in a file that has the yaml settings fence, except a work item's and a replaced entry's.
 import { ICON_PREFIX, TASK_FILE_ICONS, settingValue } from './lib.mjs';
 
 const { settings: SETTING_ICONS, headings: HEADING_ICONS, tags: TAG_ICONS } = TASK_FILE_ICONS;
 const [TODO, DONE] = [TAG_ICONS.todo, TAG_ICONS.passed];
 // A work item's state is its icon alone: written in every task file, read here and in lw.mjs.
 export const WORK_ICON = `(?:${TODO}|${DONE})`;
+export const FINISHED_ITEM = new RegExp(`^ *- W\\d+ ${DONE}`);
+
+/** What follows the id on a replaced entry's line, in every task file. */
+export const REPLACED = `${TASK_FILE_ICONS.replaced} .*~~ \\(replaced by [A-Z]+\\d+\\)$`;
+const REPLACED_LINE = new RegExp(`^ *- [A-Z]+\\d+ ${REPLACED}`);
+/** The id of the entry that replaced the one on `line`, else undefined. */
+export const replacedBy = (line) => (REPLACED_LINE.test(line) ? /([A-Z]+\d+)\)$/.exec(line)[1] : undefined);
 
 export const SETTING_KEYS = Object.keys(SETTING_ICONS);
 /** Section names in the order a new heading is placed. */
@@ -145,6 +152,7 @@ export function writeSection(t, name, input, append) {
   // Blank lines and indentation can carry meaning in pasted text, such as a log or code.
   const body = free ? input.replace(/\n$/, '') : input.replace(/^\n+/, '').trimEnd();
   const added = body ? body.split('\n') : [];
+  if (name === 'Notes for Done' && append && body) added.unshift(originLabel(t, {}));
   if (!free && added.some((l) => l.startsWith('## ')))
     throw new Error(`section ${name}: it holds list entries and is not quoted, so a '## ' line would start a section`);
   return changeLines(t, name, (lines) => {
@@ -158,29 +166,115 @@ export function writeSection(t, name, input, append) {
 const DECISION_TAGS = ['asked', 'batch-confirmed', 'overridden'];
 const ASSUMPTION_TAGS = ['confirmed', 'batch-confirmed', 'overridden'];
 
+// The names a caller can give; the state tool writes Planner itself.
+const SOURCES = ['Reviewer', 'Tester', 'Implementer', 'User', 'Main thread'];
+/** An origin label as `originLabel` writes it, with the space after it. */
+export const ORIGIN_LABEL = `\\[from (?:Planner|${SOURCES.join('|')}), [^\\]]+\\] `;
+const ENTRY_LABEL = new RegExp(`^( *- (?:[A-Z]+\\d+ )?(?:${WORK_ICON} |${ICON_PREFIX}\\[[a-z-]+\\] )?)${ORIGIN_LABEL}`);
+/** An entry's line without its origin label. */
+export const withoutLabel = (line) => line.replace(ENTRY_LABEL, '$1');
+
+/** What a review round covers, as the Review log names it. */
+export const ROUND_SCOPE = '(?:whole|S\\d+(?:,S\\d+)*)';
+
+const ROUND_LINE = new RegExp(`^- (?:(${ROUND_SCOPE}) )?R(\\d+)(?: (\\S+))?: ?(.*)`);
+/** The review round a Review log line starts, else null. Older lines name the scope after the round (`R5 S2`). */
+export function roundOf(line) {
+  const m = ROUND_LINE.exec(line);
+  if (!m) return null;
+  const scope = m[1] ?? m[3];
+  return { n: Number(m[2]), scope, name: `${scope ? `${scope} ` : ''}R${m[2]}`, text: m[4] };
+}
+
+/** A round name in either spelling as new lines write it. */
+const roundName = (given) => roundOf(`- ${given}:`)?.name ?? given;
+
+const roundNames = (t) =>
+  sectionBody(t, 'Review log')
+    .split('\n')
+    .flatMap((l) => roundOf(l)?.name ?? []);
+
+/** The label of a new entry: whose idea it was, and the last review round or the stage it was added at. */
+function originLabel(t, { from, round }, who) {
+  if (from !== undefined && !SOURCES.includes(from))
+    throw new Error(`${who}: --from needs one of ${SOURCES.join(', ')}, not '${from}'`);
+  if (round !== undefined && from === undefined) throw new Error(`${who}: --round needs --from`);
+  const rounds = roundNames(t);
+  const after = round === undefined ? rounds.at(-1) : roundName(round);
+  if (round !== undefined && !rounds.includes(after))
+    throw new Error(`${who}: the review log holds no round '${after}'`);
+  // A file without a stage line has not left Plan.
+  const stage = settingValue(header(t), 'stage') ?? 'plan';
+  const wentBack = /^- (?:Back to |Scope change:)/m.test(sectionBody(t, 'Review log'));
+  const first = ['plan', 'test', 'build'].includes(stage) && !wentBack ? `first ${stage}` : 'before the first review';
+  return `[from ${from ?? (stage === 'plan' ? 'Planner' : 'Main thread')}, ${after ? `after ${after}` : first}]`;
+}
+
+const TYPED_LABEL = new RegExp(
+  `^(?:\\d+[.)](?=\\s|$)|(?:${ROUND_SCOPE} )?R\\d+(?=[\\s:.,;)]|$)|[Dd]eviation:|\\[from\\b)`,
+);
+
+/** An origin or order typed into the text would stand beside the label the state tool writes. */
+export function refuseTypedLabel(who, text) {
+  const typed = TYPED_LABEL.exec(text.trimStart())?.[0];
+  if (typed)
+    throw new Error(
+      `${who}: the text starts with the typed label '${typed}'; leave it out: the state tool writes the origin and order, and add takes the source as --from <name> [--round <round>]`,
+    );
+}
+
+const SCOPE_CHANGE = '- Scope change:';
+
 /**
- * `flags`: the options an entry type takes; `tags`: its allowed `--tag` values; `section`: where it is appended;
- * `nested`: it goes under the latest review round, after its `label` when it has no id; `once`: a second one is refused.
+ * Record a go-back to `target` as one line in the Review log. A scope-change line added just before it is the same
+ * go-back, so that line is completed instead.
+ */
+export function logGoBack(t, target, reason) {
+  const after = roundNames(t).at(-1);
+  const stage = target === 'plan' ? 'Plan' : 'Test';
+  const back = `to ${stage}${after ? ` after ${after}` : ''}: ${reason.replace(/\s*[\r\n]+\s*/g, ' ')}`;
+  return changeLines(t, 'Review log', (log) => {
+    const last = log.findLastIndex((l) => l.startsWith('- '));
+    if (!log[last]?.startsWith(SCOPE_CHANGE) || / — back to (?:Plan|Test)(?: after [^:]+)?: /.test(log[last]))
+      return [...log, `- Back ${back}`];
+    return log.with(last, `${log[last]} — back ${back}`);
+  });
+}
+
+const ORIGIN_FLAGS = ['from', 'round'];
+/**
+ * `flags`: the options an entry type takes (`from` marks one that gets an origin label); `tags`: its allowed `--tag`
+ * values; `section`: where it is appended; `nested`: it goes under the latest review round, after its `label` when it
+ * has no id; `once`: a second one is refused.
  */
 const ENTRY_TYPES = {
   decision: {
     section: 'Decisions',
-    flags: ['tag', 'resolves', 'slice', 'replaces'],
+    flags: ['tag', 'resolves', 'slice', 'replaces', ...ORIGIN_FLAGS],
     tags: DECISION_TAGS,
     tagRequired: true,
   },
-  assumption: { section: 'Assumptions', flags: ['tag', 'resolves'], tags: ASSUMPTION_TAGS, tagRequired: true },
-  question: { section: 'Open questions', flags: [], prefix: '- ', suffix: ' — pending' },
-  ac: { section: 'Acceptance criteria', flags: ['tag', 'interface', 'test'], tags: ['repro', 'regression'] },
-  slice: { section: 'Slices', flags: [] },
-  'work-item': { section: 'Work items', flags: ['slice'] },
+  assumption: {
+    section: 'Assumptions',
+    flags: ['tag', 'resolves', ...ORIGIN_FLAGS],
+    tags: ASSUMPTION_TAGS,
+    tagRequired: true,
+  },
+  question: { section: 'Open questions', flags: ORIGIN_FLAGS, prefix: '- ', suffix: ' — pending' },
+  ac: {
+    section: 'Acceptance criteria',
+    flags: ['tag', 'interface', 'test', 'replaces', ...ORIGIN_FLAGS],
+    tags: ['repro', 'regression'],
+  },
+  slice: { section: 'Slices', flags: ORIGIN_FLAGS },
+  'work-item': { section: 'Work items', flags: ['slice', 'replaces', ...ORIGIN_FLAGS] },
   round: { section: 'Review log', flags: ['scope'] },
   finding: { section: 'Review log', flags: [], nested: true },
   sibling: { section: 'Review log', flags: [], nested: true, label: 'Sibling' },
   minor: { section: 'Review log', flags: [], nested: true, label: 'Minor' },
   'minor-answer': { section: 'Review log', flags: [], prefix: '- Minor findings answered: ', once: true },
-  'scope-change': { section: 'Review log', flags: [], prefix: '- Scope change: ' },
-  followup: { section: 'Follow-ups', flags: [], prefix: '- ' },
+  'scope-change': { section: 'Review log', flags: [], prefix: `${SCOPE_CHANGE} ` },
+  followup: { section: 'Follow-ups', flags: ORIGIN_FLAGS, prefix: '- ' },
 };
 export const WHOLE_BRANCH_LINE = '- Whole branch';
 export const WHOLE_BRANCH = 'whole branch';
@@ -202,11 +296,7 @@ function placeUnderSlice(lines, slice, line, who) {
 }
 
 /** The review rounds of `scope` (none for the task itself) among Review log `lines`, in the order written: number and text. */
-export const scopeRounds = (lines, scope) =>
-  lines
-    .map((l) => /^- R(\d+)(?: (\S+))?: ?(.*)/.exec(l))
-    .filter((m) => m && m[2] === scope)
-    .map((m) => ({ n: Number(m[1]), text: m[3] }));
+export const scopeRounds = (lines, scope) => lines.map(roundOf).filter((r) => r && r.scope === scope);
 
 export const nextRoundNumber = (lines, scope) => 1 + Math.max(0, ...scopeRounds(lines, scope).map((r) => r.n));
 
@@ -216,18 +306,90 @@ const subLineText = (l) => l.trim().replace(/^- /, '');
 /** A decision's label, as a sub-line's text or as its line in the task file. */
 const LABEL = /^(?: {2}- )?(?:slice|replaces):/;
 
+/** The value of a decision's `slice:` or `replaces:` label among its lines, else undefined. */
+const labelOf = (lines, name) => new RegExp(`^ {2}- ${name}: *(\\S+)`, 'm').exec(lines.join('\n'))?.[1];
+
+/** The decisions of `t`, each with the values of its labels. */
+export const decisionsOf = (t) =>
+  entriesOf(t, ID_SECTIONS.D, 'D\\d+').map((d) => ({
+    ...d,
+    slice: labelOf(d.lines, 'slice'),
+    replaces: labelOf(d.lines, 'replaces'),
+  }));
+
+export const reaches = (decision, slice) => !decision.slice || decision.slice === slice;
+
+/**
+ * The last of `decisions` that replaces decision `id` in `slice`, else undefined: a newer decision replaces an older
+ * one only where it applies itself. Everywhere the older one applies is its own `slice`, undefined for the whole task.
+ */
+export const replacementIn = (decisions, id, slice) =>
+  decisions.findLast((d) => d.replaces === id && reaches(d, slice));
+
 /** A label typed as a sub-line would skip the id checks below. */
-function checkLabels(t, who, { slice, replaces }, subLines) {
+function checkLabels(t, who, { slice }, subLines) {
   if (subLines.some((l) => LABEL.test(subLineText(l))))
     throw new Error(`${who}: set slice: and replaces: with --slice and --replaces, not as a sub-line`);
-  for (const [kind, name, id] of [
-    ['S', 'slice', slice],
-    ['D', 'decision', replaces],
-  ]) {
-    if (id === undefined) continue;
-    const defined = () => findLine(t, ID_SECTIONS[kind], (l) => l.startsWith(`- ${id} `)) !== -1;
-    if (!new RegExp(`^${kind}\\d+$`).test(id) || !defined()) throw new Error(`${who}: no ${name} '${id}'`);
-  }
+  if (slice !== undefined) lineOf(t, who, 'S', slice);
+}
+
+/** The entry types a newer entry can replace, by the letters of their ids. */
+export const REPLACEABLE = { D: 'decision', AC: 'ac', W: 'work-item' };
+const KIND_NAMES = { S: 'slice', D: 'decision', AC: 'criterion', W: 'work item' };
+
+/** The line of entry `id`, which must be of `kind` and in the task file. */
+function lineOf(t, who, kind, id) {
+  const [entry] = new RegExp(`^${kind}\\d+$`).test(id) ? entriesOf(t, ID_SECTIONS[kind], id) : [];
+  if (!entry) throw new Error(`${who}: no ${KIND_NAMES[kind]} '${id}'`);
+  return entry.lines[0];
+}
+
+function refuseReplaced(who, id, line) {
+  const by = replacedBy(line);
+  if (by) throw new Error(`${who}: ${id} is already replaced by ${by}`);
+}
+
+/** The parts of an entry's line: up to its id, its icon and tag, its origin label, its text. */
+function partsOf(line) {
+  const kind = /[A-Z]+/.exec(line)[0];
+  const own = { W: `${WORK_ICON} `, AC: `\\[(?:${ENTRY_TYPES.ac.tags.join('|')})\\] ` };
+  const icon = own[kind] ?? `${ICON_PREFIX}\\[[a-z-]+\\] `;
+  const parts = new RegExp(`^( *- [A-Z]+\\d+ )((?:${icon})?)((?:${ORIGIN_LABEL})?)(.*)$`).exec(line);
+  return parts.slice(1);
+}
+
+/** Cross entry `id` out as replaced by `by`; a replaced criterion gives `by` its place on the slice lines. */
+function replaceEntry(t, id, by) {
+  const lines = t.split('\n');
+  const at = entryAt(t, id);
+  const [lead, old, label, text] = partsOf(lines[at]);
+  const tag = /\[.*/.exec(old)?.[0] ?? '';
+  lines[at] = `${lead}${TASK_FILE_ICONS.replaced} ${tag}${label}~~${text}~~ (replaced by ${by})`;
+  const crossed = lines.join('\n');
+  if (!id.startsWith('AC')) return crossed;
+  return mapSections(crossed, ID_SECTIONS.S, (body) =>
+    body.replace(/^- S\d+ .*/gm, (line) => line.replace(new RegExp(`\\b${id}\\b`, 'g'), by)),
+  );
+}
+
+/** Cross decision `id` out when the labels say that another one replaces it everywhere it applies. */
+function crossOutReplaced(t, id) {
+  const all = decisionsOf(t);
+  const old = all.find((d) => d.id === id);
+  if (!old || replacedBy(old.lines[0])) return t;
+  const by = replacementIn(all, id, old.slice);
+  return by ? replaceEntry(t, id, by.id) : t;
+}
+
+/** Undo the crossing out of the decision `by` replaced: its labels may now name another one, or a single slice. */
+function restoreReplacedBy(t, by) {
+  const crossed = new RegExp(
+    `^(- D\\d+ )${TASK_FILE_ICONS.replaced} (?:\\[([a-z-]+)\\] )?(.*?)~~(.*)~~ \\(replaced by ${by}\\)$`,
+    'gm',
+  );
+  return mapSections(t, ID_SECTIONS.D, (body) =>
+    body.replace(crossed, (_, lead, tag, label, text) => `${lead}${tag ? `${tagged(t, tag)} ` : ''}${label}${text}`),
+  );
 }
 
 /**
@@ -243,17 +405,25 @@ export function addEntry(t, type, opts, input) {
   if (!input.length) throw new Error(`add ${type} needs its text on stdin`);
   if ((spec.nested || type === 'work-item') && input.length > 1) throw new Error(`add ${type} takes one line of text`);
   if (type === 'decision') checkLabels(t, 'add decision', opts, input.slice(1));
+  if (opts.replaces !== undefined) {
+    const kind = Object.keys(REPLACEABLE).find((k) => REPLACEABLE[k] === type);
+    refuseReplaced(`add ${type}`, opts.replaces, lineOf(t, `add ${type}`, kind, opts.replaces));
+  }
   if (spec.once && findLine(t, [spec.section], (l) => l.startsWith(spec.prefix)) !== -1)
     throw new Error(`add ${type}: the task file already holds one`);
   const [first, ...more] = input;
-  const text = first.trimStart();
+  let text = first.trimStart();
+  if (spec.flags.includes('from')) {
+    refuseTypedLabel(`add ${type}`, text);
+    text = `${originLabel(t, opts, `add ${type}`)} ${text}`;
+  }
   const flagged = (key) => (opts[key] === undefined ? [] : [`${key}: ${opts[key]}`]);
   const subs = [
     ...flagged('interface'),
     ...flagged('test'),
     ...more.map(subLineText),
     ...flagged('slice'),
-    ...flagged('replaces'),
+    ...(type === 'decision' ? flagged('replaces') : []),
   ].map((l) => `  - ${l}`);
   let id;
   const number = (letters) =>
@@ -276,25 +446,26 @@ export function addEntry(t, type, opts, input) {
   } else if (type === 'work-item') {
     id = `W${nextNumber(sectionsText(t, ID_SECTIONS.W), /^ *- W(\d+) /gm)}`;
     const sliced = hasSlices(t);
-    if (sliced !== (opts.slice !== undefined))
+    const slice = opts.slice ?? (opts.replaces && sliceOf(t, opts.replaces));
+    if (sliced !== (slice !== undefined))
       throw new Error(
-        sliced
-          ? 'add work-item: this task has slices, so it needs --slice S<n>'
-          : `add work-item: no slice '${opts.slice}'`,
+        sliced ? 'add work-item: this task has slices, so it needs --slice S<n>' : `add work-item: no slice '${slice}'`,
       );
     section = sliced ? 'Slices' : spec.section;
     change = (lines) =>
       sliced
-        ? placeUnderSlice(lines, opts.slice, `  - ${id} ${TODO} ${text}`, 'add work-item')
+        ? placeUnderSlice(lines, slice, `  - ${id} ${TODO} ${text}`, 'add work-item')
         : [...lines, `- ${id} ${TODO} ${text}`];
   } else if (type === 'round') {
+    if (opts.scope !== undefined && !new RegExp(`^${ROUND_SCOPE}$`).test(opts.scope))
+      throw new Error(`add round: --scope is a slice (S2), several (S1,S2) or whole, not '${opts.scope}'`);
     change = (log) => {
       id = `R${nextRoundNumber(log, opts.scope)}`;
-      return [...log, `- ${id}${opts.scope ? ` ${opts.scope}` : ''}: ${text}`, ...subs];
+      return [...log, `- ${opts.scope ? `${opts.scope} ` : ''}${id}: ${text}`, ...subs];
     };
   } else if (spec.nested) {
     change = (log) => {
-      const round = log.findLastIndex((l) => /^- R\d+/.test(l));
+      const round = log.findLastIndex(roundOf);
       if (round === -1) throw new Error(`add ${type}: no review round to attach it to`);
       let end = round + 1;
       while (log[end]?.startsWith('  ')) end++;
@@ -305,22 +476,28 @@ export function addEntry(t, type, opts, input) {
   } else change = entry([`${spec.prefix}${text}${spec.suffix ?? ''}`, ...subs]);
   let next = t;
   if (opts.resolves !== undefined) {
-    const pending = `- ${opts.resolves} — pending`;
-    if (!sectionBody(t, 'Open questions').split('\n').includes(pending))
+    const resolved = (l) => [l, withoutLabel(l)].includes(`- ${opts.resolves} — pending`);
+    if (!sectionBody(t, 'Open questions').split('\n').some(resolved))
       throw new Error(`add ${type}: no open question '${opts.resolves}'`);
-    next = changeLines(t, 'Open questions', (lines) => lines.filter((l) => l !== pending));
+    next = changeLines(t, 'Open questions', (lines) => lines.filter((l) => !resolved(l)));
   }
-  return { text: changeLines(next, section, change), id };
+  const added = changeLines(next, section, change);
+  if (opts.replaces === undefined) return { text: added, id };
+  return {
+    text: type === 'decision' ? crossOutReplaced(added, opts.replaces) : replaceEntry(added, opts.replaces, id),
+    id,
+  };
 }
 
 /** Set a work item to todo or done, a slice to todo, tested or passed (with its icon). */
 export function markEntry(t, id, state) {
   if (/^W\d+$/.test(id ?? '')) {
     if (!['todo', 'done'].includes(state)) throw new Error('mark: the state of a work item is todo or done');
-    const item = new RegExp(`^(${ENTRY_INDENT.W}- ${id}) (?:${WORK_ICON}[ \\t]+)?`);
+    const item = new RegExp(`^(${ENTRY_START.W}${id}) (?:${WORK_ICON}[ \\t]+)?`);
     const lines = t.split('\n');
     const at = findLine(t, ID_SECTIONS.W, (l) => item.test(l));
     if (at === -1) throw new Error(`mark: ${id} not found`);
+    refuseReplaced('mark', id, lines[at]);
     lines[at] = lines[at].replace(item, (_, lead) => `${lead} ${state === 'done' ? DONE : TODO} `);
     return lines.join('\n');
   }
@@ -342,34 +519,49 @@ function blockEnd(lines, at) {
   return end;
 }
 
-/** The indentation each kind of entry is written at, so a sub-line that starts with an id is not taken for one. */
-const ENTRY_INDENT = { D: '', A: '', AC: '', S: '', W: '(?: {2})?', R: '', U: ' {2}' };
+/** What each kind of entry has before its id: its own indentation, so a sub-line that starts with an id is not taken for one, and a round's scope before it. */
+const ENTRY_START = { D: '- ', A: '- ', AC: '- ', S: '- ', W: '(?: {2})?- ', R: `- (?:${ROUND_SCOPE} )?`, U: ' {2}- ' };
+
+/** The index of the line of entry `id` in `t`, else -1. */
+function entryAt(t, id) {
+  const kind = /^[A-Z]+/.exec(id)[0];
+  return findLine(t, ID_SECTIONS[kind], (l) => new RegExp(`^${ENTRY_START[kind]}${id} `).test(l));
+}
 
 /** The list entries of the named sections whose id matches `id`: each its line and the lines indented under it. */
 export function entriesOf(t, names, id) {
   const lines = sectionsText(t, names).split('\n');
-  const start = new RegExp(`^${ENTRY_INDENT[/^[A-Z]+/.exec(id)[0]]}- (${id})\\b`);
+  const start = new RegExp(`^${ENTRY_START[/^[A-Z]+/.exec(id)[0]]}(${id})\\b`);
   return lines.flatMap((line, at) => {
     const found = start.exec(line);
     return found ? [{ id: found[1], lines: lines.slice(at, blockEnd(lines, at)) }] : [];
   });
 }
 
+/** The slice whose list holds work item `id`, `whole` for the Whole branch line; undefined when it is under neither. */
+function sliceOf(t, id) {
+  const lines = sectionBody(t, 'Slices').split('\n');
+  const at = lines.findIndex((l) => l.startsWith(`  - ${id} `));
+  const parent = lines.findLast((l, i) => i < at && !l.startsWith('  '));
+  return parent === WHOLE_BRANCH_LINE ? 'whole' : /^- (S\d+) /.exec(parent)?.[1];
+}
+
 /** Move finding `id` from round `from` (default: the last one) to just after the last finding of round `round`; it keeps its number unless the target round uses it. */
 function moveFinding(t, id, round, from) {
   let moved;
   const text = changeLines(t, 'Review log', (log) => {
-    const first = log.findLastIndex((l) => l.startsWith('- Scope change:')) + 1;
+    const first = log.findLastIndex((l) => l.startsWith(SCOPE_CHANGE)) + 1;
     const rounds = log.flatMap((l, at) => {
-      const m = /^- (R\d+(?: \S+)?):/.exec(l);
-      return m ? [{ name: m[1], at }] : [];
+      const name = roundOf(l)?.name;
+      return name ? [{ name, at }] : [];
     });
-    const find = (name) => rounds.findLast((r) => r.name === name && r.at >= first);
+    const find = (given) => rounds.findLast((r) => r.name === roundName(given) && r.at >= first);
     const target = find(round);
-    if (!target) throw new Error(`edit: no round ${round}`);
+    if (!target) throw new Error(`edit: no round ${roundName(round)}`);
     const source = from === undefined ? rounds.at(-1) : find(from);
-    if (!source) throw new Error(from === undefined ? 'edit: no review round to move from' : `edit: no round ${from}`);
-    if (source.at === target.at) throw new Error(`edit: ${id} is already in ${round}`);
+    if (!source)
+      throw new Error(from === undefined ? 'edit: no review round to move from' : `edit: no round ${roundName(from)}`);
+    if (source.at === target.at) throw new Error(`edit: ${id} is already in ${target.name}`);
     const k = log.slice(source.at + 1, blockEnd(log, source.at)).findIndex((l) => l.startsWith(`  - ${id} `));
     if (k === -1) throw new Error(`edit: ${id} not found in ${source.name}`);
     const line = log[source.at + 1 + k];
@@ -420,17 +612,20 @@ export function editEntry(t, id, { text, interface: iface, test, tag, slice, rep
   const kinds = kind === 'AC' ? ENTRY_TYPES.ac.tags : kind === 'D' ? DECISION_TAGS : ASSUMPTION_TAGS;
   if (tag !== undefined && !kinds.includes(tag)) throw new Error(`edit ${id} --tag needs one of ${kinds.join(', ')}`);
   const lines = t.split('\n');
-  const at = findLine(t, ID_SECTIONS[kind], (l) => new RegExp(`^${ENTRY_INDENT[kind]}- ${id} `).test(l));
+  const at = entryAt(t, id);
   if (at === -1) throw new Error(`edit: ${id} not found`);
-  if (kind === 'D') checkLabels(t, 'edit', { slice, replaces }, subLines ?? []);
+  refuseReplaced('edit', id, lines[at]);
+  if (kind === 'D') checkLabels(t, 'edit', { slice }, subLines ?? []);
   if (replaces === id) throw new Error(`edit: ${id} cannot replace itself`);
+  if (replaces !== undefined) {
+    const line = lineOf(t, 'edit', 'D', replaces);
+    if (replacedBy(line) !== id) refuseReplaced('edit', replaces, line);
+  }
+  if (text !== undefined) refuseTypedLabel(`edit ${id}`, text);
   if (text !== undefined || tag !== undefined) {
-    const own = kind === 'AC' ? `\\[(?:${kinds.join('|')})\\] ` : `${ICON_PREFIX}\\[[a-z-]+\\] `;
-    const [, lead, old, rest] = new RegExp(`^( *- ${id} )((?:${kind === 'W' ? `${WORK_ICON} ` : own})?)(.*)$`).exec(
-      lines[at],
-    );
+    const [lead, old, label, rest] = partsOf(lines[at]);
     const swapped = kind === 'AC' ? `[${tag}] ` : `${tagged(t, tag)} `;
-    lines[at] = lead + (tag === undefined ? old : swapped) + (text?.trimStart() ?? rest);
+    lines[at] = lead + (tag === undefined ? old : swapped) + label + (text?.trimStart() ?? rest);
   }
   if (subLines !== undefined) {
     const end = blockEnd(lines, at);
@@ -451,14 +646,20 @@ export function editEntry(t, id, { text, interface: iface, test, tag, slice, rep
     else lines[at + 1 + own] = `  - ${key}: ${value}`;
   }
   const edited = lines.join('\n');
-  if (kind !== 'W' || slice === undefined) return { text: edited };
+  if (slice === undefined && replaces === undefined) return { text: edited };
+  if (kind === 'D') {
+    const all = decisionsOf(edited);
+    const target = all.find((d) => d.id === id).replaces;
+    const before = all.filter((d) => replacedBy(d.lines[0]) === id);
+    const changed = [...before.map((d) => d.id), target, id];
+    return { text: changed.reduce((acc, d) => crossOutReplaced(acc, d), restoreReplacedBy(edited, id)) };
+  }
+  const under = sliceOf(edited, id);
+  if (!under) throw new Error(`edit: ${id} is not under a slice`);
+  if (under === slice) throw new Error(`edit: ${id} is already under ${slice}`);
   return {
     text: changeLines(edited, 'Slices', (body) => {
       const old = body.findIndex((l) => l.startsWith(`  - ${id} `));
-      if (old === -1) throw new Error(`edit: ${id} is not under a slice`);
-      const parent = body.findLast((l, i) => i < old && !l.startsWith('  '));
-      if (slice === 'whole' ? parent === WHOLE_BRANCH_LINE : parent.startsWith(`- ${slice} `))
-        throw new Error(`edit: ${id} is already under ${slice}`);
       return placeUnderSlice(body.toSpliced(old, 1), slice, body[old], 'edit');
     }),
   };

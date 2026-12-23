@@ -16,6 +16,7 @@ import {
   worktreeId,
   writeState,
 } from './lib.mjs';
+import { ROUND_SCOPE } from './task-file.mjs';
 
 // Two denials in a row, then the question goes through, so a stubborn one never loops.
 const CAP = 2;
@@ -36,7 +37,11 @@ try {
   if (!state?.task) allow();
 
   // Only ids this task file defines, so `S3` in a question about Amazon S3 passes.
-  const defined = [...readFileSync(join(dir, state.task), 'utf8').matchAll(/^\s*- ((?:AC|[ADSRUW])\d+)\b/gm)];
+  const defined = [
+    ...readFileSync(join(dir, state.task), 'utf8').matchAll(
+      new RegExp(`^\\s*- (?:${ROUND_SCOPE} (?=R\\d))?((?:AC|[ADSRUW])\\d+)\\b`, 'gm'),
+    ),
+  ];
   const ids = defined.length ? new RegExp(`\\b(?:${defined.map((m) => m[1]).join('|')})\\b`, 'g') : null;
 
   const questions = input.tool_input?.questions ?? [];
