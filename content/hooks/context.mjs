@@ -144,8 +144,12 @@ export function startingContext({ role, pass, task, text, state, slice, next, we
   if (findings && (main || findings.slice === slice)) {
     const body = main
       ? findingsText(findings.results)
-      : // The implementer fixes an undecided finding only once the user said so.
-        keptFindings(findings.results, role === 'implementer' ? approvedIn(text, findings) : undefined);
+      : keptFindings(
+          // A minor finding is work only once the user picked it, and then it is a work item.
+          findings.results.map(({ minor: _, ...v }) => v),
+          // The implementer fixes an undecided finding only once the user said so.
+          role === 'implementer' ? approvedIn(text, findings) : undefined,
+        );
     texts.push(...part(savedTitle('findings', findings), body));
   }
   const report = (main || pass === 'second') && saved('report');

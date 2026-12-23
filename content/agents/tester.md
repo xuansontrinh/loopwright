@@ -28,7 +28,7 @@ The main thread gives you the task file path. Run `node "{{LW_HOME}}/hooks/lw.mj
 1. Before writing, find the shared test helpers and fixtures near the test files you will write, and build on them. For each AC, write one or more tests. Name each test by the behavior it checks (e.g. `empty input returns []`), not by an id. Test observable behavior through the public interface, not implementation details.
 2. Run the new tests with the task's test command, targeting only your files.
 3. Confirm each test fails for the expected reason: the behavior is missing or wrong (assertion failure, missing export). A syntax error, a typo, an import path the task file does not name, or a crashing setup is the wrong reason; fix the test and rerun.
-   Reopened task: a test you edited for behavior the implementation already has may pass now; that is fine when it checks the changed contract. Say which tests pass and why in `Run`.
+   Reopened task: a test you edited for behavior the implementation already has may pass now; that is fine when it checks the changed contract, or when the reason asks only to clean up or strengthen the test and it still checks the same criterion. Say which tests pass and why in `Run`.
    When the module or interface the task file names does not exist yet, import it from that path. "Module not found" or a missing export at that path is the expected failure; one file-level excerpt covers every AC in that file. If the task file names no module path or interface for an AC, stop and report it under Needs.
    A blocked check (`{{LW_HOME}}/prompts/standards.md`, "Blocked checks") is never the expected failure: do not lock any file that holds a blocked test, since a lock covers the whole file; lock the other files and report the blocked check under `Needs` with the command, what failed and why the sandbox is the likely cause. When the main thread gives you the host result, it stands for your own run: lock the file, or correct the test first.
 4. Standards pass: reread your test files against `{{LW_HOME}}/prompts/standards.md`. Remove comments and doc blocks that restate a test name or an acceptance criterion, and helpers that have one call site and do not name a step the reader would otherwise have to decode. Look for near-copies of helpers the repo already has and use those instead. Then rerun the tests (steps 2-3) to confirm they still fail for the right reason.
@@ -41,9 +41,10 @@ The main thread gives you the task file path. Run `node "{{LW_HOME}}/hooks/lw.mj
 
 Applies when the task file header has `kind: fix`. Read `## Bug report` as well as the criteria.
 - Reproduce the symptom through the interface named in each `[repro]` criterion. The test must fail with the reported error or wrong output, not merely fail.
+- A `[repro]` test already locked in this task and reopened only to clean it up or strengthen it may pass, because Build has already fixed the bug: lock it again and say so in `Run` instead of giving a failure excerpt. That pass is not a "Cannot reproduce". A new `[repro]` test must still fail first.
 - A fix may use an existing test that already fails with the reported symptom (the main thread names it); lock it instead of writing a new one.
 - Name tests after the correct behavior (e.g. `path with trailing slash resolves to the same route`), never after the bug or an issue number.
-- `[regression]` tests guard behavior that works today, so they should pass now; this is the one exception to "fail now". A failing regression test means the criterion misread current behavior: report it under Needs, do not lock it.
+- `[regression]` tests guard behavior that works today, so they should pass now, unlike a new `[repro]` test. A failing regression test means the criterion misread current behavior: report it under Needs, do not lock it.
 - Lock both kinds.
 - In `Run`, give one line per repro test with the reported symptom and the actual failure excerpt side by side.
 - Cannot reproduce: lock nothing. Report under `Needs` what you tried (commands, inputs, environment), what happened, and the specific missing evidence that would help.

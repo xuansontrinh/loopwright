@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { listContent, renderTemplate } from '../src/core/content.js';
 import { parseAgentSource } from '../src/generate/agents.js';
-import { readContent, readRepoFile, readSkill } from './helpers.js';
+import { lines, readContent, readRepoFile, readSkill } from './helpers.js';
 
 const ROLES = ['scout', 'tester', 'implementer', 'reviewer'];
 const agent = (role: string) => parseAgentSource(role, readContent(`agents/${role}.md`));
@@ -93,6 +93,7 @@ describe('content', () => {
       'blockedChecks',
       'blocking',
       'droppedCount',
+      'minor',
       'pass',
       'siblings',
       'undecided',
@@ -100,7 +101,7 @@ describe('content', () => {
     expect(s.additionalProperties).toBe(false);
     expect(s.properties.droppedCount).toEqual({ type: 'integer' });
     const f = s.$defs.Finding;
-    expect(f.required.sort()).toEqual(['confidence', 'expectation', 'impact', 'location', 'proof']);
+    expect(f.required.sort()).toEqual(['confidence', 'expectation', 'impact', 'location', 'proof', 'scenario']);
     expect(f.additionalProperties).toBe(false);
     expect(f.properties.impact).toEqual({ type: 'string', enum: ['high'] });
     expect(f.properties.confidence.enum).toEqual(['high', 'mid', 'low']);
@@ -257,6 +258,34 @@ describe('content', () => {
       expect(second).toContain('Second pass.');
       expect(second).not.toContain('Blind pass');
       expect(b).not.toContain("later slice's Test stage");
+    });
+
+    it('review skips both extra passes from an answer that picked a minor finding until the next passing round', () => {
+      const [rule] = lines(readSkill('review'), '**Picked minor findings.**');
+      expect(rule).toMatch(
+        /at least one picked finding and no `pass` round after the answer → [^.]*change review and in the full review after/,
+      );
+      expect(rule).toMatch(/whatever the settings, skip steps 3 and 4/);
+      expect(rule).toMatch(/After the next `pass` round, or when the user picked none, the steps run as usual/);
+      expect(lines(readSkill('review'), /^3\. \*\*Second pass/)).toHaveLength(1);
+      expect(lines(readSkill('review'), /^4\. \*\*Cross-agent pass/)).toHaveLength(1);
+    });
+
+    it('review gives the reviewer every picked minor finding word for word, as recorded with the answer', () => {
+      const review = readSkill('review');
+      const [rule] = lines(review, '**Picked minor findings.**');
+      expect(rule).toMatch(
+        /for the subagent and for Codex, with "Picked minor findings:" and every finding[^.]*word for word/,
+      );
+      expect(lines(review, 'add minor-answer`', /one line per picked finding[^.]*word for word/)).toHaveLength(1);
+      expect(
+        lines(review, 'The prompt is the same text the subagent would get', 'the picked minor findings'),
+      ).toHaveLength(1);
+    });
+
+    it('review makes new minor findings follow-ups when it logs any round after the answer', () => {
+      const [log] = lines(readSkill('review'), 'lw.mjs" add round', 'lw.mjs" add minor');
+      expect(log).toMatch(/Once the user answered the minor findings[^\n]*add followup[^\n]*failed or passed/);
     });
 
     for (const [n, list] of Object.entries(phrases)) {

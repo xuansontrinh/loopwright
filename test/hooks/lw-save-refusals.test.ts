@@ -6,6 +6,7 @@ const good = verdictWith([finding('src/a.ts:3', 'alpha')]);
 const bad = finding('src/b.ts:7', 'bravo');
 const { approach: _approach, ...withoutApproach } = verdictWith([bad]);
 const { proof: _proof, ...withoutProof } = bad;
+const { scenario: _scenario, ...withoutScenario } = bad;
 
 function refusedSave(repo: string, kind: string, input: string, reason: RegExp) {
   const r = runLw(repo, ['save', kind], input);
@@ -19,6 +20,8 @@ describe('save findings refuses a review result that does not fit the verdict sc
     ['a field of the wrong type', JSON.stringify({ ...verdictWith([bad]), pass: 'no' })],
     ['an unknown field', JSON.stringify({ ...verdictWith([bad]), summary: 'fine' })],
     ['a finding without its proof', JSON.stringify({ ...verdictWith([]), blocking: [withoutProof] })],
+    ['a blocking finding without its scenario', JSON.stringify({ ...verdictWith([]), blocking: [withoutScenario] })],
+    ['an undecided finding without its scenario', JSON.stringify({ ...verdictWith([]), undecided: [withoutScenario] })],
     ['a value outside the allowed ones', JSON.stringify(verdictWith([{ ...bad, impact: 'low' }]))],
     ['text that is not JSON', 'proof-bravo: it looks wrong\n'],
     ['JSON wrapped in a code fence', `\`\`\`json\n${JSON.stringify(verdictWith([bad]))}\n\`\`\`\n`],

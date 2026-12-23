@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { lines, readSkill } from './helpers.js';
+import { lines, readContent, readSkill } from './helpers.js';
 import { activeTask, precompact } from './hooks/precompact-helpers.js';
 
 const review = readSkill('review');
@@ -20,6 +20,11 @@ describe('review skill and blocked checks', () => {
 
   it('turns a check that fails on the host into a blocking finding with the host output as proof', () => {
     expect(lines(review, /\bhost\b/i, /fail/i, /blocking/i, /output/i, /proof/i)).not.toEqual([]);
+  });
+
+  it('names every field the verdict schema requires for that finding', () => {
+    const fields: string[] = JSON.parse(readContent('schemas/verdict.json')).$defs.Finding.required;
+    expect(lines(review, 'It fails on the host', ...fields.map((field) => `\`${field}\``))).toHaveLength(1);
   });
 
   it('passes a review only after every blocked check succeeded', () => {

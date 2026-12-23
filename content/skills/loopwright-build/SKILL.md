@@ -1,6 +1,6 @@
 ---
 name: loopwright-build
-description: Use when a loopwright task is ready to implement, after Plan (small tier) or Test (standard and large), or when Review sends blocking findings back for a fix round.
+description: Use when a loopwright task is ready to implement, after Plan (small tier) or Test (standard and large), or when Review sends blocking findings back for a fix round or minor findings the user picked.
 ---
 # loopwright build
 
@@ -15,11 +15,12 @@ Before your first message to the user, read `{{LW_HOME}}/prompts/user-messages.m
 3. `task: null` → "no active task": point the user to `/loopwright-plan` or `/loopwright-flow`, stop.
 4. Run `node "{{LW_HOME}}/hooks/lw.mjs" context main`, the starting context: its `Settings` part holds `kind`, `tier`, `plan` and `checks`. Do not read the whole task file (`show <id>…` prints a left-out item).
    - A fix round: `fixRound` is true in `brief`, so the last review of `slice` failed and the task has not gone back to Plan or Test since. After a go-back this is no fix round, even when `saved findings` still prints the earlier findings.
+   - Minor findings the user picked in Review: the last review passed, and the open work items say what to fix (Review added one work item per picked finding). `fixRound` is not set, but skip steps 5 and 6 as on a fix round, and add no work items for them.
    - Its next step says the implementer's report is saved → an earlier session ended before dealing with that report: go straight to step 3 of Steps. `stage build` or a new implementer run would set that report aside.
    - Header not `plan: confirmed` → stop; the plan is not confirmed yet, point the user to `/loopwright-plan`.
    - `standard` or `large` with no `lockedTests` (or, large, a slice in `slice` is still `[todo]`) → run `/loopwright-test` first.
    - `kind: fix` with no `lockedTests`, at any tier including small → run `/loopwright-test` first; a fix is never built without a locked repro test.
-   - `large` → the current slice is `slice` (one or several `S<n>` ids); build only those. `whole branch` → this is a whole-branch fix round; no slice limit.
+   - `large` → the current slice is `slice` (one or several `S<n>` ids); build only those. `whole branch` → this fixes findings of the whole-branch review; no slice limit.
 5. Moved branch. Skip this on a fix round. `headMoved` in `brief` (new commits since the base commit, at least one already on the upstream branch, and not answered yet for this HEAD) → run `node "{{LW_HOME}}/hooks/lw.mjs" await-user "branch moved"`, list the commits to the user and ask one question: are they pulled commits (leave them out of the review) or this task's own commits (keep them in)? After the answer run `node "{{LW_HOME}}/hooks/lw.mjs" resume` and record it with `node "{{LW_HOME}}/hooks/lw.mjs" add decision --tag asked <<'LW_TEXT'`, the decision on the next line, then `LW_TEXT`, labeled as `{{LW_HOME}}/prompts/decision-labels.md` says.
    - `headMoved.keptEarlier` → an earlier answer kept commits in the review, so the branch holds both kinds whatever the answer: list only the new commits, and a 'pulled' answer takes the keep-base path below, with the both-kinds notice.
    - `headMoved.localOnly` → the listed short shas exist only locally, so they are the task's own work and the branch holds both kinds whatever the answer: a 'pulled' answer takes the keep-base path below, with the both-kinds notice. Never judge this from the commit subjects.
@@ -36,7 +37,7 @@ Before your first message to the user, read `{{LW_HOME}}/prompts/user-messages.m
    - the absolute task file path (`<lw>/<task>`);
    - large tier with slices in `slice`: "Implement slice S<n> only.", naming every slice id of `slice` (`S2,S3` → "Implement slices S2 and S3 only.");
    - small feature (no locked tests): "This task has no locked acceptance tests. Write tests covering each acceptance criterion (AC…) as part of your change.";
-   - fix round: the ids of the fix work items added before this spawn (see the paragraph above step 2). The findings to fix are in the implementer's starting context, so the prompt does not repeat them.
+   - fix round, or minor findings the user picked: the ids of the work items added for them before this spawn. On a fix round the findings to fix are in the implementer's starting context, so the prompt does not repeat them.
    Never paste chat history, your own summary of the decisions, or design ideas; the implementer reads them in its starting context.
    The implementer marks each work item done as it finishes it (`node "{{LW_HOME}}/hooks/lw.mjs" mark W<n> done`) and may add, split, reword or move work items itself; its report's Work items part lists those changes. Skipping a work item, or doing work the plan rules out, is a Deviation, handled in step 4.
 3. The implementer saves its report and replies with a short line. Print the saved report with `node "{{LW_HOME}}/hooks/lw.mjs" saved report`. No saved report of this slice and review round (`no saved report`, or a title that names another) → spawn the `loopwright-implementer` subagent and wait for its result again, asking it to save its report.

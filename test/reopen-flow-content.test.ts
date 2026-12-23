@@ -31,4 +31,21 @@ describe('test stage after a reopen', () => {
     expect(body).toMatch(/Reopened task[^\n]*edit the existing locked tests/);
     expect(body).toMatch(/Reopened task:[^\n]*may pass now/);
   });
+
+  it.each([
+    ['test skill', readSkill('test')],
+    ['tester', readContent('agents/tester.md')],
+  ])('%s accepts a passing test that was only cleaned up or strengthened', (_, body) => {
+    expect(lineWith(body, /changed contract/)).toMatch(/only to clean up or strengthen the test.*same criterion/);
+  });
+
+  it.each([
+    ['test skill', readSkill('test'), /Neither this comparison nor the no-repro question below applies/],
+    ['tester', readContent('agents/tester.md'), /not a "Cannot reproduce"/],
+  ])('%s lets a reopened repro test pass on a fix but not a new one', (_, body, notNoRepro) => {
+    const line = lineWith(body, /`\[repro\]` test already locked in this task/);
+    expect(line).toMatch(/only to clean it up or strengthen it.*may pass.*(lock it|is locked) again/);
+    expect(line).toMatch(notNoRepro);
+    expect(line).toContain('A new `[repro]` test must still fail first');
+  });
 });

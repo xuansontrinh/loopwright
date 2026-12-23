@@ -87,7 +87,7 @@ describe.skipIf(process.platform === 'win32')('lw.mjs codex-review call and resu
     const verdict = {
       ...validVerdict,
       pass: false,
-      blocking: [{ location: 'a:1', expectation: 'x', proof: 'y', impact: 'high', confidence: 'mid' }],
+      blocking: [{ location: 'a:1', expectation: 'x', proof: 'y', scenario: 'z', impact: 'high', confidence: 'mid' }],
       siblings: [{ path: 'a.ts', line: 2, why: 'same' }],
     };
     expect(run({ FAKE_EXEC_VERDICT: JSON.stringify(verdict) }).out).toEqual({ verdict });

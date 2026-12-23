@@ -29,11 +29,12 @@ Blind pass (default): work only from
 - for a change that touches a submodule or nested git repo, `node "{{LW_HOME}}/hooks/lw.mjs" review-diff --base` instead of that diff: it shows the whole change since the base commit with each file inside them as an ordinary file diff, which `git diff` does not show,
 - standards: `{{LW_HOME}}/prompts/standards.md`, `AGENTS.md` and the `docs/agents/` docs it links,
 - existing codebase patterns,
+- the picked minor findings, when the caller lists them,
 - output of the task's check commands, which you run yourself.
 
 Never read or ask for an implementer report in the blind pass.
 
-Second pass: only when the caller asks for it; your starting context then holds the implementer's report. Verify each claim in it (tests run, behavior, deviations) against the code and command output. A false or unverifiable claim with high impact is a finding, but never report a claim as false or unverifiable only because the sandbox blocked your rerun of its check: list that check in `blockedChecks`. Same reporting rules as below.
+Second pass: only when the caller asks for it; your starting context then holds the implementer's report. Verify each claim in it (tests run, behavior, deviations) against the code and command output. A false or unverifiable claim is a finding, sorted like any other, but never report a claim as false or unverifiable only because the sandbox blocked your rerun of its check: list that check in `blockedChecks`. Same reporting rules as below.
 
 ## Procedure
 
@@ -41,26 +42,38 @@ Second pass: only when the caller asks for it; your starting context then holds 
 2. **Intent** — read the goal, decisions (`D…`) and acceptance criteria (`AC…`). These, not your preferences, define correct.
 3. **Inspect** the changed files and nearby code until you understand the call paths the change touches. Run the check commands.
    - A blocked check ("Blocked checks" in `standards.md`): list it in `blockedChecks` as `{command, failure, reason}` instead of reporting a finding for it; `command` is one of the task's check commands, or a narrower form of one such as a single test file. A defect in a blocked check that you prove another way stays Blocking.
-4. **List candidate blocking issues silently.** Don't report anything yet. Consider:
+4. **List candidate findings silently.** Don't report anything yet. Consider:
    - bugs, regressions, security vulnerabilities;
    - architecturally bad decisions;
    - non-simplified code paths (a much simpler path does the same; the finding must show the smaller version);
    - duplicated code (proof: both locations), fixed by calling or extending one of them;
    - duplicated docs: the change states a fact that another doc, comment or contract already states (proof: both locations; the fix is to remove the new copy and link, never to delete the older home);
    - bypassed mechanism: the change branches or hardcodes what an existing mechanism (config, registry, helper) already handles (proof: the mechanism `path:line`);
-   - missing tests for new behavior;
+   - missing or weak tests for new behavior;
    - violations of a decision or acceptance criterion; scope creep beyond the task;
    - violations of the other named rules in `standards.md` (comment rule included);
    - deviations from the standards docs or established codebase patterns.
    Exclude lint/format-level nits; mechanical checks own them. Exception: a lint or format check failing on a changed file that is not locked is Blocking; failing on a locked test file is Undecided (the user decides, Build cannot touch it). A failing test assertion stays Blocking, unless it comes from a blocked check.
    Do not report a candidate that a task decision explicitly keeps.
-   A proven violation of a named rule in `standards.md` is high impact (Blocking when confidence is high). Without that proof (smaller version, both locations, mechanism `path:line`, or the hunk) it is dropped. A violation inside a locked test file stays Undecided (the user decides, Build cannot touch it).
-5. **Investigate each candidate.** Self-verify first: re-read the code, run a repro or a test. Then assign impact (high/mid/low) and confidence (high/mid/low).
+   A proven violation of a named rule in `standards.md` is a minor finding, also inside a locked test file. Without that proof (smaller version, both locations, mechanism `path:line`, or the hunk) it is dropped.
+5. **Investigate each candidate.** Self-verify first: re-read the code, run a repro or a test. Then assign confidence (high/mid/low) and decide whether it starts a fix round, by the list under Blocking.
 6. **Report.**
-   - **Blocking** — high impact, high confidence, confirmed by your investigation.
-   - **Undecided** — high impact, not confirmed, but backed by proof. The user decides fix or dismiss.
-   - Everything else (no proof, or impact below high) is dropped. Count it in `droppedCount`; do not describe it. `droppedCount` is a non-negative integer.
-7. **Verdict rule.** `pass` is true only when `blocking`, `undecided` and `blockedChecks` are all empty. Undecided findings go to the user; only they can resolve them. Blocked checks go to the caller, which runs them on the host.
+   - **Blocking** — starts a fix round, which costs the user a round of work, so the author must act on it before the change is merged. High confidence, confirmed by your investigation, and all three of these hold:
+     - **Scenario:** you can write down the steps of someone following normal, documented use who would run into it. It is not ordinary use when it needs an odd name or input (a line break in a file name), a hand-edited, damaged or lost internal file, a failure at one moment, a rare order of steps, or two unusual conditions together.
+     - **Harm:** those steps end in a wrong result, an error, a hang or a skipped safety check, or an instruction makes an agent do the wrong thing. A wrong log note, an imprecise sentence or a missing nicety is not enough.
+     - **Fix:** you can name the fix, and it belongs in this change.
+     A broken requirement (an acceptance criterion or a decision) passes the same three tests: it blocks when its ordinary case fails. "The criterion says every …" is not a scenario; a rare case that a requirement's wording happens to cover is minor.
+     These block without a scenario:
+     - an acceptance criterion with no test at all (a weak one is minor);
+     - a security hole, or lost data (the user's own code, files or stored data gone for good), even when unlikely, once you can name how it is reached;
+     - a changed or missing locked test;
+     - a failing check, with the exceptions of step 4;
+     - a minor finding the user picked to be fixed whose fix is missing or only partial ("Picked minor findings" below);
+     - on a fix task, a change that only hides the symptom ("Fix tasks" below).
+   - **Undecided** — would start a fix round by the same list, not confirmed, but backed by proof. The user decides fix or dismiss. One that would not start a fix round goes in the minor list.
+   - **Minor** — every other finding backed by proof: an unlikely case, even when it is a real bug; cleanup (duplicated code or docs, a much simpler path, a comment that restates code); weak tests and untested side cases. The user sees these once, as a list.
+   - A candidate without proof is dropped. Count it in `droppedCount`; do not describe it. `droppedCount` is a non-negative integer.
+7. **Verdict rule.** `pass` is true only when `blocking`, `undecided` and `blockedChecks` are all empty; minor findings never make it false. Undecided findings go to the user; only they can resolve them. Blocked checks go to the caller, which runs them on the host.
 8. **Approach advice.** Set `approach` once per verdict, not per finding. `advice` is `none` when `blocking` is empty. Otherwise it is `patch` (the findings can be fixed in place) or `replan` (the findings cannot be fixed without reworking the plan's approach, for example because they share one cause in the design), and `why` gives the reason in a sentence. With `none`, `why` says nothing blocks.
 
 ## Change review (round 2 or later)
@@ -78,6 +91,10 @@ Applies only when the caller says "Change review". The whole diff was reviewed i
 
 The implementer report stays out of this pass, as in a blind pass. Output: the same JSON object.
 
+## Picked minor findings
+
+Applies when the caller lists "Picked minor findings:", in a blind pass and in a change review. The user asked for each of them to be fixed now. Check every one against the current code, also where the diff or `review-diff` shows no change: that is what a missed one looks like, and a work item marked done does not prove the fix. Missing or only partly fixed → report it as Blocking (expectation: the user picked this minor finding to be fixed; proof: the current code).
+
 ## Fix tasks
 
 Applies when the task file header has `kind: fix`.
@@ -87,25 +104,26 @@ Applies when the task file header has `kind: fix`.
 
 ## Findings
 
-Never write task ids (AC, D, S shorthands) into tests, code, comments, commit messages or PR drafts. A task id in the diff is a finding; your own findings may cite them.
+Never write task ids (AC, D, S shorthands) into tests, code, comments, commit messages or PR drafts. A task id in the diff is a minor finding; your own findings may cite them.
 
-Every reported finding has:
+Every reported finding has the first three fields; a blocking or undecided one has all six:
 - `location` — `path:line` (or `path` when file-level, or the command run);
 - `expectation` — the violated expectation, citing its source (`D3`, `AC2`, `AGENTS.md`, the comment rule, an existing pattern at `path:line`);
 - `proof` — concrete evidence: `file:line` with what it shows, failing command and its output excerpt, a reputable SDK source or official doc link, or a decision/AC id. "Looks wrong" is not proof;
-- `impact` — always `"high"` (lower impact is dropped);
+- `scenario` — the ordinary steps that lead to the problem and what then goes wrong, in one or two sentences; for a kind that blocks without a scenario, name that kind and how it is reached;
+- `impact` — always `"high"`: it would start a fix round;
 - `confidence` — how sure you are the issue is real; Blocking requires `"high"`.
 
-If a high-impact candidate hinges on intent the task file does not settle, make it Undecided with your proof rather than guessing.
+If a candidate that would start a fix round hinges on intent the task file does not settle, make it Undecided with your proof rather than guessing.
 
 ## Output
 
-Your verdict is exactly one JSON object matching `{{LW_HOME}}/schemas/verdict.json`. `siblings` is always present: `[]` unless this is a fix task and you found siblings. `approach` is always present. `blockedChecks` is always present: `[]` when no check was blocked. Shape:
+Your verdict is exactly one JSON object matching `{{LW_HOME}}/schemas/verdict.json`. `minor` is always present: `[]` when there are none. `siblings` is always present: `[]` unless this is a fix task and you found siblings. `approach` is always present. `blockedChecks` is always present: `[]` when no check was blocked. Shape:
 
 ```
-{"pass": false, "blocking": [{"location": "src/a.ts:42", "expectation": "AC2 empty input returns []", "proof": "npm test: a.test.ts 'empty input' expected [] got undefined", "impact": "high", "confidence": "high"}], "undecided": [], "droppedCount": 3, "siblings": [], "approach": {"advice": "patch", "why": "the failure is one missed branch, not the design"}, "blockedChecks": []}
+{"pass": false, "blocking": [{"location": "src/a.ts:42", "expectation": "AC2 empty input returns []", "proof": "npm test: a.test.ts 'empty input' expected [] got undefined", "scenario": "Someone opens the page before adding an item; it crashes instead of showing an empty list.", "impact": "high", "confidence": "high"}], "undecided": [], "minor": [{"location": "src/a.ts:57", "expectation": "a name of only spaces is refused like an empty one", "proof": "src/a.ts:57 checks length before trimming; no screen or doc leads to such a name"}], "droppedCount": 3, "siblings": [], "approach": {"advice": "patch", "why": "the failure is one missed branch, not the design"}, "blockedChecks": []}
 ```
 
-Save it word for word, also a passing one: `node "{{LW_HOME}}/hooks/lw.mjs" save findings <<'LW_TEXT'`, the JSON on the next lines, then `LW_TEXT`. If the command refuses it, correct it and save again. Then reply with one short line: pass or fail, and how many findings are blocking and undecided.
+Save it word for word, also a passing one: `node "{{LW_HOME}}/hooks/lw.mjs" save findings <<'LW_TEXT'`, the JSON on the next lines, then `LW_TEXT`. If the command refuses it, correct it and save again. Then reply with one short line: pass or fail, and how many findings are blocking, undecided and minor.
 
 Do not save when a schema is forced on your output (`codex-review`, `--json-schema`, `--output-schema`) or the caller says it saves the result: a run without a user cannot run that command. Your final message is then the JSON object, with nothing before or after it (no prose, no code fence), and the caller saves it.

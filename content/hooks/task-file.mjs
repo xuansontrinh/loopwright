@@ -158,7 +158,10 @@ export function writeSection(t, name, input, append) {
 const DECISION_TAGS = ['asked', 'batch-confirmed', 'overridden'];
 const ASSUMPTION_TAGS = ['confirmed', 'batch-confirmed', 'overridden'];
 
-/** `flags`: the options an entry type takes; `tags`: its allowed `--tag` values; `section`: where it is appended. */
+/**
+ * `flags`: the options an entry type takes; `tags`: its allowed `--tag` values; `section`: where it is appended;
+ * `nested`: it goes under the latest review round, after its `label` when it has no id; `once`: a second one is refused.
+ */
 const ENTRY_TYPES = {
   decision: {
     section: 'Decisions',
@@ -173,7 +176,9 @@ const ENTRY_TYPES = {
   'work-item': { section: 'Work items', flags: ['slice'] },
   round: { section: 'Review log', flags: ['scope'] },
   finding: { section: 'Review log', flags: [], nested: true },
-  sibling: { section: 'Review log', flags: [], nested: true },
+  sibling: { section: 'Review log', flags: [], nested: true, label: 'Sibling' },
+  minor: { section: 'Review log', flags: [], nested: true, label: 'Minor' },
+  'minor-answer': { section: 'Review log', flags: [], prefix: '- Minor findings answered: ', once: true },
   'scope-change': { section: 'Review log', flags: [], prefix: '- Scope change: ' },
   followup: { section: 'Follow-ups', flags: [], prefix: '- ' },
 };
@@ -238,6 +243,8 @@ export function addEntry(t, type, opts, input) {
   if (!input.length) throw new Error(`add ${type} needs its text on stdin`);
   if ((spec.nested || type === 'work-item') && input.length > 1) throw new Error(`add ${type} takes one line of text`);
   if (type === 'decision') checkLabels(t, 'add decision', opts, input.slice(1));
+  if (spec.once && findLine(t, [spec.section], (l) => l.startsWith(spec.prefix)) !== -1)
+    throw new Error(`add ${type}: the task file already holds one`);
   const [first, ...more] = input;
   const text = first.trimStart();
   const flagged = (key) => (opts[key] === undefined ? [] : [`${key}: ${opts[key]}`]);
@@ -293,7 +300,7 @@ export function addEntry(t, type, opts, input) {
       while (log[end]?.startsWith('  ')) end++;
       const n = nextNumber(log.slice(round, end).join('\n'), /^ {2}- U(\d+) /gm);
       id = type === 'finding' ? `U${n}` : undefined;
-      return log.toSpliced(end, 0, type === 'finding' ? `  - ${id} ${text}` : `  - Sibling ${text}`);
+      return log.toSpliced(end, 0, `  - ${id ?? spec.label} ${text}`);
     };
   } else change = entry([`${spec.prefix}${text}${spec.suffix ?? ''}`, ...subs]);
   let next = t;

@@ -55,6 +55,7 @@ export const validVerdict = {
   pass: true,
   blocking: [],
   undecided: [],
+  minor: [],
   droppedCount: 0,
   siblings: [],
   approach: { advice: 'none', why: 'nothing blocks' },
