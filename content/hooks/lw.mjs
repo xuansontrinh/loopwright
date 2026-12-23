@@ -87,6 +87,7 @@ const STAGES = ['plan', 'test', 'build', 'review', 'done'];
 const BRIEF_STAGES = { tester: 'test', implementer: 'build', reviewer: 'review' };
 const REVIEW_PASSES = ['blind', 'change', 'second'];
 const SAVED_KINDS = ['report', 'findings', 'note'];
+const APPROVAL_STAGES = ['build', 'review'];
 const NOTE_LIMIT = 1500;
 const VERDICT_SCHEMA = fileURLToPath(new URL('../schemas/verdict.json', import.meta.url));
 const cwd = process.cwd();
@@ -1097,7 +1098,8 @@ function requireWorkingBranch() {
 }
 
 /**
- * Re-locks and restarts that the history flags for the user's attention, and the ones an `accept-locks` took out.
+ * Re-locks and restarts that the history flags for the user's attention, and the ones an `accept-locks` or an
+ * approved edit took out.
  * Re-locking an existing lock after a build could launder an implementer's edit, and so could unlocking it; first-time locks in later slices are legitimate.
  * A reopen covers re-locks until the next Build starts, but only when the history reads
  * await-user, resume, reopen with nothing between (the pair the skills run around the user's answer
@@ -1145,6 +1147,13 @@ function lockFlags(history = []) {
     }
     if (e.event !== 'lock' && e.event !== 'unlock') continue;
     latest.set(e.detail, e.event);
+    if (e.approved) {
+      unaccept((a) => a.path === e.detail);
+      accepted.push({ path: e.detail, reason: e.approved });
+      // Marked as locked before a Build, so a later re-lock of the file without an approval is flagged.
+      seen.set(e.detail, true);
+      continue;
+    }
     if (seen.get(e.detail) === true) {
       if (reopenReason !== null) {
         if (!relockedAfterReopen.some((r) => r.path === e.detail))
@@ -1161,6 +1170,17 @@ function lockFlags(history = []) {
   const lastLockEvent = flagged.length ? Object.fromEntries(flagged.map((p) => [p, latest.get(p)])) : undefined;
   return { lockedAfterBuild, relockedAfterReopen, forcedRestartAfterBuild, accepted, lastLockEvent };
 }
+
+/** An approved edit of a locked test ends when the task moves to another stage. */
+function moveStage(state, name) {
+  if (name !== state.stage) for (const l of state.lockedTests ?? []) delete l.approved;
+  state.stage = name;
+}
+
+/** Outside stage test, only files with an approved edit are locked or unlocked. */
+const approvedEdit = (state, paths) =>
+  APPROVAL_STAGES.includes(state.stage) &&
+  paths.every((p) => state.lockedTests.some((l) => l.path === p && l.approved));
 
 const isAncestor = (a, b) => {
   try {
@@ -1346,7 +1366,9 @@ try {
         branch,
         // A forced restart keeps the audit trail and the lock records, so a locked test edited
         // during Build cannot be re-baselined unnoticed.
-        lockedTests: Array.isArray(prior?.lockedTests) ? prior.lockedTests : [],
+        lockedTests: Array.isArray(prior?.lockedTests)
+          ? prior.lockedTests.map(({ path, sha256 }) => ({ path, sha256 }))
+          : [],
         verdict: null,
         stopBlocks: 0,
         newEntries: prior?.task === task ? prior.newEntries : undefined,
@@ -1461,7 +1483,7 @@ try {
       refuseUnused(cmd, rest.slice(1));
       if (!STAGES.includes(name)) fail(`loopwright: invalid stage '${name ?? ''}' (one of ${STAGES.join(', ')})`);
       const { dir, id, state } = requireState();
-      state.stage = name;
+      moveStage(state, name);
       state.stopBlocks = 0;
       delete state.awaitingUser;
       if (name === 'build') delete state.newEntries;
@@ -1490,7 +1512,7 @@ try {
       // A go-back normally redoes the slice the task is leaving.
       const pick = currentSlice(text, taskHistory(state), state.stage);
       const back = named ?? (pick === WHOLE_BRANCH ? undefined : pick);
-      state.stage = target;
+      moveStage(state, target);
       state.stopBlocks = 0;
       delete state.awaitingUser;
       delete state.reviewed;
@@ -1517,17 +1539,20 @@ try {
     case 'lock': {
       if (rest.length === 0) fail('loopwright: usage: lock <paths...>');
       const { dir, id, state } = requireState();
-      if (state.stage !== 'test') fail('loopwright: tests can only be locked in stage test');
-      for (const p of rest) {
+      // Once per file: a second entry would drop the approval and flag the re-lock.
+      const files = new Map(rest.map((p) => [repoRelative(cwd, p), p]));
+      if (state.stage !== 'test' && !approvedEdit(state, [...files.keys()]))
+        fail('loopwright: tests can only be locked in stage test, or after approve-edit in build or review');
+      for (const [rel, p] of files) {
         const abs = isAbsolute(p) ? p : resolve(cwd, p);
         if (!existsSync(abs)) fail(`loopwright: cannot lock missing file ${p}`);
-        const rel = repoRelative(cwd, p);
         if (rel.startsWith('..')) fail(`loopwright: path outside worktree: ${p}`);
         const entry = { path: rel, sha256: sha256File(abs) };
         const i = state.lockedTests.findIndex((l) => l.path === rel);
+        const approval = state.lockedTests[i]?.approved;
         if (i === -1) state.lockedTests.push(entry);
         else state.lockedTests[i] = entry;
-        note(state, 'lock', rel);
+        note(state, 'lock', rel, approval && { approved: approval });
       }
       writeState(dir, id, state);
       out(state.lockedTests);
@@ -1537,12 +1562,39 @@ try {
       // For a locked file the tester deleted on purpose: the lock would report it missing for good.
       if (rest.length === 0) fail('loopwright: usage: unlock <paths...>');
       const { dir, id, state } = requireState();
-      if (state.stage !== 'test') fail('loopwright: unlock only works in stage test');
       const paths = rest.map((p) => repoRelative(cwd, p));
+      if (state.stage !== 'test' && !approvedEdit(state, paths))
+        fail('loopwright: unlock only works in stage test, or after approve-edit in build or review');
       const notLocked = paths.filter((p) => !state.lockedTests.some((l) => l.path === p));
       if (notLocked.length) fail(`loopwright: unlock: not locked: ${notLocked.join(', ')}`);
+      for (const p of paths) {
+        const approval = state.lockedTests.find((l) => l.path === p).approved;
+        note(state, 'unlock', p, approval && { approved: approval });
+      }
       state.lockedTests = state.lockedTests.filter((l) => !paths.includes(l.path));
-      for (const p of paths) note(state, 'unlock', p);
+      writeState(dir, id, state);
+      out(state.lockedTests);
+      break;
+    }
+    case 'approve-edit': {
+      // The user's choice after the warning in prompts/user-overrides.md.
+      const usage = 'loopwright: usage: approve-edit <path> --reason "<text>"';
+      const reason = flag(rest, '--reason')?.trim();
+      refuseUnused(cmd, rest.slice(1));
+      if (!rest[0]) fail(usage);
+      if (!reason) fail(`loopwright: approve-edit requires --reason <text>\n${usage}`);
+      const { dir, id, state } = requireState();
+      if (!APPROVAL_STAGES.includes(state.stage)) fail('loopwright: approve-edit only works in stage build or review');
+      // The order the skills keep around a question to the user; it cannot show that the answer was a yes.
+      const [asked, answered] = (state.history ?? []).slice(-2);
+      if (asked?.event !== 'await-user' || answered?.event !== 'resume')
+        fail("loopwright: approve-edit goes directly after await-user, the user's yes and resume");
+      const rel = repoRelative(cwd, rest[0]);
+      const lock = state.lockedTests.find((l) => l.path === rel);
+      if (!lock) fail(`loopwright: approve-edit: ${rest[0]} is not a locked test`);
+      lock.approved = reason;
+      note(state, 'approve-edit', rel);
+      state.history.at(-1).reason = reason;
       writeState(dir, id, state);
       out(state.lockedTests);
       break;
@@ -1628,9 +1680,11 @@ try {
       const prepare = rest.includes('--prepare');
       // The user's choice after the warning in prompts/blocked-branch.md.
       const onBlocked = rest.includes('--on-blocked-branch');
+      // The user's choice after the warning in prompts/user-overrides.md; --prepare runs no hook.
+      const skipHooks = !prepare && rest.includes('--skip-hooks');
       refuseUnused(
         cmd,
-        rest.filter((a) => a !== '--prepare' && a !== '--on-blocked-branch'),
+        rest.filter((a) => a !== '--prepare' && a !== '--on-blocked-branch' && !(skipHooks && a === '--skip-hooks')),
       );
       if (!onBlocked) requireWorkingBranch();
       const names = (args, env) => gitOut(['-c', 'core.quotePath=false', 'diff', '--name-only', ...args], env);
@@ -1655,7 +1709,10 @@ try {
         fail('loopwright: commit has nothing in the index to commit; run commit --prepare first');
       const { dir, id, state } = requireState();
       const before = flatTrees(cwd, [null]).trees[0];
-      const r = spawnSync('git', ['commit', '-F', '-'], { cwd, encoding: 'utf8', input: message });
+      // --no-verify skips the pre-commit and commit-msg hooks and leaves signing on:
+      // https://git-scm.com/docs/git-commit#Documentation/git-commit.txt---no-verify
+      const commitArgs = ['commit', ...(skipHooks ? ['--no-verify'] : []), '-F', '-'];
+      const r = spawnSync('git', commitArgs, { cwd, encoding: 'utf8', input: message });
       if (r.status !== 0) fail(`loopwright: git commit failed\n${r.stdout}${r.stderr}`.trimEnd());
       // A hook that rewrote a file changed content after the review, so the files it touched are named.
       const after = flatTrees(cwd, [null]);
@@ -1664,7 +1721,7 @@ try {
       // Kept by full id so that, once pushed, these are never taken for pulled commits.
       (state.madeCommits ??= []).push(head);
       const commit = head.slice(0, 7);
-      note(state, 'commit', commit);
+      note(state, 'commit', commit, skipHooks ? { skippedHooks: true } : undefined);
       writeState(dir, id, state);
       process.stdout.write(`committed ${commit}\n`);
       if (rewritten) process.stdout.write(`hooks rewrote files after the review:\n${rewritten}\n`);
@@ -2265,7 +2322,7 @@ try {
     }
     default: {
       const usage =
-        'loopwright: usage: lw.mjs <dir|start|set|add|mark|edit|section|stage|reopen|lock|unlock|check-locks|accept-locks|keep-base|fingerprint|codex-review|save|saved|context|show|commit|branch|verdict|review-diff|await-user|resume|park|explore|status|config|brief|tasks|adopt|worktree|carry|effort|done>';
+        'loopwright: usage: lw.mjs <dir|start|set|add|mark|edit|section|stage|reopen|lock|unlock|approve-edit|check-locks|accept-locks|keep-base|fingerprint|codex-review|save|saved|context|show|commit|branch|verdict|review-diff|await-user|resume|park|explore|status|config|brief|tasks|adopt|worktree|carry|effort|done>';
       if (cmd === '--help' || cmd === '-h') {
         refuseUnused(cmd, rest);
         process.stdout.write(usage + '\n');

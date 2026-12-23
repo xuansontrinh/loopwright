@@ -12,6 +12,8 @@ Before your first message to the user, read `{{LW_HOME}}/prompts/user-messages.m
 
 When the user asks for a push, a PR or anything else that writes to the remote, at any point, follow `{{LW_HOME}}/prompts/remote-operations.md`.
 
+When the user insists on something a loopwright rule refuses, at any point, follow `{{LW_HOME}}/prompts/user-overrides.md`.
+
 1. Run every loopwright command from the worktree root: `cd -P "./$(git rev-parse --show-cdup)"`.
 2. Run the brief call for your tool:
    - on Claude Code: `node "{{LW_HOME}}/hooks/lw.mjs" brief reviewer --tool claude`
@@ -106,7 +108,7 @@ At the final pass, settle the minor findings (Outcome) first. The user picked so
   - Approved → run `node "{{LW_HOME}}/hooks/lw.mjs" commit <<'LW_COMMIT'` with the message on the next lines, then `LW_COMMIT`. It commits exactly what is in git's index and pushes nothing; approving the commit approves nothing else. Tell the user the commit id it prints.
   - Declined → nothing is committed; the files stay in git's index and the next commit includes them.
   - `commit --prepare` or `commit` refuses because the branch is blocked → follow `{{LW_HOME}}/prompts/blocked-branch.md`.
-  - It fails (a git hook or signing rejected the commit) → show git's error and run `await-user "commit failed"`, then ask: retry, skip (the changes stay added and the task goes on) or commit it yourself; run `resume` after the answer. Never skip hooks.
+  - It fails (a git hook or signing rejected the commit) → show git's error and run `await-user "commit failed"`, then ask: retry, skip (the changes stay added and the task goes on) or commit it yourself; run `resume` after the answer. Never skip hooks on your own. Only when the user asks for it, warn as `{{LW_HOME}}/prompts/user-overrides.md` says, and after the yes make that one commit with `commit --skip-hooks`, the message on stdin as before.
   - The output names files a hook rewrote → tell the user which, and since their content changed after the review, Review runs again for this scope (the verdict is stale) before its slices are marked `[passed]`.
 - Large, after marking the slices `[passed]`, and after a passing whole-branch review: follow "Fresh session offer" in `loopwright-flow` (read its SKILL.md if it is not in this conversation), which asks whether to continue here or in a fresh session. The next stage it moves the task to: `node "{{LW_HOME}}/hooks/lw.mjs" stage build` when a `[tested]` slice remains, else `node "{{LW_HOME}}/hooks/lw.mjs" stage test` when a `[todo]` slice remains, else `stage review` for the whole-branch review, and after that one `stage done` when no minor finding was picked, `stage test` when any picked finding is inside a locked test, or `stage build` when the user picked only others. This keeps a new session from resuming in Review with no slice in scope.
 - Any code edit after a pass makes the verdict stale; review again.

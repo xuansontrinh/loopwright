@@ -4,11 +4,13 @@ description: Use to fix a bug from a description, issue text or log path. Runs t
 ---
 # loopwright fix
 
-Entry for bug fixes. It reuses Plan, Test, Build, Review and Done with `kind: fix`; it is not a separate pipeline. The point: a separate tester locks a test that reproduces the reported bug, and the implementer fixes the root cause without being able to change that test. No repro, no fix.
+Entry for bug fixes. It reuses Plan, Test, Build, Review and Done with `kind: fix`; it is not a separate pipeline. The point: a separate tester locks a test that reproduces the reported bug, and the implementer fixes the root cause without being able to change that test. No repro, no fix, unless the user insists after a warning.
 
 ## Setup
 
 Before your first message to the user, read `{{LW_HOME}}/prompts/user-messages.md` and `{{LW_HOME}}/prompts/glossary.md` unless you already read them in this conversation, and write every message to the user by them, using one term for each idea.
+
+When the user insists on something a loopwright rule refuses, at any point, follow `{{LW_HOME}}/prompts/user-overrides.md`.
 
 1. Run every loopwright command from the worktree root: `cd -P "./$(git rev-parse --show-cdup)"`.
 2. `node "{{LW_HOME}}/hooks/lw.mjs" dir` prints the `.loopwright` directory (`<lw>` below). `null` inside a git repo → no task has started here yet; `lw.mjs start` creates `.loopwright/`, so continue with a new task. Not a git repo → tell the user loopwright must run inside a git repo, stop.
@@ -41,4 +43,4 @@ First step, before any question or message: if `node "{{LW_HOME}}/hooks/lw.mjs" 
 ## Rules
 
 - Do not edit code in this skill; the stages do the work. When a stage says to spawn the `loopwright-<role>` subagent, spawn the subagent and wait for its result; never do its work in this thread.
-- Never offer to continue without a locked repro test.
+- Never offer to continue without a locked repro test. When the user insists on a fix without one, follow the bullet on it in `loopwright-test`.

@@ -41,12 +41,12 @@ function ownerTop(abs) {
   }
 }
 
-/** Locked test paths of the task building in the worktree at top; empty unless it is in build. */
+/** Locked test paths, without an approved edit, of the task building in the worktree at top; empty unless it is in build. */
 function lockedTests(top) {
   const dir = loopwrightDir(top);
   const state = dir && readState(dir, worktreeId(top));
   if (!state || state.stage !== 'build' || !Array.isArray(state.lockedTests)) return new Set();
-  return new Set(state.lockedTests.map((l) => l.path));
+  return new Set(state.lockedTests.filter((l) => !l.approved).map((l) => l.path));
 }
 
 exitIfHooksOff();
