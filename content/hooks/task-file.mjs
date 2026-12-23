@@ -224,6 +224,7 @@ export function refuseTypedLabel(who, text) {
 }
 
 const SCOPE_CHANGE = '- Scope change:';
+export const MINOR_ANSWER = '- Minor findings answered: ';
 
 /**
  * Record a go-back to `target` as one line in the Review log. A scope-change line added just before it is the same
@@ -272,7 +273,7 @@ const ENTRY_TYPES = {
   finding: { section: 'Review log', flags: [], nested: true },
   sibling: { section: 'Review log', flags: [], nested: true, label: 'Sibling' },
   minor: { section: 'Review log', flags: [], nested: true, label: 'Minor' },
-  'minor-answer': { section: 'Review log', flags: [], prefix: '- Minor findings answered: ', once: true },
+  'minor-answer': { section: 'Review log', flags: [], prefix: MINOR_ANSWER, once: true },
   'scope-change': { section: 'Review log', flags: [], prefix: `${SCOPE_CHANGE} ` },
   followup: { section: 'Follow-ups', flags: ORIGIN_FLAGS, prefix: '- ' },
 };
@@ -449,7 +450,9 @@ export function addEntry(t, type, opts, input) {
     const slice = opts.slice ?? (opts.replaces && sliceOf(t, opts.replaces));
     if (sliced !== (slice !== undefined))
       throw new Error(
-        sliced ? 'add work-item: this task has slices, so it needs --slice S<n>' : `add work-item: no slice '${slice}'`,
+        sliced
+          ? 'add work-item: this task has slices, so it needs --slice S<n> or --slice whole'
+          : `add work-item: no slice '${slice}'`,
       );
     section = sliced ? 'Slices' : spec.section;
     change = (lines) =>

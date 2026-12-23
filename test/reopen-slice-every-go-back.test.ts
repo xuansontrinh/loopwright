@@ -19,10 +19,10 @@ describe('every go-back instruction in the skills names the slices it redoes', (
     expect(goBackCalls.length).toBeGreaterThanOrEqual(8);
   });
 
-  it('every reopen call passes --slice listing exactly the slices the go-back redoes', () => {
+  it('every reopen call passes --slice listing exactly the slices the go-back redoes, except for picked minor findings', () => {
     const without = goBackCalls
       .filter(({ call }) => !(/--slice S<n>/.test(call) && call.includes('exactly the slices the go-back redoes')))
-      .map(({ where }) => where);
-    expect(without).toEqual([]);
+      .map(({ call }) => call);
+    expect(without).toEqual([expect.stringContaining('without `--slice`: the minor fixes are whole-branch work')]);
   });
 });
