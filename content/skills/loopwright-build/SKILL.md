@@ -15,7 +15,7 @@ Before your first message to the user, read `{{LW_HOME}}/prompts/user-messages.m
 3. `task: null` → "no active task": point the user to `/loopwright-plan` or `/loopwright-flow`, stop.
 4. Run `node "{{LW_HOME}}/hooks/lw.mjs" context main`, the starting context: its `Settings` part holds `kind`, `tier`, `plan` and `checks`. Do not read the whole task file (`show <id>…` prints a left-out item).
    - A fix round: `fixRound` is true in `brief`, so the last review of `slice` failed and the task has not gone back to Plan or Test since. After a go-back this is no fix round, even when `saved findings` still prints the earlier findings.
-   - Minor findings the user picked in Review: the last review passed, and the open work items say what to fix (Review added one work item per picked finding). `fixRound` is not set, but skip steps 5 and 6 as on a fix round, and add no work items for them.
+   - Minor findings the user picked in Review: the last review passed, and the open work items say what to fix (Review added one work item per picked finding outside locked tests; the tester already handled those inside a locked test). `fixRound` is not set, but skip steps 5 and 6 as on a fix round, and add no work items for them.
    - Its next step says the implementer's report is saved → an earlier session ended before dealing with that report: go straight to step 3 of Steps. `stage build` or a new implementer run would set that report aside.
    - Header not `plan: confirmed` → stop; the plan is not confirmed yet, point the user to `/loopwright-plan`.
    - `standard` or `large` with no `lockedTests` (or, large, a slice in `slice` is still `[todo]`) → run `/loopwright-test` first.

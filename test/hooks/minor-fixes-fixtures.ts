@@ -1,5 +1,6 @@
 import { write } from './lw-write-helpers.js';
-import type { trailSession } from './progress-trail-fixtures.js';
+import { largeSession, trailSession } from './progress-trail-fixtures.js';
+import { passSlice } from './reopen-slice-fixtures.js';
 import { progressOf } from './task-file-fixtures.js';
 
 type Session = ReturnType<typeof trailSession>;
@@ -19,4 +20,21 @@ export function answerMinor(s: Session, answer: string) {
   s.lw('await-user', 'minor findings');
   s.lw('resume');
   return progressOf(write(s.repo, ['add', 'minor-answer'], answer));
+}
+
+/** A large task with every slice passed, before the whole-branch review. */
+export function passedSlices() {
+  const s = largeSession();
+  passSlice(s, 1);
+  passSlice(s, 2);
+  return s;
+}
+
+/** A task brought to its final review: the task review without slices, the whole-branch review on a large task. */
+export function finalReview(large: boolean, result: 'pass' | 'fail') {
+  const s = large ? passedSlices() : trailSession();
+  if (!large) s.lw('stage', 'build');
+  const scope = large ? ('whole' as const) : undefined;
+  reviewRound(s, result, 1, scope);
+  return { ...s, scope };
 }

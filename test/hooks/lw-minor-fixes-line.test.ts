@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { ONE_PICKED, answerMinor, reviewRound } from './minor-fixes-fixtures.js';
-import { HARD_BREAK, largeSession, nowOf, sliceLine, trailSession } from './progress-trail-fixtures.js';
-import { passSlice } from './reopen-slice-fixtures.js';
+import { ONE_PICKED, answerMinor, passedSlices, reviewRound } from './minor-fixes-fixtures.js';
+import { HARD_BREAK, nowOf, sliceLine, trailSession } from './progress-trail-fixtures.js';
 
 const trailOf = (progress: string[]) =>
   progress.filter((l) => l && !l.includes('Now:')).map((l) => l.replace(HARD_BREAK, ''));
@@ -11,13 +10,6 @@ const UP_TO_THE_SLICES = [
   '🧩 **slice 1:** Test ✅ → Build ✅ → Review ✅',
   '🧩 **slice 2:** Test ✅ → Build ✅ → Review ✅',
 ];
-
-function passedSlices() {
-  const s = largeSession();
-  passSlice(s, 1);
-  passSlice(s, 2);
-  return s;
-}
 
 function pickedOnLargeTask(wholeBranch: 'at once' | 'after a fix round' = 'at once') {
   const s = passedSlices();
