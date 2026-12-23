@@ -4,25 +4,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { readRepoFile } from './helpers.js';
+import { stepScript } from './workflow-step-script.js';
 
 const PUBLISH = readRepoFile('.github/workflows/publish.yml');
-
-/** The `run: |` script of the step named `name`. */
-function stepScript(name: string): string {
-  const lines = PUBLISH.split('\n');
-  const start = lines.findIndex((l) => l.trim() === `- name: ${name}`);
-  if (start < 0) throw new Error(`step not found: ${name}`);
-  const runIdx = lines.findIndex((l, i) => i > start && /^\s+run: \|\s*$/.test(l));
-  if (runIdx < 0) throw new Error(`no run script in step: ${name}`);
-  const indent = /^(\s*)/.exec(lines[runIdx + 1]!)![1]!.length;
-  const body: string[] = [];
-  for (let i = runIdx + 1; i < lines.length; i++) {
-    const l = lines[i]!;
-    if (l.trim() !== '' && !(/^(\s*)/.exec(l)![1]!.length >= indent)) break;
-    body.push(l.slice(indent));
-  }
-  return body.join('\n');
-}
 
 const git = (cwd: string, ...args: string[]) =>
   execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
@@ -75,7 +59,7 @@ function setup(): Setup {
 function runDetect(s: Setup) {
   const out = join(s.work, '..', 'gh-output');
   writeFileSync(out, '');
-  const r = spawnSync('bash', ['-e', '-c', stepScript('Detect unreleased version')], {
+  const r = spawnSync('bash', ['-e', '-c', stepScript(PUBLISH, 'Detect unreleased version')], {
     cwd: s.work,
     encoding: 'utf8',
     env: { ...process.env, PATH: `${s.stubs}:${process.env.PATH}`, SHA: s.sha, GITHUB_OUTPUT: out, GH_TOKEN: 'x' },
@@ -85,7 +69,7 @@ function runDetect(s: Setup) {
 
 describe('publish.yml tag guard', () => {
   it('references git ls-remote and the peeled tag in the detect step', () => {
-    const script = stepScript('Detect unreleased version');
+    const script = stepScript(PUBLISH, 'Detect unreleased version');
     expect(script).toContain('ls-remote');
     expect(script).toContain('^{}');
   });
