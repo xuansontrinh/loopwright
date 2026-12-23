@@ -97,6 +97,11 @@ function opening(role, task, state, slice, next) {
     );
   else if (wait) lines.push(`Waiting on the user: ${wait} — do not proceed until they answer; then run lw.mjs resume.`);
   else lines.push(state.stage === 'build' && next === 'review' ? REPORT_SAVED : (NEXT[next] ?? NEXT.plan));
+  const approved = (state.lockedTests ?? []).filter((l) => l.approved).map((l) => l.path);
+  if (approved.length)
+    lines.push(
+      `The user approved an edit of ${approved.join(', ')}: finish it, then lock the file again (lw.mjs lock <path>, or unlock <path> for a deleted test).`,
+    );
   // Compaction can also come in the middle of the intake, which must not turn to this task.
   if (intake)
     lines.push(

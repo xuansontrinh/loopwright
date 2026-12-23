@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { git, makeRepo, runLw } from './helpers.js';
 
@@ -29,3 +29,12 @@ export const indexFiles = (repo: string) => git(repo, ['diff', '--cached', '--na
 export function writeConfig(repo: string, config: object): void {
   writeFileSync(join(repo, '.loopwright', 'config.json'), JSON.stringify(config));
 }
+
+export function installHook(repo: string, script: string, name = 'pre-commit'): void {
+  const hook = join(repo, '.git', 'hooks', name);
+  writeFileSync(hook, `#!/bin/sh\n${script}\n`);
+  chmodSync(hook, 0o755);
+}
+
+export const history = (repo: string) =>
+  JSON.parse(runLw(repo, ['status', '--history']).stdout).history as { event: string }[];

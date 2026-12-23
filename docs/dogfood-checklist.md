@@ -22,6 +22,7 @@ For each run, check:
 - [ ] Tier, two-pass and fix-round cap are proposed and need your confirmation before any test or code is written
 - [ ] Standard/large, and every fix: acceptance tests are written first, fail for the right reason, and are locked (`node .agents/loopwright/hooks/lw.mjs status` lists them)
 - [ ] During Build, editing a locked test file through the agent's edit tools is blocked by the guard
+- [ ] Override: insist on something a rule refuses (an edit of a locked test in Build; skipping the git hooks after a rejected commit): you get one warning with what could go wrong and a safer way, and after your yes the agent does it (`approve-edit` and a re-lock; `commit --skip-hooks`), records a decision and names it in the PR draft. It never suggests this unasked
 - [ ] Ending a turn in Build/Review without a passing verdict is blocked by the stop gate (and lets go after 3 blocks, with a warning)
 - [ ] Review output matches `content/schemas/verdict.json`; only proven findings appear; undecided findings are put to you
 - [ ] Minor review findings (unlikely cases, cleanup, weak tests) start no fix round; after the last review passes you see them all in one list and pick which to fix. The picked ones get one review of the changed lines (if one is inside a locked test, the task goes back to Test first and gets a full review), the rest show up as follow-ups in the PR draft, and you are not asked a second time
@@ -54,7 +55,7 @@ Run `/loopwright-fix` once on a real bug in the scratch repo, with a description
 - [ ] A small fix still runs Test: the repro test is written by the tester, fails with the reported error or wrong output (not merely fails), and is locked before any code changes
 - [ ] The reported symptom and the repro failure excerpt are compared; a different error or wrong output sends the tester back
 - [ ] Build starts its report with `Root cause: <file:line>`, and the fix changes that code rather than catching the error or special-casing the repro input
-- [ ] No-repro gate: on a bug the tester cannot reproduce, you are offered more evidence or a faulty-unit search, and Build never starts without a locked repro test
+- [ ] No-repro gate: on a bug the tester cannot reproduce, you are offered more evidence or a faulty-unit search, and Build does not start without a locked repro test unless you insist: then one warning, your yes, and the PR draft says no test reproduced the bug
 - [ ] At a Done question, saying something needs fixing offers going back to Plan or Test (or staying in Done); choosing Test runs `await-user`, `resume`, `reopen test` in a row, so the re-locks show as `relockedAfterReopen` and not as unapproved
 - [ ] Sibling gate: if Review finds the same defect pattern elsewhere, you are asked once at the final pass (after the whole-branch review for large) to include the siblings or list them as follow-ups; "include" reopens Plan with one repro criterion per sibling
 - [ ] The PR draft states the root cause in one line, names the repro test(s) with "failed before, passes after", and lists the follow-ups

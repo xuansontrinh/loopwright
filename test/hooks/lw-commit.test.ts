@@ -1,8 +1,8 @@
-import { chmodSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { changeFiles, indexFiles, MESSAGE, taskRepoOn } from './commit-branch-helpers.js';
+import { changeFiles, history, indexFiles, installHook, MESSAGE, taskRepoOn } from './commit-branch-helpers.js';
 import { git, runLw } from './helpers.js';
 
 const taskRepo = () => taskRepoOn('work');
@@ -12,15 +12,7 @@ function changeFilesWithNew(repo: string): void {
   writeFileSync(join(repo, 'new.txt'), 'new\n');
 }
 
-const history = (repo: string) =>
-  JSON.parse(runLw(repo, ['status', '--history']).stdout).history as { event: string }[];
 const commitEvents = (repo: string) => history(repo).filter((e) => e.event === 'commit');
-
-function installHook(repo: string, script: string): void {
-  const hook = join(repo, '.git', 'hooks', 'pre-commit');
-  writeFileSync(hook, `#!/bin/sh\n${script}\n`);
-  chmodSync(hook, 0o755);
-}
 
 describe('lw.mjs commit --prepare', () => {
   it('adds changed and new files to the index, lists them and makes no commit', () => {

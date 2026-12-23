@@ -12,6 +12,8 @@ Before your first message to the user, read `{{LW_HOME}}/prompts/user-messages.m
 
 When the user asks for a push, a PR or anything else that writes to the remote, at any point, follow `{{LW_HOME}}/prompts/remote-operations.md`. This also holds after the task is closed.
 
+When the user insists on something a loopwright rule refuses, at any point, follow `{{LW_HOME}}/prompts/user-overrides.md`.
+
 1. Run every loopwright command from the worktree root: `cd -P "./$(git rev-parse --show-cdup)"`.
 2. `node "{{LW_HOME}}/hooks/lw.mjs" brief` → `dir` (`<lw>`), `task`, `verdict`, `config.docsDir` (the main checkout's config; default `docs/agents`). `dir` `null` inside a git repo → no task has started here yet; `lw.mjs start` creates `.loopwright/` with the first task, so continue and `task: null` reports "no active task". Not a git repo → tell the user loopwright must run inside a git repo, stop.
 3. `task: null` → "no active task": stop. Then run `node "{{LW_HOME}}/hooks/lw.mjs" context main`, the starting context (goal, settings, decisions, what was left out), instead of reading the whole task file, and `node "{{LW_HOME}}/hooks/lw.mjs" fingerprint`.
@@ -41,9 +43,10 @@ In a linked worktree, its `status: proposed` stubs are deleted along with the wo
 Never write task ids (AC, D, S shorthands) into tests, code, comments, commit messages or PR drafts. Describe decisions in words.
 
 Draft both by `{{LW_HOME}}/prompts/commit-and-pr.md` and show them to the user. Do not list the diff file by file. Run `node "{{LW_HOME}}/hooks/lw.mjs" check-locks`. Sections built from the task record appear only when it has content:
-- Locked tests changed after a reopen: when `relockedAfterReopen` is non-empty, list each with its reason; when `accepted` is non-empty, list each accepted re-lock or restart with its reason there too.
+- Locked tests changed after a reopen or an approved edit: when `relockedAfterReopen` is non-empty, list each with its reason; when `accepted` is non-empty, list each accepted re-lock or restart with its reason there too.
 - `## Follow-ups`: the parked stubs by title and any follow-ups in the task file, minor review findings the user did not pick included (still no task paths or ids).
-- Fix tasks (`kind: fix`): the root cause in one line (from `## Root cause`) and the repro test name(s) with "failed before, passes after", and the follow-ups from `## Follow-ups`.
+- Fix tasks (`kind: fix`): the root cause in one line (from `## Root cause`) and the repro test name(s) with "failed before, passes after", and the follow-ups from `## Follow-ups`. When the user went on without a repro test, or with one that never ran, say that no test reproduced the bug.
+- Overruled rules: each decision where the user overruled a loopwright rule after a warning (skipped git hooks, an approved test edit, …), in plain words. One made at the commit below is added to the draft then.
 
 ## Going back
 
@@ -59,7 +62,7 @@ Offer a local commit with the message drafted in step 3, in every tier. In a lar
 - Approved → run `node "{{LW_HOME}}/hooks/lw.mjs" commit <<'LW_COMMIT'` with the message on the next lines, then `LW_COMMIT`. It commits exactly what is in git's index and pushes nothing; approving the commit approves nothing else. Tell the user the commit id it prints.
 - Declined → nothing is committed; the files stay in git's index.
 - `commit --prepare` or `commit` refuses because the branch is blocked → follow `{{LW_HOME}}/prompts/blocked-branch.md`.
-- It fails (a git hook or signing rejected the commit) → show git's error and run `await-user "commit failed"`, then ask: retry, skip (the changes stay added and the task goes on) or commit it yourself; run `resume` after the answer. Never skip hooks.
+- It fails (a git hook or signing rejected the commit) → show git's error and run `await-user "commit failed"`, then ask: retry, skip (the changes stay added and the task goes on) or commit it yourself; run `resume` after the answer. Never skip hooks on your own. Only when the user asks for it, warn as `{{LW_HOME}}/prompts/user-overrides.md` says, and after the yes make that one commit with `commit --skip-hooks`, the message on stdin as before.
 - The output names files a hook rewrote → tell the user which; their content changed after the review, so Review runs again (run `/loopwright-review`) before Close, then come back here.
 
 ## 5. Close

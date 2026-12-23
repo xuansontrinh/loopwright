@@ -23,8 +23,8 @@ describe('a blocked test that cannot run on the host', () => {
       'Go on without it → lock the file yourself, record the choice with `add decision --tag asked --from Tester`, and tell the user these tests were never seen to fail.',
     ],
     [
-      "a fix's repro test never goes on without a run",
-      "A fix's `[repro]` test never goes on without a run: the second option there is to stop the task",
+      "a fix's repro test goes on without a run only when the user insists",
+      "For a fix's `[repro]` test the second option there is to stop the task, as in (c) below: it goes on without a run only when the user insists",
     ],
     [
       'the later checks do not raise it again',

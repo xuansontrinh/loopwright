@@ -12,6 +12,8 @@ Before your first message to the user, read `{{LW_HOME}}/prompts/user-messages.m
 
 When the user asks for a push, a PR or anything else that writes to the remote, at any point, follow `{{LW_HOME}}/prompts/remote-operations.md`.
 
+When the user insists on something a loopwright rule refuses, at any point, follow `{{LW_HOME}}/prompts/user-overrides.md`.
+
 1. Run every loopwright command from the worktree root: `cd -P "./$(git rev-parse --show-cdup)"`.
 2. `node "{{LW_HOME}}/hooks/lw.mjs" brief implementer` → `dir` (`<lw>`), `task` (relative to `<lw>`), `stage`, `lockedTests`, `slice`, `fixRound`, `effort`. `dir` `null` inside a git repo → no task has started here yet; `lw.mjs start` creates `.loopwright/` with the first task, so continue and `task: null` reports "no active task". Not a git repo → tell the user loopwright must run inside a git repo, stop.
 3. `task: null` → "no active task": point the user to `/loopwright-plan` or `/loopwright-flow`, stop.
@@ -20,8 +22,8 @@ When the user asks for a push, a PR or anything else that writes to the remote, 
    - Minor findings the user picked in Review: the last review passed, and the open work items say what to fix (Review added one work item per picked finding outside locked tests; the tester already handled those inside a locked test). `fixRound` is not set, but skip steps 5 and 6 as on a fix round, and add no work items for them.
    - Its next step says the implementer's report is saved → an earlier session ended before dealing with that report: go straight to step 3 of Steps. `stage build` or a new implementer run would set that report aside.
    - Header not `plan: confirmed` → stop; the plan is not confirmed yet, point the user to `/loopwright-plan`.
-   - `standard` or `large` with no `lockedTests` (or, large, a slice in `slice` is still `[todo]`) → run `/loopwright-test` first.
-   - `kind: fix` with no `lockedTests`, at any tier including small → run `/loopwright-test` first; a fix is never built without a locked repro test.
+   - `standard` or `large` with no `lockedTests` (or, large, a slice in `slice` is still `[todo]`) → run `/loopwright-test` first; locks missing because of a decision to go on without a repro test do not count.
+   - `kind: fix` with no `lockedTests`, at any tier including small, and no `asked` decision that the user insists on going on without a repro test → run `/loopwright-test` first; without that decision a fix is never built without a locked repro test.
    - `large` → the current slice is `slice` (one or several `S<n>` ids); build only those. `whole branch` → this is whole-branch work (a fix round of the whole-branch review, picked minor findings, or a go-back that stays on the whole branch); no slice limit.
 5. Moved branch. Skip this on a fix round. `headMoved` in `brief` (new commits since the base commit, at least one already on the upstream branch that the state tool did not commit, and not answered yet for this HEAD) → run `node "{{LW_HOME}}/hooks/lw.mjs" await-user "branch moved"`, list the commits to the user and ask one question: are they pulled commits (leave them out of the review) or this task's own commits (keep them in)? After the answer run `node "{{LW_HOME}}/hooks/lw.mjs" resume` and record it with `node "{{LW_HOME}}/hooks/lw.mjs" add decision --tag asked <<'LW_TEXT'`, the decision on the next line, then `LW_TEXT`, labeled as `{{LW_HOME}}/prompts/decision-labels.md` says.
    - `headMoved.keptEarlier` → an earlier answer kept commits in the review, so the branch holds both kinds whatever the answer: list only the new commits, and a 'pulled' answer takes the keep-base path below, with the both-kinds notice.
@@ -39,6 +41,7 @@ When the user asks for a push, a PR or anything else that writes to the remote, 
    - the absolute task file path (`<lw>/<task>`);
    - large tier with slices in `slice`: "Implement slice S<n> only.", naming every slice id of `slice` (`S2,S3` → "Implement slices S2 and S3 only.");
    - small feature (no locked tests): "This task has no locked acceptance tests. Write tests covering each acceptance criterion (AC…) as part of your change.";
+   - a fix the user went on with without a repro test (an `asked` decision says so): "No test reproduced the bug. Add tests for the changed code where you can.";
    - fix round, or minor findings the user picked: the ids of the work items added for them before this spawn. On a fix round the findings to fix are in the implementer's starting context, so the prompt does not repeat them.
    Never paste chat history, your own summary of the decisions, or design ideas; the implementer reads them in its starting context.
    The implementer marks each work item done as it finishes it (`node "{{LW_HOME}}/hooks/lw.mjs" mark W<n> done`) and may add, split, reword or move work items itself; its report's Work items part lists those changes. Skipping a work item, or doing work the plan rules out, is a Deviation, handled in step 4.
@@ -52,5 +55,5 @@ When the user asks for a push, a PR or anything else that writes to the remote, 
 ## Rules
 
 - Never write task ids (AC, D, S shorthands) into tests, code, comments, commit messages or PR drafts.
-- Never edit locked tests or ask the implementer to. A locked test that looks wrong goes to the user.
+- Never edit locked tests unless the user asks for that edit, and never ask the implementer to. A locked test that looks wrong goes to the user. When the user asks for an edit in Build or Review, follow `{{LW_HOME}}/prompts/user-overrides.md` (what could go wrong: the test gets bent to fit the code; safer: go back to Test); after the yes and `resume`, run `node "{{LW_HOME}}/hooks/lw.mjs" approve-edit <path> --reason '<the user's reason>'` directly (each apostrophe in it written as `'\''`), edit that file yourself in this thread, and `lock <path>` it again (`unlock <path>` when it is deleted). Then record the decision.
 - Do not run `lw.mjs verdict` here; only Review records verdicts.

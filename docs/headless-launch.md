@@ -88,7 +88,7 @@ claude -p --agent loopwright-scout --output-format json \
 
 ### tester
 
-Reads its starting context (`context tester`, and `show` for a left-out item), edits and writes test files, runs the checks and the formatter, then locks the tests. `lock` and `unlock` work only in the Test stage. The tester runs `probe.mjs` too.
+Reads its starting context (`context tester`, and `show` for a left-out item), edits and writes test files, runs the checks and the formatter, then locks the tests. For the tester, `lock` and `unlock` work only in the Test stage. The tester runs `probe.mjs` too.
 
 ```bash
 ( IFS=$'\n'; set -f
