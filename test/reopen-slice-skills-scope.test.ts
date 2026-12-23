@@ -84,7 +84,7 @@ describe('Test keeps its reopened scope inside the slices of the scope', () => {
 
   it('tests the reason criteria of a whole-branch go-back, names no slice and marks none', () => {
     const line = lines(body, /^ +- `whole branch` \(every slice passed/)[0];
-    expect(line).toContain('the go-back from Done named no `--slice`');
+    expect(line).toContain('the go-back named no `--slice`');
     expect(line).toContain('wherever they sit');
     expect(line).toContain('the tester runs and its prompt names no slice');
     expect(line).toContain('Step 4 marks no slice');

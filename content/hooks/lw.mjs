@@ -70,6 +70,7 @@ import {
   logGoBack,
   logScope,
   mapSections,
+  MINOR_ANSWER,
   nextRoundNumber,
   ORIGIN_LABEL,
   refuseTypedLabel,
@@ -562,16 +563,42 @@ function trailSteps(history, state, finished) {
   const steps = [];
   for (const e of history) {
     const last = steps.at(-1);
-    if (e.event === 'reopen') steps.push({ stage: e.detail, back: true, slice: e.slice });
+    if (e.event === 'reopen') steps.push({ stage: e.detail, back: true, slice: e.slice, event: e });
     else if (e.event === 'verdict' && last?.stage === 'review') last.pass = e.detail.startsWith('pass');
     else if (e.event === 'stage' && e.detail !== 'plan') {
       const same = last?.stage === e.detail && last.pass === undefined && (last.back || last.slice === e.slice);
-      if (!same) steps.push({ stage: e.detail, slice: e.slice });
+      if (!same) steps.push({ stage: e.detail, slice: e.slice, event: e });
     }
   }
   const want = finished ? 'done' : state.stage;
   if (want !== 'plan' && steps.at(-1)?.stage !== want) steps.push({ stage: want });
   return steps;
+}
+
+const MINOR_FIXES = 'minor fixes';
+
+/**
+ * The events that fix the picked minor findings: from the final pass they were asked at to the first go-back after the
+ * pass of their review. Undefined when none was picked, or when one of these events is a go-back that named slices,
+ * so its steps stay on the slice lines. Read from the history and the Review log: a history event for the answer would
+ * make the go-back after it count as not chosen by the user.
+ */
+function minorFixesEvents(history, text) {
+  const log = sectionsText(text, ['Review log']).split('\n');
+  const answer = log.findIndex((l) => l.startsWith(MINOR_ANSWER));
+  // The picked findings are the answer's sub-lines.
+  if (answer === -1 || !log[answer + 1]?.startsWith('  ')) return undefined;
+  const sliced = sliceEntries(text).length > 0;
+  const finalPass = (e) =>
+    e.event === 'verdict' && e.detail.startsWith('pass') && e.slice === (sliced ? WHOLE_BRANCH : undefined);
+  const rounds = scopeRounds(log.slice(answer + 1), sliced ? 'whole' : undefined);
+  const closing = rounds.find((r) => r.text.startsWith('pass'));
+  const closed = closing ? history.findIndex((e) => finalPass(e) && e.detail === `pass round ${closing.n}`) : -1;
+  const from = history.findLastIndex((e, i) => finalPass(e) && (closed === -1 || i < closed));
+  if (from === -1) return undefined;
+  const back = closed === -1 ? -1 : history.findIndex((e, i) => i > closed && e.event === 'reopen');
+  const events = history.slice(from, back === -1 ? history.length : back);
+  return events.some((e) => e.event === 'reopen' && e.slice) ? undefined : new Set(events);
 }
 
 /**
@@ -703,25 +730,29 @@ function progressLines(state, text) {
   const shown = steps.map(
     (s, i) => `${s.back ? `${back} ` : ''}${capital(s.stage)} ${mark(s, i === steps.length - 1)}`,
   );
+  const fixes = minorFixesEvents(history, text);
   const trail = [];
   let label;
+  let tailLabel;
   steps.forEach((s, i) => {
     label = s.slice ?? label;
-    let line = trail.find((t) => t.label === label);
-    if (!line) trail.push((line = { label, steps: [] }));
+    tailLabel = fixes?.has(s.event) && (!label || label === WHOLE_BRANCH) ? MINOR_FIXES : label;
+    let line = trail.find((t) => t.label === tailLabel);
+    if (!line) trail.push((line = { label: tailLabel, steps: [] }));
     line.steps.push(shown[i]);
   });
   const planMark = steps.length ? done : userWait ? paused : running;
-  const sliced = trail.some((t) => t.label);
-  const lines = sliced
-    ? [
-        `Plan ${planMark}`,
-        ...trail.map(
-          (t) =>
-            `${t.label ? `${TASK_FILE_ICONS.headings.Slices} **${sliceName(t.label)}:** ` : ''}${t.steps.join(' → ')}`,
-        ),
-      ]
-    : [[`Plan ${planMark}`, ...shown].join(' → ')];
+  // A task without slices keeps the steps outside the minor fixes on the Plan line.
+  const main = trail.some((t) => t.label && t.label !== MINOR_FIXES) ? undefined : trail.find((t) => !t.label);
+  const lines = [
+    [`Plan ${planMark}`, ...(main?.steps ?? [])].join(' → '),
+    ...trail
+      .filter((t) => t !== main)
+      .map(
+        (t) =>
+          `${t.label ? `${TASK_FILE_ICONS.headings.Slices} **${sliceName(t.label)}:** ` : ''}${t.steps.join(' → ')}`,
+      ),
+  ];
 
   const sliceText = sectionsText(text, ID_SECTIONS.S);
   const slices = sliceEntries(text);
@@ -736,8 +767,10 @@ function progressLines(state, text) {
   const ids = live && live !== WHOLE_BRANCH ? live.split(',') : [];
   const at = ids.map((id) => slices.findIndex((m) => m[1] === id));
   const title = at.length === 1 && at[0] !== -1 ? ` (${slices[at[0]][3].replace(/ — [^—]*$/, '')})` : '';
-  const where =
-    live === WHOLE_BRANCH
+  const fixing = state.stage !== 'done' && tailLabel === MINOR_FIXES;
+  const where = fixing
+    ? `, ${MINOR_FIXES}`
+    : live === WHOLE_BRANCH
       ? `, ${WHOLE_BRANCH}`
       : !at.length || at.includes(-1)
         ? ''
@@ -746,8 +779,12 @@ function progressLines(state, text) {
   const own = fixRoundsOf(text, live);
   const fixRounds = own.lastFailed ? own.count : 0;
   const cap = Number(settingValue(head, 'fix-round cap')) || 0;
-  const prev = verdicts.findLast((e) => e.slice && e.slice !== live && e.detail.startsWith('pass'));
-  const prevRounds = prev ? fixRoundsOf(text, prev.slice).count : 0;
+  // During the minor fixes of a large task, what passed before is the whole branch, by its rounds before the answer.
+  const passedWhole = fixing && slices.length > 0;
+  const prev = passedWhole
+    ? WHOLE_BRANCH
+    : verdicts.findLast((e) => e.slice && e.slice !== live && e.detail.startsWith('pass'))?.slice;
+  const prevRounds = prev ? fixRoundsOf(passedWhole ? text.split(`\n${MINOR_ANSWER}`)[0] : text, prev).count : 0;
   const scopeOf = (line) => new RegExp(`^${line}(?:\\r?\\n {2}.*)*`, 'm').exec(sliceText)?.[0] ?? '';
   const scope = slices.length
     ? live === WHOLE_BRANCH
@@ -763,7 +800,7 @@ function progressLines(state, text) {
       : null,
     userWait ? `waiting for you (${state.awaitingUser})` : state.awaitingUser || null,
     prev
-      ? `${sliceName(prev.slice)} passed ${prevRounds ? `after ${prevRounds} fix round${prevRounds === 1 ? '' : 's'}` : 'with no fix rounds'}`
+      ? `${sliceName(prev)} passed ${prevRounds ? `after ${prevRounds} fix round${prevRounds === 1 ? '' : 's'}` : 'with no fix rounds'}`
       : null,
   ].filter(Boolean);
   const now = finished
