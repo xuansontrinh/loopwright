@@ -1,19 +1,15 @@
 // The starting context `lw.mjs context <role>` prints: what a role needs from its task, instead of the whole task file.
+import { CODEX_REVIEW_WAIT, CODEX_REVIEW_WAIT_NOTE, ICON_PREFIX, LW_COMMAND, settingValue } from './lib.mjs';
 import {
-  CODEX_REVIEW_WAIT,
-  CODEX_REVIEW_WAIT_NOTE,
-  ICON_PREFIX,
-  LW_COMMAND,
-  TASK_FILE_ICONS,
-  settingValue,
-} from './lib.mjs';
-import {
+  FINISHED_ITEM,
   ID_SECTIONS,
   SETTING_KEYS,
   entriesOf,
   header,
+  labelOf,
   logScope,
   repeatedSections,
+  replacedBy,
   roundOf,
   sectionBody,
   sectionsText,
@@ -37,7 +33,6 @@ const FRESH_SESSION_WAIT = 'switching to a fresh session';
 export const GOAL_INTAKE_WAIT = 'handing a new goal to a new worktree';
 
 const SETTING_LINE = new RegExp(`^${ICON_PREFIX}(?:${SETTING_KEYS.join('|')}):`);
-const FINISHED_ITEM = new RegExp(`^ *- W\\d+ ${TASK_FILE_ICONS.tags.passed}`);
 const REJECTED = /^ +- rejected:/;
 
 export const findingsOf = (verdict) => [...verdict.blocking, ...verdict.undecided];
@@ -74,10 +69,11 @@ function approvedIn(text, { slice, round }) {
 
 /** `shown`: the decisions that apply somewhere in `scope` (slice ids; none for the whole branch). */
 function decisionsFor(text, scope) {
-  const all = entriesOf(text, ID_SECTIONS.D, 'D\\d+').map((d) => {
-    const label = (name) => new RegExp(`^ {2}- ${name}: *(\\S+)`, 'm').exec(d.lines.join('\n'))?.[1];
-    return { ...d, slice: label('slice'), replaces: label('replaces') };
-  });
+  const all = entriesOf(text, ID_SECTIONS.D, 'D\\d+').map((d) => ({
+    ...d,
+    slice: labelOf(d.lines, 'slice'),
+    replaces: labelOf(d.lines, 'replaces'),
+  }));
   const reaches = (d, slice) => !d.slice || d.slice === slice;
   // A newer decision replaces an older one only where it applies itself. On the whole branch that means the newer
   // one has to reach the older one's own label.
@@ -132,10 +128,11 @@ export function startingContext({ role, pass, task, text, state, slice, next, we
   const mine = scope ? slices.filter((s) => scope.includes(s.id)) : slices;
   const criteriaOf = (list) => new Set(list.flatMap((s) => s.lines[0].match(/\bAC\d+\b/g) ?? []));
   const [here, anywhere] = [criteriaOf(mine), criteriaOf(slices)];
+  const isReplaced = (e) => replacedBy(e.lines[0]);
   const criteria = all('AC');
-  const shownCriteria = criteria.filter((c) => here.has(c.id) || !anywhere.has(c.id));
+  const shownCriteria = criteria.filter((c) => !isReplaced(c) && (here.has(c.id) || !anywhere.has(c.id)));
   const work = (scope ? mine.flatMap((s) => s.lines) : sectionsText(text, ID_SECTIONS.W).split('\n')).filter(
-    (l) => l.trim() && !FINISHED_ITEM.test(l),
+    (l) => l.trim() && !FINISHED_ITEM.test(l) && !replacedBy(l),
   );
   const items = all('W');
   const decisions = decisionsFor(text, scope);
@@ -166,11 +163,12 @@ export function startingContext({ role, pass, task, text, state, slice, next, we
   const left = [
     ['decisions replaced or for other slices', decisions.all.filter((d) => !decisions.shown.includes(d))],
     ['rejected options of', decisions.shown.filter((d) => d.lines.some((l) => REJECTED.test(l)))],
-    ['criteria of other slices', criteria.filter((c) => !shownCriteria.includes(c))],
+    ['criteria of other slices', criteria.filter((c) => !isReplaced(c) && !shownCriteria.includes(c))],
+    ['replaced criteria and work items', [...criteria, ...items].filter(isReplaced)],
     ['finished work items', items.filter((w) => FINISHED_ITEM.test(w.lines[0]))],
     [
       'open work items of other slices',
-      items.filter((w) => !FINISHED_ITEM.test(w.lines[0]) && !work.includes(w.lines[0])),
+      items.filter((w) => !FINISHED_ITEM.test(w.lines[0]) && !isReplaced(w) && !work.includes(w.lines[0])),
     ],
     ['other slices', slices.filter((s) => !mine.includes(s))],
     ['assumptions', all('A')],

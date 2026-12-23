@@ -28,6 +28,7 @@ For each run, check:
 - [ ] Blocking findings with reviewer advice `replan`, or that Review's own check says show a wrong approach: you are asked whether to go back to Plan or patch; a blocking finding Review doubts is put to you as fix or dismiss, and a dismissal is logged with your reason
 - [ ] Tamper with a locked test via shell (`sed -i`): Review fails on the hash mismatch
 - [ ] Large: each slice runs Test, Build, Review, then a whole-branch review runs
+- [ ] Going back to Plan and changing a work item, criterion or decision leaves the old one crossed out (❌) with the id of the new one, and the new work item at the end of its list
 - [ ] `/compact` mid-task: the next step comes first, then the rest of the starting context (a fix task also restores `kind: fix` and the root cause)
 - [ ] Claude Code only: run `/compact` with a task active and an open question; the summary keeps the task file path, the stage and the open question, and the agent does not re-read the whole task file afterwards
 - [ ] Standard/large: plan confirmation offers continue here, continue in a fresh session, or keep editing; small tasks and a plan reopened after Build began keep the two-answer confirmation. Picking a fresh session writes `## Notes for Done`, moves the stage to `test`, and the new session resumes from the task file
