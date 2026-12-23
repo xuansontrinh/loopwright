@@ -52,6 +52,7 @@ export const finding = (location: string, tag: string) => ({
   location,
   expectation: `expects-${tag}`,
   proof: `proof-${tag}`,
+  scenario: `scenario-${tag}`,
   impact: 'high',
   confidence: 'high',
 });

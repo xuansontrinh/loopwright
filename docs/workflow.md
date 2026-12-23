@@ -105,7 +105,9 @@ The tester, implementer and reviewer all read one shared standards file, `prompt
 ```mermaid
 flowchart TD
     start(["Review"]) --> blind["A full review (blind pass over the whole diff): round 1, or the first<br/>round after going back to Plan or Test. Other rounds: the changes since the last review,<br/>plus a check that the earlier findings are fixed.<br/>Runs checks, re-hashes locked tests"]
-    blind --> two{"two-pass on?"}
+    blind --> picked{"Checking minor findings<br/>you picked?"}
+    picked -- "yes" --> merge
+    picked -- "no" --> two{"two-pass on?"}
     blind -.-> codex["On Claude Code with Codex ready, Codex runs each<br/>verdict pass instead of the Claude reviewer;<br/>on any Codex failure the Claude reviewer runs it"]
     two -- "yes" --> second["Second pass: reviewer verifies the<br/>implementer's claims"]
     two -- "no" --> cross
@@ -128,8 +130,19 @@ flowchart TD
     ask -- "any fix" --> cap
     ask -- "all dismissed" --> pass
     u -- "no" --> pass["Record verdict pass<br/>bound to the working-tree fingerprint"]
-    pass --> after(["Done, or the next slice if large"])
+    pass --> last{"Final review, with minor<br/>findings not asked about yet?"}
+    last -- "no" --> after(["Done, or the next slice if large"])
+    last -- "yes" --> pick{{"You pick which minor findings to fix;<br/>the rest become follow-ups"}}
+    pick -- "none" --> after
+    pick -- "some" --> small(["Build (Test first for a locked test),<br/>then Review again"])
 ```
+
+The reviewer sorts each finding it can prove by whether it starts a fix round:
+
+- A fix round starts for a problem someone following normal, documented use would run into, when the reviewer can name the steps that lead there, the harm and the fix. A broken requirement or decision counts only when its ordinary case fails, not when its wording happens to cover a rare one. These start one without such steps: an acceptance criterion with no test at all, a security hole or lost data (even when unlikely), a changed locked test, or a failing check. A finding of this kind that the reviewer cannot confirm comes to you to fix or dismiss.
+- Minor findings start none: unlikely cases (even real bugs, and even when a requirement's wording covers them), cleanup such as repeated code, and weak tests. They are noted in the review log, and you see them all once, after the last review passes and before the commit question.
+
+The minor findings you pick go through Build and then a review of the changed lines. One inside a locked test takes the task back to Test first, which makes that review a full one; the list says so next to it. The reviewer gets the findings you picked and checks each against the code. One that is missing or only partly fixed is a blocking finding, so it goes back to Build under the usual fix-round cap. If you pick at least one, the main reviewer works alone from your answer until the next review that passes, even with two-pass or the headless cross-agent review on; after that your settings apply again. The ones you leave become follow-ups in the task file and in the PR draft. You are asked once per task: minor findings that a later review reports go straight to the follow-ups.
 
 Each verdict carries one piece of advice from the reviewer: patch the findings, or go back to Plan because they cannot be fixed without reworking the plan's approach, with a reason. In a later round the reviewer leans toward going back to Plan when a blocking finding repeats the place or kind of an earlier one. Before a fix round starts, loopwright checks each blocking finding itself against the code it cites, its proof and any decision it names, without running the tests. A finding it doubts is real comes to you as fix or dismiss, one at a time, and a dismissal is logged with your reason. When the advice is to go back to Plan, or the check says the approach is wrong, you choose between going back to Plan and patching; when both say patch, the fix round starts and the update states the advice. Round labels such as R3 are never reused; going back with a scope change only starts the fix-round limit again, and the fix round count in the Now line starts again there.
 
@@ -168,6 +181,7 @@ Start a new session this way rather than typing `/model` inside the old one: `/m
 - Tester `Uncovered` or `Needs` items, and implementer `Deviations`.
 - A blocked check that cannot run on the host either, in Test, Build or Review: make it runnable, or decide how to go on without it.
 - Each undecided review finding, each blocking finding loopwright doubts is real (fix or dismiss), and the fix-round cap being reached.
+- Minor review findings, once per task, after the last review passes: you pick which to fix now, and the rest become follow-ups.
 - Blocking review findings that show the approach is wrong: when the reviewer advises it or loopwright's own check says so, you choose between going back to Plan and patching.
 - On a large task, the slice commit question after each slice review passes (commit the files added to git's index with the shown message, or not; an untracked nested git repo or a linked worktree of this repo is left out and named, with a `git submodule add` hint).
 - On a large task, the fresh session offer after every stage: continue here or in a fresh session.

@@ -154,10 +154,9 @@ describe('reviewer standards checks', () => {
     expect(r()).toMatch(/smaller version/i);
   });
 
-  it('treats a proven named-rule violation as Blocking and drops an unproven one', () => {
+  it('treats a proven named-rule violation as minor and drops an unproven one', () => {
     const text = r();
-    expect(text).toMatch(/named rule[\s\S]{0,300}high impact/i);
-    expect(text).toMatch(/Blocking/);
+    expect(text).toMatch(/named rule[^\n]*minor finding/i);
     expect(text).toMatch(/(without|no) (that )?proof[\s\S]{0,100}dropped/i);
   });
 });

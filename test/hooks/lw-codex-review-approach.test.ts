@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { codexReviewOf as review } from './codex-review-verdict.js';
 import { validVerdict as passing } from './fake-codex.js';
 
-const finding = { location: 'a:1', expectation: 'x', proof: 'y', impact: 'high', confidence: 'high' };
+const finding = { location: 'a:1', expectation: 'x', proof: 'y', scenario: 'z', impact: 'high', confidence: 'high' };
 const failing = (advice: string) => ({
   ...passing,
   pass: false,

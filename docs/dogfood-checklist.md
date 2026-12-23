@@ -24,6 +24,7 @@ For each run, check:
 - [ ] During Build, editing a locked test file through the agent's edit tools is blocked by the guard
 - [ ] Ending a turn in Build/Review without a passing verdict is blocked by the stop gate (and lets go after 3 blocks, with a warning)
 - [ ] Review output matches `content/schemas/verdict.json`; only proven findings appear; undecided findings are put to you
+- [ ] Minor review findings (unlikely cases, cleanup, weak tests) start no fix round; after the last review passes you see them all in one list and pick which to fix. The picked ones get one review of the changed lines, the rest show up as follow-ups in the PR draft, and you are not asked a second time
 - [ ] Blocking findings with reviewer advice `replan`, or that Review's own check says show a wrong approach: you are asked whether to go back to Plan or patch; a blocking finding Review doubts is put to you as fix or dismiss, and a dismissal is logged with your reason
 - [ ] Tamper with a locked test via shell (`sed -i`): Review fails on the hash mismatch
 - [ ] Large: each slice runs Test, Build, Review, then a whole-branch review runs

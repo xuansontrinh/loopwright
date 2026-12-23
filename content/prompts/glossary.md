@@ -21,6 +21,7 @@ Use one term for each idea, in every skill, agent file, prompt, doc and message 
 - **two-pass review**: the reviewer checks the change twice, once without hints and once against the implementer's own report of what it did.
 - **undecided finding**: a review concern the reviewer cannot settle alone, so you decide whether to fix it or dismiss it.
   Not: open finding, open findings
+- **minor finding**: a review concern that does not start a fix round, such as an unlikely case, cleanup or a weak test; you see them all once, as a list, and pick which to fix.
 - **deviation**: something the implementer did differently from the plan or could not do as planned; you accept it, ask for a fix, or go back.
 - **worktree**: a separate working folder of the same repository, on its own branch, so two tasks do not mix.
 - **base commit**: the saved point in git history where the task began; the review compares the work against it.

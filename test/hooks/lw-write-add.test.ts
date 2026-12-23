@@ -166,6 +166,34 @@ describe('add to the review log', () => {
     ]);
   });
 
+  it('minor goes under the latest round line, not under a later answer', () => {
+    const { repo } = writerTask();
+    write(repo, ['add', 'minor-answer'], 'fix none\n');
+    const text = write(repo, ['add', 'minor'], 'src/d.ts:4 — same pattern\n');
+    expect(sectionOf(text, 'Review log')!.split('\n').slice(-2)).toEqual([
+      '  - Minor src/d.ts:4 — same pattern',
+      '- Minor findings answered: fix none',
+    ]);
+  });
+
+  it('minor-answer keeps each picked finding as a line under it, before the next round', () => {
+    const { repo } = writerTask();
+    write(repo, ['add', 'minor-answer'], 'fix 2\nsrc/a.ts:3 — one; proof\nsrc/b.ts:5 — two; proof\n');
+    const text = write(repo, ['add', 'round'], 'pass — 0 blocking\n');
+    expect(sectionOf(text, 'Review log')!.split('\n').slice(-4)).toEqual([
+      '- Minor findings answered: fix 2',
+      '  - src/a.ts:3 — one; proof',
+      '  - src/b.ts:5 — two; proof',
+      '- R2: pass — 0 blocking',
+    ]);
+  });
+
+  it('a second minor-answer is refused, also when the first is the only line of the log', () => {
+    const { repo } = writerTask('## 🔁 Review log\n');
+    write(repo, ['add', 'minor-answer'], 'fix none\n');
+    refused(repo, ['add', 'minor-answer'], /add minor-answer: the task file already holds one/, 'fix all\n');
+  });
+
   it('scope-change appends a line', () => {
     expect(log(['scope-change'], 'siblings included\n').at(-1)).toBe('- Scope change: siblings included');
   });

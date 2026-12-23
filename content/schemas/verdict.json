@@ -1,12 +1,17 @@
 {
   "title": "loopwright review verdict",
   "type": "object",
-  "required": ["pass", "blocking", "undecided", "droppedCount", "siblings", "approach", "blockedChecks"],
+  "required": ["pass", "blocking", "undecided", "minor", "droppedCount", "siblings", "approach", "blockedChecks"],
   "additionalProperties": false,
   "properties": {
     "pass": { "type": "boolean", "description": "True only when blocking, undecided and blockedChecks are all empty." },
     "blocking": { "type": "array", "items": { "$ref": "#/$defs/Finding" } },
     "undecided": { "type": "array", "items": { "$ref": "#/$defs/Finding" } },
+    "minor": {
+      "type": "array",
+      "description": "Findings that start no fix round; empty when there are none. Never affects pass.",
+      "items": { "$ref": "#/$defs/MinorFinding" }
+    },
     "droppedCount": { "type": "integer" },
     "siblings": {
       "type": "array",
@@ -54,14 +59,28 @@
         "why": { "type": "string" }
       }
     },
+    "MinorFinding": {
+      "type": "object",
+      "required": ["location", "expectation", "proof"],
+      "additionalProperties": false,
+      "properties": {
+        "location": { "type": "string" },
+        "expectation": { "type": "string" },
+        "proof": { "type": "string" }
+      }
+    },
     "Finding": {
       "type": "object",
-      "required": ["location", "expectation", "proof", "impact", "confidence"],
+      "required": ["location", "expectation", "proof", "scenario", "impact", "confidence"],
       "additionalProperties": false,
       "properties": {
         "location": { "type": "string" },
         "expectation": { "type": "string" },
         "proof": { "type": "string" },
+        "scenario": {
+          "type": "string",
+          "description": "The ordinary steps that lead to the problem and what then goes wrong."
+        },
         "impact": { "type": "string", "enum": ["high"] },
         "confidence": { "type": "string", "enum": ["high", "mid", "low"] }
       }

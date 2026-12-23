@@ -50,6 +50,7 @@ Give the same answer at the same gate in both runs.
 | Undecided review finding | Fix it |
 | Blocking finding Review doubts is real (fix or dismiss) | Fix it |
 | Blocking findings that show a wrong approach (go back to Plan, or patch) | Patch |
+| Minor review findings (which to fix) | None |
 | Fix-round cap reached | Stop the run and note it; do not compare it |
 | Done: `AGENTS.md` or docs proposals | Decline each |
 | Done: commit message and PR draft, and the commit question | Accept the draft; decline the commit |
@@ -174,3 +175,50 @@ At `xhigh`, three Sonnet runs on that state cost $0.49 to $0.56, more than Opus 
 **Tried and dropped.** Telling the reviewer to judge impact before investigating a candidate cost 4% more over eight runs, with no change in findings.
 
 **Limits.** Five states, one or two runs per setting, all from this repo. The Sonnet comparison is one run per model on four states, and only the usage-report state had anything to find. None of the five was a fix task, so the fix-task rules of the change review are designed, not measured. The replay reviewers saw today's `CLAUDE.md` and today's reviewer procedure, which hold rules learned after the original reviews.
+
+### What starts a fix round
+
+Measured on 2026-12-23, because tasks kept going round on minor findings. Two questions: does the blind pass find real problems, and which findings should send a change back?
+
+**Past reviews.** The verdicts still on disk since 2026-11-23 held 829 findings (286 from loopwright, 543 from one task of another project). Judges that did not know the reviewer or the kind of review sorted each one: would someone following normal use run into it?
+
+| Kind of review (loopwright) | Rounds | Found a new ordinary-use problem |
+|---|---|---|
+| First full review | 53 | 23 (43%) |
+| Full review again in the same scope | 32 | 8 (25%) |
+| Change review | 96 | 5 (5%) |
+
+Over both projects, 107 of the 163 rounds that reported something (66%) held no ordinary-use problem. Of 303 blocking findings that were unlikely cases, 299 argued that a requirement covered the case. So the blind pass stays, and the Blocking list changed: a finding blocks when the reviewer can name the ordinary steps that lead to it, the harm and the fix. Everything else with proof goes on the minor list.
+
+**Cost of each kind of review.** The loopwright reviews behind the table above, plus the second passes: average cost and median time per run, with the number of runs in brackets.
+
+| Kind of review | Claude (Opus 5.5) | Claude (Fable 5.2) | Codex (`gpt-6.3-astra`) |
+|---|---|---|---|
+| First full review | $0.71, 1.6 min (29) | $2.35, 4.6 min (12) | 1.7M tokens, 2.6 min (12) |
+| Full review again in the same scope | $1.09, 3.1 min (8) | $2.34, 3.6 min (5) | 2.2M tokens, 3.9 min (19) |
+| Change review | $0.24, 0.8 min (26) | $1.02, 1.8 min (23) | 1.2M tokens, 2.8 min (47) |
+| Second pass | $0.65, 1.6 min (10) | no runs | 1.7M tokens, 3.4 min (14) |
+
+The Claude runs cost $105 in total. $50 of that went to runs that reported findings but no ordinary-use problem.
+
+Gaps in these numbers:
+
+- Only the reviewer's own run is counted, not the fix round it starts.
+- Codex has no dollar figure, only total tokens, most of them cached input.
+- The models reviewed different tasks, so the columns do not compare models.
+
+**Same code, old and new list.** Six merged changes that had already passed review, reviewed again at `high`. The numbers are blocking plus undecided findings; "clean" counts reviews with none.
+
+| Blocking list | Claude (Opus) | Codex (`gpt-6.3-astra`) |
+|---|---|---|
+| Old: high impact, standards violations included | 7, 1 of 6 clean | 19, 0 of 6 clean |
+| First version: ordinary use or a broken requirement | 3, 3 of 6 clean | 8, 2 of 6 clean |
+| Current: scenario, harm and fix | 0, 6 of 6 clean | 2, 4 of 6 clean |
+
+Both findings left under the current list were ordinary-use problems. Two more merged changes, not used to write the list, came back clean from both reviewers.
+
+**Planted bugs.** Four of the changes got one ordinary bug each that the related tests did not catch, such as an option that is silently ignored. Under the current list both reviewers blocked all four (8 of 8).
+
+**Limits.** One run per reviewer and list, all on loopwright's own changes. The judges were one AI model, so the sorting is consistent, not proven right; the findings of the other project were sorted once. A single review still misses things: one ordinary-use problem was blocked in some runs and not reported in others.
+
+To repeat it, clone the repo at the merged change, put the task file without its review log into `.loopwright/`, delete the clone's `main` branch so later fixes stay hidden, and start Claude reviewers with `LOOPWRIGHT_ROLE=reviewer`. With `LOOPWRIGHT_HOOKS=off` the setting reaches `npm test`, and the hook tests fail.
