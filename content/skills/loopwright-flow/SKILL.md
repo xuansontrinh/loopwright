@@ -80,15 +80,16 @@ On a large task, after every stage, stop and ask whether to continue here or in 
 - the goal restatement and the effort profile (one prompt) before the scout, each high-impact question, the keep-or-stub question for work beyond the goal (right after an answer that widens the task, and once in the proposal), the "run this as a fix?" question for a bug-like goal, the low-impact batch, the tier/settings proposal, and the final plan confirmation;
 - the slice commit question after a large-tier slice review passes (commit the files added to git's index with the shown message, or not);
 - on a large task, the fresh session offer after every stage (continue here or in a fresh session);
-- the new-branch question, when a commit is refused on a blocked branch (create a working branch and commit there, or skip the commit);
+- the new-branch question, when a commit is refused on a blocked branch (create a working branch and commit there, commit on the blocked branch anyway after one warning, or skip the commit);
 - the commit-failed question, at a slice or at Done, when a commit fails (retry, skip, or commit it yourself);
+- the question before a push, a PR or any other operation on the remote that the user asked for, at any point and also after a task is closed: do it only after a yes (`{{LW_HOME}}/prompts/remote-operations.md`);
 - tester `Uncovered`/`Needs` items and implementer `Deviations`;
 - a blocked check that cannot run on the host either, in Test, Build or Review (make it runnable, or go on without it);
-- the moved-branch question at the start of Build and Review, when the branch has new commits that are already on the upstream branch (pulled commits, or this task's own);
+- the moved-branch question at the start of Build and Review, when the branch has new commits, at least one already on the upstream branch that the state tool did not commit (pulled commits, or this task's own);
 - fixes: the no-repro gate (no locked repro test: provide evidence, find the faulty unit, or stop; never continue without one) and, after the final passing review (whole-branch for large), the sibling gate (include siblings in this fix or list them as follow-ups);
 - each undecided review finding, each blocking finding Review doubts (fix or dismiss), the go-back-or-patch question when the reviewer's advice or Review's own check says blocking findings show a wrong approach (back to Plan, or patch), and the fix-round cap being reached;
 - the minor findings question, once per task, after the final passing review (whole-branch for large) and the sibling gate: which minor findings to fix now; the rest become follow-ups;
 - going back from Done: when the user says at a Done question that something needs fixing, the question back to Plan, back to Test, or stay in Done;
 - each AGENTS.md / docs change, the commit message and PR draft, and the commit question at Done (commit with that message, or not).
 
-In Test (no-repro gate), Build, Review and Done (the commit questions, going back), run `node "{{LW_HOME}}/hooks/lw.mjs" await-user "<reason>"` before asking and `resume` after the answer, as those skills say; otherwise the stop gate pushes you past the gate. Never answer a gate yourself or treat silence as approval. Commit only through the commit steps in Review and Done, after the user approves; never push.
+In Test (no-repro gate), Build, Review and Done (the commit questions, going back), run `node "{{LW_HOME}}/hooks/lw.mjs" await-user "<reason>"` before asking and `resume` after the answer, as those skills say; otherwise the stop gate pushes you past the gate. Never answer a gate yourself or treat silence as approval. Commit only through the commit steps in Review and Done, after the user approves. When the user asks for a push, a PR or anything else that writes to the remote, follow `{{LW_HOME}}/prompts/remote-operations.md`; never do one unasked.

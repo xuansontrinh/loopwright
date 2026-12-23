@@ -44,7 +44,7 @@ Commit locally after each slice and at the end, with the user's approval. A fail
 `npm test` passes, including new tests for the `commit` command.
 
 ## Decisions
-- The command never pushes; the user pushes after reading the commit.
+- The command never pushes, so the user reads the commit before it reaches the remote.
 
 **Before (issue text):**
 Follow-up from task 2026-11-02 AC3: the thing is slow, see task file.

@@ -1054,7 +1054,7 @@ const PUSH_RESTRICTING_RULES = [
 /** Why committing on the current branch is refused, or null when it is a working branch. */
 function blockedBranchReason(branch) {
   if (branch === 'HEAD') return 'a detached HEAD is not a working branch';
-  if (branch === 'main' || branch === 'master') return `loopwright never commits on ${branch}`;
+  if (branch === 'main' || branch === 'master') return `loopwright does not commit on ${branch} by default`;
   let remoteDefault = null;
   try {
     remoteDefault = gitOut(['symbolic-ref', '--short', 'refs/remotes/origin/HEAD']).replace(/^origin\//, '');
@@ -1173,7 +1173,8 @@ const isAncestor = (a, b) => {
 
 /**
  * Locked tests out of step with their lock that the pulled commits from..to touched: the ones on the upstream
- * branch, never the task's local-only commits. A repo without an upstream branch counts every commit.
+ * branch, never the task's local-only commits or the ones the state tool made. A repo without an upstream branch
+ * counts every other commit.
  */
 function pulledLockedTests(state, from, to) {
   const top = gitTopLevel(cwd);
@@ -1187,7 +1188,8 @@ function pulledLockedTests(state, from, to) {
     const fold = (p) => (process.platform === 'win32' ? p.toLowerCase() : p);
     const lines = (args) => gitOut(args).split('\n').filter(Boolean);
     const upstream = ['@{u}', 'origin/HEAD'].find(refExists);
-    let commits = lines(['rev-list', `${from}..${to}`]);
+    const made = new Set(state.madeCommits);
+    let commits = lines(['rev-list', `${from}..${to}`]).filter((c) => !made.has(c));
     if (upstream) {
       const onUpstream = new Set(lines(['rev-list', `${from}..${upstream}`]));
       commits = commits.filter((c) => onUpstream.has(c));
@@ -1219,10 +1221,11 @@ const keptHead = (state, to) =>
     : undefined;
 
 /**
- * HEAD past the base with at least one commit already on the upstream branch (else origin/HEAD), and not yet
- * answered. Once answered, only the commits made since that answer are checked, and `keptEarlier` says the
- * answered commits stay in the review. `localOnly` lists the short shas of the commits that exist only locally
- * (the task's own work, so the branch holds both kinds); a merge commit holds no work of its own and never counts.
+ * HEAD past the base with at least one commit already on the upstream branch (else origin/HEAD) that the state tool
+ * did not make, and not yet answered. Once answered, only the commits made since that answer are checked, and
+ * `keptEarlier` says the answered commits stay in the review. `localOnly` lists the short shas of the task's own
+ * work (commits that exist only locally or that the state tool made, so the branch holds both kinds); a merge
+ * commit holds no work of its own and never counts.
  */
 function movedHead(state) {
   try {
@@ -1235,10 +1238,12 @@ function movedHead(state) {
     const range = `${kept ?? state.baseCommit}..`;
     const lines = (args) => gitOut(args).split('\n').filter(Boolean);
     const onUpstream = new Set(lines(['rev-list', `${range}${upstream}`]));
+    const made = new Set(state.madeCommits);
+    const pulled = (c) => onUpstream.has(c) && !made.has(c);
     const commits = lines(['log', '--format=%H %s', `${range}HEAD`]);
-    if (!commits.some((c) => onUpstream.has(c.split(' ')[0]))) return undefined;
+    if (!commits.some((c) => pulled(c.split(' ')[0]))) return undefined;
     const localOnly = lines(['rev-list', '--no-merges', `${range}HEAD`])
-      .filter((c) => !onUpstream.has(c))
+      .filter((c) => !pulled(c))
       .map((c) => c.slice(0, 7));
     return {
       from: state.baseCommit,
@@ -1336,6 +1341,7 @@ try {
         pulledSnapshot: pulledSnapshot?.length ? pulledSnapshot : undefined,
         baseMovedAt: baseMoved ? (prior?.history?.length ?? 0) : prior.baseMovedAt,
         answeredHead: prior?.answeredHead,
+        madeCommits: prior?.madeCommits,
         worktree,
         branch,
         // A forced restart keeps the audit trail and the lock records, so a locked test edited
@@ -1610,12 +1616,23 @@ try {
       break;
     }
     case 'commit': {
+      if (rest.includes('--check')) {
+        refuseUnused(
+          cmd,
+          rest.filter((a) => a !== '--check'),
+        );
+        const branch = gitOut(['rev-parse', '--abbrev-ref', 'HEAD']);
+        out({ branch, reason: blockedBranchReason(branch) });
+        break;
+      }
       const prepare = rest.includes('--prepare');
+      // The user's choice after the warning in prompts/blocked-branch.md.
+      const onBlocked = rest.includes('--on-blocked-branch');
       refuseUnused(
         cmd,
-        rest.filter((a) => a !== '--prepare'),
+        rest.filter((a) => a !== '--prepare' && a !== '--on-blocked-branch'),
       );
-      requireWorkingBranch();
+      if (!onBlocked) requireWorkingBranch();
       const names = (args, env) => gitOut(['-c', 'core.quotePath=false', 'diff', '--name-only', ...args], env);
       if (prepare) {
         const leftOut = foldersLeftOut(cwd);
@@ -1643,7 +1660,10 @@ try {
       // A hook that rewrote a file changed content after the review, so the files it touched are named.
       const after = flatTrees(cwd, [null]);
       const rewritten = names([before, after.trees[0]], { GIT_ALTERNATE_OBJECT_DIRECTORIES: after.alternates });
-      const commit = gitOut(['rev-parse', 'HEAD']).slice(0, 7);
+      const head = gitOut(['rev-parse', 'HEAD']);
+      // Kept by full id so that, once pushed, these are never taken for pulled commits.
+      (state.madeCommits ??= []).push(head);
+      const commit = head.slice(0, 7);
       note(state, 'commit', commit);
       writeState(dir, id, state);
       process.stdout.write(`committed ${commit}\n`);

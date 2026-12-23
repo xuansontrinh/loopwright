@@ -82,3 +82,24 @@ describe('keep-base --pulled', () => {
     expect(brief(repo)).not.toHaveProperty('pulledLocks');
   });
 });
+
+describe('keep-base --pulled without an upstream branch', () => {
+  it('counts every commit except the ones the state tool made', () => {
+    const repo = makeRepo();
+    git(repo, ['config', 'user.name', 'Test']);
+    git(repo, ['config', 'user.email', 't@example.com']);
+    git(repo, ['switch', '-q', '-c', 'work']);
+    commitFile(repo, 'own.test.ts', 'locked\n');
+    commitFile(repo, 'theirs.test.ts', 'locked\n');
+    runLw(repo, ['start', TASK]);
+    runLw(repo, ['stage', 'test']);
+    runLw(repo, ['lock', 'own.test.ts', 'theirs.test.ts']);
+    runLw(repo, ['stage', 'build']);
+    writeFileSync(join(repo, 'own.test.ts'), 'own edit\n');
+    git(repo, ['add', 'own.test.ts']);
+    expect(runLw(repo, ['commit'], 'edit the test').code).toBe(0);
+    commitFile(repo, 'theirs.test.ts', 'merged in\n');
+    expect(runLw(repo, ['keep-base', '--reason', 'both kinds', '--pulled']).code).toBe(0);
+    expect(brief(repo).pulledLocks).toEqual(['theirs.test.ts']);
+  });
+});

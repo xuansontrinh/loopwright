@@ -66,8 +66,7 @@ describe('Done', () => {
     expect(done).not.toMatch(/you do not commit|do not commit, push|without committing|ready to commit/i);
   });
 
-  it('still says never to push or open the PR', () => {
-    expect(done).toMatch(/(never|do not|don't) push/i);
-    expect(done).toMatch(/(never|do not|don't)[^.]{0,60}(create|open)[^.]{0,20}PR/i);
+  it('still says not to push or open the PR unasked', () => {
+    expect(done).toMatch(/never push[^.\n]{0,40}(create|open)[^.\n]{0,20}PR unless the user asks/i);
   });
 });
