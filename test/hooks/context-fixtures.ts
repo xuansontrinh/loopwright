@@ -112,6 +112,8 @@ ${[...DECISIONS, ...extraDecisions].join('\n')}
 
 export const context = (repo: string, ...args: string[]) => lw(repo, ['context', ...args]);
 
+export const nextStep = (repo: string) => context(repo, 'main').split('\n')[2];
+
 /** The lines naming `id` apart from a `replaces:` label, so a left-out decision counts only when it is listed. */
 export const listing = (text: string, id: string) =>
   lines(text, new RegExp(`\\b${id}\\b`)).filter((l) => !l.includes('replaces:'));

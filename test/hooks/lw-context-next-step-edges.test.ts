@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { QUESTION, ask, context, contextTask, expectParts, questionParts } from './context-fixtures.js';
+import { QUESTION, ask, context, contextTask, expectParts, nextStep, questionParts } from './context-fixtures.js';
 import { finding, lw, nextRound, saveFindings, savingTask } from './lw-save-helpers.js';
 import { layoutTask, startedTask } from './task-file-fixtures.js';
 
-const next = (repo: string) => context(repo, 'main').split('\n')[2];
 const TEST = 'Continue /loopwright-test.';
 const GOAL_INTAKE_WAIT = 'handing a new goal to a new worktree';
 const BUILD = 'Continue /loopwright-build; locked tests must not be edited.';
@@ -13,18 +12,18 @@ describe('next step of a new session', () => {
     const { repo } = startedTask(layoutTask());
     lw(repo, ['stage', 'build']);
     lw(repo, ['save', 'report'], 'Deviations: skipped the cache\n');
-    expect(next(repo)).toMatch(
+    expect(nextStep(repo)).toMatch(
       /step 3 of the Build skill \(root cause, deviations.*, blocked checks\), then .*-review/,
     );
     lw(repo, ['stage', 'review']);
-    expect(next(repo)).toBe('Continue /loopwright-review.');
+    expect(nextStep(repo)).toBe('Continue /loopwright-review.');
   });
 
   it('is named after a goal was handed to a new worktree, without the questions of that handover', () => {
     const { repo } = contextTask('build');
     lw(repo, ['await-user', GOAL_INTAKE_WAIT]);
     ask(repo, QUESTION);
-    expect(next(repo)).toBe(BUILD);
+    expect(nextStep(repo)).toBe(BUILD);
     expectParts(
       context(repo, 'main'),
       ['Finish that and leave this task alone'],
@@ -40,7 +39,7 @@ describe('next step of a new session', () => {
       lw(repo, ['await-user', GOAL_INTAKE_WAIT]);
       ask(repo, { ...QUESTION, question });
     }
-    expect(next(repo)).toMatch(/^Waiting on the user: go back to Plan or patch /);
+    expect(nextStep(repo)).toMatch(/^Waiting on the user: go back to Plan or patch /);
     expectParts(
       context(repo, 'main'),
       [...questionParts(QUESTION), 'Finish that and leave this task alone'],
@@ -48,7 +47,7 @@ describe('next step of a new session', () => {
     );
     lw(repo, ['resume']);
     lw(repo, ['await-user', GOAL_INTAKE_WAIT]);
-    expect(next(repo)).toBe(BUILD);
+    expect(nextStep(repo)).toBe(BUILD);
   });
 
   it('is Build again when Build restarts after a report, as for a deviation sent back', () => {
@@ -56,7 +55,7 @@ describe('next step of a new session', () => {
     lw(repo, ['stage', 'build']);
     lw(repo, ['save', 'report'], 'Changes: the widget\n');
     lw(repo, ['stage', 'build']);
-    expect(next(repo)).toBe(BUILD);
+    expect(nextStep(repo)).toBe(BUILD);
   });
 
   it.each([
@@ -74,7 +73,7 @@ describe('next step of a new session', () => {
     lw(repo, ['reopen', 'test', 'a locked test is wrong']);
     lw(repo, ['stage', 'test']);
     lw(repo, ['lock', 'a.txt']);
-    expect(next(repo)).toBe(TEST);
+    expect(nextStep(repo)).toBe(TEST);
   });
 
   it('is Build after a go-back to Plan only once every slice it redoes is tested', () => {
@@ -82,15 +81,15 @@ describe('next step of a new session', () => {
     lw(repo, ['reopen', 'plan', 'the plan is wrong', '--slice', 'S1,S2']);
     lw(repo, ['stage', 'test']);
     lw(repo, ['mark', 'S1', 'tested']);
-    expect(next(repo)).toBe(TEST);
+    expect(nextStep(repo)).toBe(TEST);
     lw(repo, ['mark', 'S2', 'tested']);
-    expect(next(repo)).toBe(BUILD);
+    expect(nextStep(repo)).toBe(BUILD);
   });
 
   it('comes with the criteria and decisions of the slice it works on', () => {
     const { repo } = contextTask('test');
     lw(repo, ['mark', 'S2', 'tested']);
-    expect(next(repo)).toBe(BUILD);
+    expect(nextStep(repo)).toBe(BUILD);
     expectParts(
       context(repo, 'main'),
       ['second-slice-behavior', 'second-slice-choice'],
@@ -98,19 +97,27 @@ describe('next step of a new session', () => {
     );
   });
 
+  it('keeps the scope of a failed slice review when a go-back was chosen after it', () => {
+    const { repo } = contextTask('review');
+    lw(repo, ['verdict', 'fail', '--round', '3']);
+    lw(repo, ['add', 'scope-change'], 'the approach is wrong\n');
+    expect(nextStep(repo)).toMatch(/reopen plan/);
+    expectParts(context(repo, 'main'), ['scope S2', 'second-open-item'], ['third-open-item', 'third-slice-choice']);
+  });
+
   it('is the change review once that review has started', () => {
     const { repo } = savingTask();
     saveFindings(repo, [finding('src/a.ts:3', 'earlier')]);
     nextRound(repo);
     lw(repo, ['stage', 'review']);
-    expect(next(repo)).toBe('Continue /loopwright-review.');
+    expect(nextStep(repo)).toBe('Continue /loopwright-review.');
   });
 
   it('is named, not waited on, after the user chose a fresh session', () => {
     const { repo } = startedTask(layoutTask());
     lw(repo, ['stage', 'build']);
     lw(repo, ['await-user', 'switching to a fresh session']);
-    expect(next(repo)).toBe(BUILD);
+    expect(nextStep(repo)).toBe(BUILD);
   });
 });
 

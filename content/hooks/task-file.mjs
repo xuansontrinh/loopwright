@@ -226,6 +226,13 @@ export function refuseTypedLabel(who, text) {
 const SCOPE_CHANGE = '- Scope change:';
 export const MINOR_ANSWER = '- Minor findings answered: ';
 
+/** The index of a scope-change line that is the last of the Review log `lines` and has no go-back yet, else -1. */
+export function openScopeChange(lines) {
+  const last = lines.findLastIndex((l) => l.startsWith('- '));
+  const wentBack = / — back to (?:Plan|Test)(?: after [^:]+)?: /;
+  return lines[last]?.startsWith(SCOPE_CHANGE) && !wentBack.test(lines[last]) ? last : -1;
+}
+
 /**
  * Record a go-back to `target` as one line in the Review log. A scope-change line added just before it is the same
  * go-back, so that line is completed instead.
@@ -235,10 +242,8 @@ export function logGoBack(t, target, reason) {
   const stage = target === 'plan' ? 'Plan' : 'Test';
   const back = `to ${stage}${after ? ` after ${after}` : ''}: ${reason.replace(/\s*[\r\n]+\s*/g, ' ')}`;
   return changeLines(t, 'Review log', (log) => {
-    const last = log.findLastIndex((l) => l.startsWith('- '));
-    if (!log[last]?.startsWith(SCOPE_CHANGE) || / — back to (?:Plan|Test)(?: after [^:]+)?: /.test(log[last]))
-      return [...log, `- Back ${back}`];
-    return log.with(last, `${log[last]} — back ${back}`);
+    const open = openScopeChange(log);
+    return open === -1 ? [...log, `- Back ${back}`] : log.with(open, `${log[open]} — back ${back}`);
   });
 }
 

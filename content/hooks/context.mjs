@@ -24,6 +24,11 @@ const NEXT = {
   build: 'Continue /loopwright-build; locked tests must not be edited.',
   review: 'Continue /loopwright-review.',
   done: 'Run /loopwright-done.',
+  picked: 'Continue /loopwright-review with the picked minor findings still to be sent on, without a new review first.',
+  goBack:
+    'Continue /loopwright-review with the go-back to Plan the user chose (reopen plan), without a new review first.',
+  doneGoBack:
+    'Continue /loopwright-done with the go-back the user chose (reopen plan or test), before anything else in Done.',
 };
 
 /** A report outlives a session that ended before the main thread dealt with it; Review has no step for these. */
@@ -140,7 +145,8 @@ export function startingContext({ role, pass, task, text, state, slice, next, we
     const body = main
       ? findingsText(findings.results)
       : keptFindings(
-          // A minor finding is work only once the user picked it, and then it is a work item.
+          // A minor finding is work only once the user picked it: then it is a work item, or the reason of a go-back to
+          // Test when it is inside a locked test.
           findings.results.map(({ minor: _, ...v }) => v),
           // The implementer fixes an undecided finding only once the user said so.
           role === 'implementer' ? approvedIn(text, findings) : undefined,

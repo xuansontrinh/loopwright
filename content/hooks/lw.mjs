@@ -72,6 +72,7 @@ import {
   mapSections,
   MINOR_ANSWER,
   nextRoundNumber,
+  openScopeChange,
   ORIGIN_LABEL,
   refuseTypedLabel,
   scopeRounds,
@@ -578,21 +579,31 @@ function trailSteps(history, state, finished) {
 const MINOR_FIXES = 'minor fixes';
 
 /**
+ * Undefined when the user picked no minor finding. Else `closing` is the pass round after the answer, which reviewed
+ * their fixes, if any.
+ */
+function pickedMinors(text) {
+  const log = sectionsText(text, ['Review log']).split('\n');
+  const answer = log.findIndex((l) => l.startsWith(MINOR_ANSWER));
+  // The picked findings are the answer's sub-lines.
+  if (answer === -1 || !log[answer + 1]?.startsWith('  ')) return undefined;
+  const rounds = scopeRounds(log.slice(answer + 1), sliceEntries(text).length ? 'whole' : undefined);
+  return { closing: rounds.find((r) => r.text.startsWith('pass')) };
+}
+
+/**
  * The events that fix the picked minor findings: from the final pass they were asked at to the first go-back after the
  * pass of their review. Undefined when none was picked, or when one of these events is a go-back that named slices,
  * so its steps stay on the slice lines. Read from the history and the Review log: a history event for the answer would
  * make the go-back after it count as not chosen by the user.
  */
 function minorFixesEvents(history, text) {
-  const log = sectionsText(text, ['Review log']).split('\n');
-  const answer = log.findIndex((l) => l.startsWith(MINOR_ANSWER));
-  // The picked findings are the answer's sub-lines.
-  if (answer === -1 || !log[answer + 1]?.startsWith('  ')) return undefined;
+  const picked = pickedMinors(text);
+  if (!picked) return undefined;
+  const { closing } = picked;
   const sliced = sliceEntries(text).length > 0;
   const finalPass = (e) =>
     e.event === 'verdict' && e.detail.startsWith('pass') && e.slice === (sliced ? WHOLE_BRANCH : undefined);
-  const rounds = scopeRounds(log.slice(answer + 1), sliced ? 'whole' : undefined);
-  const closing = rounds.find((r) => r.text.startsWith('pass'));
   const closed = closing ? history.findIndex((e) => finalPass(e) && e.detail === `pass round ${closing.n}`) : -1;
   const from = history.findLastIndex((e, i) => finalPass(e) && (closed === -1 || i < closed));
   if (from === -1) return undefined;
@@ -616,7 +627,8 @@ function fixRoundsOf(text, slice) {
 
 /**
  * The stage a new session goes on with: the recorded one, moved on past work that disk shows is finished, so a session
- * that ended between two stages does not repeat one.
+ * that ended between two stages does not repeat one. `picked`: Review still has to send on picked minor findings.
+ * `goBack` and `doneGoBack`: Review or Done still has to run the go-back the user chose.
  */
 function nextStage(dir, state, text) {
   const history = taskHistory(state);
@@ -635,12 +647,19 @@ function nextStage(dir, state, text) {
     const current = report.slice === mark.slice && report.round === mark.round;
     return current && !history.some((e) => redone(e) && e.at > report.at) ? 'review' : 'build';
   }
+  const openGoBack = () => openScopeChange(sectionsText(text, ['Review log']).split('\n')) !== -1;
+  if (state.stage === 'done') return openGoBack() ? 'doneGoBack' : 'done';
   if (state.stage === 'review') {
     const last = history.findLast((e) => ['stage', 'verdict', 'reopen'].includes(e.event));
     if (last?.event !== 'verdict') return 'review';
+    // Only after a verdict: a later event means the go-back ran, also where an older version did not mark its line.
+    if (openGoBack()) return 'goBack';
     if (last.detail.startsWith('fail')) return 'build';
     if (state.verdict?.fingerprint !== fingerprint(cwd, state.baseCommit)) return 'review';
-    if (!marks.size || last.slice === WHOLE_BRANCH) return 'done';
+    if (!marks.size || last.slice === WHOLE_BRANCH) {
+      const picked = pickedMinors(text);
+      return picked && !picked.closing ? 'picked' : 'done';
+    }
     if (!last.slice?.split(',').every((id) => marks.get(id) === 'passed')) return 'review';
     const left = [...marks.values()];
     return left.includes('tested') ? 'build' : left.includes('todo') ? 'test' : 'review';
@@ -2028,7 +2047,8 @@ try {
         text,
         state,
         next,
-        slice: sliceFor(dir, state, BRIEF_STAGES[role] ?? next),
+        // A go-back chosen in Review is Review's work until it has run.
+        slice: sliceFor(dir, state, BRIEF_STAGES[role] ?? (next === 'goBack' ? 'review' : next)),
         wentBack: lastOutcome(state)?.event === 'reopen',
         saved: (kind) => readSaved(dir, state.task, kind),
       });
