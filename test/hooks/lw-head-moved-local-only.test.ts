@@ -1,8 +1,8 @@
-import { mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { git, makeRepo, runLw } from './helpers.js';
+import { cloneOfNewOrigin } from './origin-helpers.js';
 
 const TASK = 'tasks/2026-11-08-x.md';
 
@@ -18,13 +18,7 @@ function commitFile(repo: string, file: string): string {
 /** A repo tracking a bare origin, and a second clone of that origin to push upstream work from. */
 function trackingRepo(): { repo: string; other: string } {
   const repo = makeRepo();
-  const origin = realpathSync.native(mkdtempSync(join(tmpdir(), 'lw-origin-')));
-  git(origin, ['init', '-q', '--bare', '-b', 'main']);
-  git(repo, ['remote', 'add', 'origin', origin]);
-  git(repo, ['push', '-q', '-u', 'origin', 'main']);
-  const other = realpathSync.native(mkdtempSync(join(tmpdir(), 'lw-other-')));
-  git(other, ['clone', '-q', origin, '.']);
-  return { repo, other };
+  return { repo, other: cloneOfNewOrigin(repo) };
 }
 
 function pushUpstream(other: string, file: string): void {

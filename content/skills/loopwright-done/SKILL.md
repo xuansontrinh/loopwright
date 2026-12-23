@@ -10,6 +10,8 @@ Done runs in this main thread; do not spawn the subagents here. You propose; the
 
 Before your first message to the user, read `{{LW_HOME}}/prompts/user-messages.md` and `{{LW_HOME}}/prompts/glossary.md` unless you already read them in this conversation, and write every message to the user by them, using one term for each idea.
 
+When the user asks for a push, a PR or anything else that writes to the remote, at any point, follow `{{LW_HOME}}/prompts/remote-operations.md`. This also holds after the task is closed.
+
 1. Run every loopwright command from the worktree root: `cd -P "./$(git rev-parse --show-cdup)"`.
 2. `node "{{LW_HOME}}/hooks/lw.mjs" brief` → `dir` (`<lw>`), `task`, `verdict`, `config.docsDir` (the main checkout's config; default `docs/agents`). `dir` `null` inside a git repo → no task has started here yet; `lw.mjs start` creates `.loopwright/` with the first task, so continue and `task: null` reports "no active task". Not a git repo → tell the user loopwright must run inside a git repo, stop.
 3. `task: null` → "no active task": stop. Then run `node "{{LW_HOME}}/hooks/lw.mjs" context main`, the starting context (goal, settings, decisions, what was left out), instead of reading the whole task file, and `node "{{LW_HOME}}/hooks/lw.mjs" fingerprint`.
@@ -30,7 +32,7 @@ If `CLAUDE.md` exists and has no line `@AGENTS.md`, propose adding that import l
 
 ## 2. Parked follow-ups
 
-`grep -lE "^([^ ]+ )?found while: <this task path>" <lw>/tasks/*.md` lists the stubs parked while this task ran (`status: proposed` ones are still open). For each, draft issue text (title, what and why, `path:line` evidence from its `## Evidence`) and show it to the user, written by `{{LW_HOME}}/prompts/commit-and-pr.md`. It is shown only: never file it, and write no task paths or ids into it. A stub with `blocks: <this task path>` that is still `proposed` → ask one question: clear the flag (the stub no longer blocks; `node "{{LW_HOME}}/hooks/lw.mjs" set blocks --unset --file tasks/<stub>.md`) or note it in the PR.
+`grep -lE "^([^ ]+ )?found while: <this task path>" <lw>/tasks/*.md` lists the stubs parked while this task ran (`status: proposed` ones are still open). For each, draft issue text (title, what and why, `path:line` evidence from its `## Evidence`) and show it to the user, written by `{{LW_HOME}}/prompts/commit-and-pr.md`. It is shown only: never file it unless the user asks (then follow `{{LW_HOME}}/prompts/remote-operations.md`), and write no task paths or ids into it. A stub with `blocks: <this task path>` that is still `proposed` → ask one question: clear the flag (the stub no longer blocks; `node "{{LW_HOME}}/hooks/lw.mjs" set blocks --unset --file tasks/<stub>.md`) or note it in the PR.
 
 In a linked worktree, its `status: proposed` stubs are deleted along with the worktree. List them and offer one question: move them to the main checkout with `node "{{LW_HOME}}/hooks/lw.mjs" carry` (it copies each into the main checkout's `tasks/` and marks the source `status: moved`; it fails in the main checkout, where the stubs already are). Run it only on yes; a stub the user keeps here is lost when the worktree is removed, so say so.
 
@@ -54,7 +56,7 @@ When the user says at any question above that something needs fixing, and before
 ## 4. Commit
 
 Offer a local commit with the message drafted in step 3, in every tier. In a large task it also holds the fixes of the whole-branch review. Run `node "{{LW_HOME}}/hooks/lw.mjs" await-user "commit the work"`, then `node "{{LW_HOME}}/hooks/lw.mjs" commit --prepare` (it runs `git add` for the task's changes and lists the files). Tell the user in plain words following the rules file which files are added to the commit and that `git restore --staged <file>` leaves one out. If the output has a `left out of the commit:` block, say which folders are left out and why, and that `git submodule add <url> <folder>` makes a nested repo part of the commit. Show the message, and ask one question: commit these files with this message, or not. After the answer run `node "{{LW_HOME}}/hooks/lw.mjs" resume`.
-- Approved → run `node "{{LW_HOME}}/hooks/lw.mjs" commit <<'LW_COMMIT'` with the message on the next lines, then `LW_COMMIT`. It commits exactly what is in git's index and never pushes; tell the user the commit id it prints.
+- Approved → run `node "{{LW_HOME}}/hooks/lw.mjs" commit <<'LW_COMMIT'` with the message on the next lines, then `LW_COMMIT`. It commits exactly what is in git's index and pushes nothing; approving the commit approves nothing else. Tell the user the commit id it prints.
 - Declined → nothing is committed; the files stay in git's index.
 - `commit --prepare` or `commit` refuses because the branch is blocked → follow `{{LW_HOME}}/prompts/blocked-branch.md`.
 - It fails (a git hook or signing rejected the commit) → show git's error and run `await-user "commit failed"`, then ask: retry, skip (the changes stay added and the task goes on) or commit it yourself; run `resume` after the answer. Never skip hooks.
@@ -66,4 +68,4 @@ Offer a local commit with the message drafted in step 3, in every tier. In a lar
 2. `node "{{LW_HOME}}/hooks/lw.mjs" done` (removes this worktree's machine state; the task file stays).
 3. Tell the user what was committed, or that nothing was and the changes wait in git's index, including any approved AGENTS.md/docs changes.
 
-Never push, and never create the PR: the PR description stays a draft for the user. Never delete the task file.
+Never push or create the PR unless the user asks (`{{LW_HOME}}/prompts/remote-operations.md`): until then the PR description stays a draft. Never delete the task file.

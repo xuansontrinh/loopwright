@@ -33,7 +33,7 @@ Then open Claude Code in the repo and run:
 /loopwright-flow  add rate limiting to the login endpoint
 ```
 
-The agent scouts your repo, asks you about its high-impact assumptions, and then walks the task through Test, Build, Review and Done, stopping wherever you need to decide. loopwright commits only after you approve, only on a [working branch](docs/configuration.md#where-commits-are-made), and never pushes.
+The agent scouts your repo, asks you about its high-impact assumptions, and then walks the task through Test, Build, Review and Done, stopping wherever you need to decide. loopwright commits only after you approve, and by default only on a [working branch](docs/configuration.md#where-commits-are-made). It pushes, opens a PR or changes anything else on your remote only when you ask and say yes. You have the final say: a dangerous request, such as a force push or a commit on a blocked branch, gets one warning, and then the agent does what you chose.
 
 `init` writes skills, subagents, hooks and a local `.loopwright/` folder. Commit the result to share it with your team, or use `npx loopwright init --global` to install into your home directory instead. See [Installation](docs/installation.md) for flags and the exact files written.
 
@@ -62,7 +62,7 @@ flowchart TD
 - **Test** (standard, large, and every fix): a tester subagent, which never sees the implementation, writes acceptance tests from your confirmed criteria and locks them.
 - **Build**: an implementer subagent makes the locked tests pass. Small feature tasks skip Test, so the implementer writes the tests; a fix never skips it.
 - **Review**: a reviewer that starts blind runs your checks, confirms the locked tests are untouched, and reports only proven findings. Blocking findings, such as a problem normal use would run into or a requirement whose ordinary case fails, send the task back to Build, up to 3 rounds by default, and after a fix, later rounds check only what changed. Findings it cannot confirm come to you to fix or dismiss. Minor findings (unlikely cases, cleanup, weak tests) come to you once, as one list to pick from.
-- **Done**: proposes `AGENTS.md` updates and drafts the commit and PR message. You approve each change, and then the local commit (also after each slice of a large task); loopwright never pushes.
+- **Done**: proposes `AGENTS.md` updates and drafts the commit and PR message. You approve each change, and then the local commit (also after each slice of a large task).
 
 Each task's goal, decisions, criteria and review log live in `.loopwright/tasks/<date>-<HH-MM>-<title>.md`. For the large-tier slice loop, step-by-step Plan and Review charts, and every point where loopwright waits for you, see [Workflow in detail](docs/workflow.md).
 

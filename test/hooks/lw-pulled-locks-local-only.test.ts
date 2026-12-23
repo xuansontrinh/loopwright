@@ -1,8 +1,8 @@
-import { mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { git, makeRepo, runLw } from './helpers.js';
+import { cloneOfNewOrigin } from './origin-helpers.js';
 
 const TASK = 'tasks/2026-11-08-x.md';
 
@@ -19,16 +19,11 @@ function commitFile(repo: string, file: string, content: string): void {
 function build(): { repo: string; upstream: (file: string, content: string) => void } {
   const repo = makeRepo();
   commitFile(repo, 't.test.ts', 'locked\n');
-  const origin = realpathSync.native(mkdtempSync(join(tmpdir(), 'lw-origin-')));
-  git(origin, ['init', '-q', '--bare', '-b', 'main']);
-  git(repo, ['remote', 'add', 'origin', origin]);
-  git(repo, ['push', '-q', '-u', 'origin', 'main']);
+  const other = cloneOfNewOrigin(repo);
   runLw(repo, ['start', TASK]);
   runLw(repo, ['stage', 'test']);
   runLw(repo, ['lock', 't.test.ts']);
   runLw(repo, ['stage', 'build']);
-  const other = realpathSync.native(mkdtempSync(join(tmpdir(), 'lw-clone-')));
-  git(other, ['clone', '-q', origin, '.']);
   const upstream = (file: string, content: string) => {
     commitFile(other, file, content);
     git(other, ['push', '-q']);

@@ -39,7 +39,7 @@ flowchart TD
 
 `/loopwright-park` captures work you notice while doing one task so the task does not grow. It restates the finding for you to edit, asks whether it blocks the current task (the recommendation is no), and writes a stub in `tasks/` with `status: proposed`. The current task's scope, tests and diff do not change; the stub is listed under its `## Follow-ups`. A blocking stub is best run first in a new worktree (see [Running tasks in parallel worktrees](#running-tasks-in-parallel-worktrees)).
 
-Later, `/loopwright-flow` or `/loopwright-plan` without a goal lists the proposed stubs: start one (it goes through normal Plan in a fresh session), drop it, or begin a new task. Done lists the stubs found during a task, drafts issue text for each (shown, never filed) and adds a Follow-ups section to the PR draft when there are any. The commit message and PR draft are kept short and in plain words (`prompts/commit-and-pr.md`).
+Later, `/loopwright-flow` or `/loopwright-plan` without a goal lists the proposed stubs: start one (it goes through normal Plan in a fresh session), drop it, or begin a new task. Done lists the stubs found during a task, drafts issue text for each (shown, filed only when you ask) and adds a Follow-ups section to the PR draft when there are any. The commit message and PR draft are kept short and in plain words (`prompts/commit-and-pr.md`).
 
 ## Running tasks in parallel worktrees
 
@@ -185,14 +185,15 @@ Start a new session this way rather than typing `/model` inside the old one: `/m
 - Blocking review findings that show the approach is wrong: when the reviewer advises it or loopwright's own check says so, you choose between going back to Plan and patching.
 - On a large task, the slice commit question after each slice review passes (commit the files added to git's index with the shown message, or not; an untracked nested git repo or a linked worktree of this repo is left out and named, with a `git submodule add` hint).
 - On a large task, the fresh session offer after every stage: continue here or in a fresh session.
-- A commit refused because the branch is not a working branch, at a slice or at Done: you choose a new branch (a suggested name you may change) or skip the commit.
+- A commit refused because the branch is not a working branch, at a slice or at Done: after one warning with the reason you choose a new branch (a suggested name you may change), commit on this branch anyway, or skip the commit.
 - A commit that fails, at a slice or at Done: git's error is shown and you choose retry, skip (the changes stay added to git's index and the task goes on) or commit it yourself.
 - New upstream commits found before Plan and Build (Build asks only when they touch the task's files or feature).
-- A moved branch: at the start of Build and Review, new commits since the task's base commit that are already on the upstream branch (once per HEAD): whether they are pulled commits, left out of the review, or this task's own.
+- A moved branch: at the start of Build and Review, new commits since the task's base commit that are already on the upstream branch and that loopwright did not make (once per HEAD): whether they are pulled commits, left out of the review, or this task's own.
 - Going back from Done: when you say at a Done question that something needs fixing, it asks whether to go back to Plan, go back to Test, or stay in Done.
 - Each `AGENTS.md` or docs change, the commit message and PR draft, and the commit question at Done: commit with that message, or not.
+- Before a push, a PR or any other operation on your remote that you asked for: it names exactly what it will do (for a push every commit, the remote and the branch, and which commits have not passed a review) and does it only after your yes. This also works after a task is closed.
 
-It never answers a gate itself, never treats silence as approval, commits only what you approve, and never pushes.
+It never answers a gate itself, never treats silence as approval, commits only what you approve, and pushes or changes anything else on your remote only when you ask and approve it. You have the final say: a dangerous request, such as a force push or a push to a blocked branch, gets one warning with what could go wrong, and if you still say yes, the agent does it.
 
 ## Plain words in messages to you
 

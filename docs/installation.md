@@ -28,7 +28,7 @@ Repo install:
 
 - `.agents/skills/loopwright-{flow,fix,park,explore,plan,test,build,review,done}/SKILL.md`, and `.claude/skills` as a symlink to `../.agents/skills` (existing directories or other symlinks are prompted about unless `--force`)
 - `.claude/agents/loopwright-<role>.md` and `.codex/agents/loopwright-<role>.toml`, and `.junie/agents/loopwright-<role>.md` for `scout`, `tester`, `implementer`, `reviewer`
-- `.agents/loopwright/` with `hooks/`, `prompts/reviewer.md`, `prompts/standards.md`, `prompts/glossary.md`, `prompts/user-messages.md`, `prompts/decision-labels.md`, `prompts/commit-and-pr.md`, `prompts/blocked-branch.md`, `schemas/verdict.json`
+- `.agents/loopwright/` with `hooks/`, `prompts/reviewer.md`, `prompts/standards.md`, `prompts/glossary.md`, `prompts/user-messages.md`, `prompts/decision-labels.md`, `prompts/commit-and-pr.md`, `prompts/blocked-branch.md`, `prompts/remote-operations.md`, `schemas/verdict.json`
 - hook wiring (unless `--no-hook`): entries in `.claude/settings.json`, and a `# BEGIN loopwright` ... `# END loopwright` block in `.codex/config.toml`
 - `.loopwright/` in the main worktree with its own `.gitignore` (`*`), `config.json`, `manifest.json`, `tasks/`, `state/`
 
@@ -50,7 +50,7 @@ Global install writes the equivalents to `~/.agents/skills`, `~/.claude/skills` 
 
 - `AGENTS.md` and `CLAUDE.md`: `init` never edits them. The Done stage may propose edits, applied only with your approval (if `CLAUDE.md` lacks `@AGENTS.md` it proposes the import rather than duplicating content).
 - Your `.gitignore`: `.loopwright/` ignores itself.
-- Your remote: the agent makes a local commit only after you approve it, and never pushes.
+- Your remote: the agent makes a local commit only after you approve it, and pushes, opens a PR or changes anything else on the remote only when you ask and say yes.
 - Anything under `.loopwright/tasks/` on update or uninstall.
 
 ## Worktrees
