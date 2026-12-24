@@ -10,9 +10,11 @@ export const EXTRA = 'zzextra';
 export const taskRepo = () => taskRepoOn('work');
 
 const tasksIn = (repo: string) =>
-  readdirSync(join(repo, '.loopwright/tasks'))
+  readdirSync(join(repo, '.loopwright/tasks'), { recursive: true, withFileTypes: true })
+    .filter((f) => f.isFile())
+    .map((f) => join(f.parentPath, f.name))
     .sort()
-    .map((f) => [f, readFileSync(join(repo, '.loopwright/tasks', f), 'utf8')]);
+    .map((f) => [f, readFileSync(f, 'utf8')]);
 
 export const snapshot = (repo: string) => ({
   tasks: tasksIn(repo),

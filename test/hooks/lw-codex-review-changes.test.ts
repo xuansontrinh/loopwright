@@ -1,11 +1,9 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { codexWith } from './codex-script.js';
+import { WRITE_VERDICT, codexWith, review } from './codex-script.js';
 import { catalog, codexEnv, doctor, okChecks, readCalls, startedRepo, validVerdict } from './fake-codex.js';
 import { git, runLw } from './helpers.js';
-
-const WRITE_VERDICT = `fs.writeFileSync(out, ${JSON.stringify(JSON.stringify(validVerdict))});`;
 
 /** Source that edits the state file the way a stray Codex run could, `edit` working on the parsed state `s`. */
 const editState = (edit: string) => `
@@ -13,15 +11,6 @@ const editState = (edit: string) => `
   const s = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
   ${edit};
   fs.writeFileSync(stateFile, JSON.stringify(s, null, 2));`;
-
-function review(exec: string, prepare: (repo: string) => void = () => {}) {
-  const repo = startedRepo({ codexModel: 'inherit' });
-  prepare(repo);
-  const PATH = codexWith(`${exec}\n${WRITE_VERDICT}`);
-  const r = runLw(repo, ['codex-review'], 'Blind pass.\n', { PATH });
-  expect(r.stdout, r.stderr).not.toBe('');
-  return { repo, result: JSON.parse(r.stdout) };
-}
 
 const commitFiles = (repo: string, files: Record<string, string>) => {
   for (const [name, text] of Object.entries(files)) {
@@ -41,7 +30,7 @@ describe.skipIf(process.platform === 'win32')('lw.mjs codex-review change check 
     ['replaces a tracked file with a link', `fs.rmSync('a.txt'); fs.symlinkSync('elsewhere', 'a.txt');`, 'a.txt'],
     ['edits a file that was already untracked', `fs.writeFileSync('draft.txt', 'edited\\n');`, 'draft.txt'],
   ])('prints an error naming the file and no verdict when codex %s', (_name, exec, path) => {
-    const { result } = review(exec, (repo) => {
+    const result = review(exec, (repo) => {
       commitFiles(repo, { 'sub/deep.txt': 'deep\n' });
       writeFileSync(join(repo, 'draft.txt'), 'draft\n');
     });
@@ -50,7 +39,7 @@ describe.skipIf(process.platform === 'win32')('lw.mjs codex-review change check 
   });
 
   it('names every changed file in the one error', () => {
-    const { result } = review(
+    const result = review(
       `fs.writeFileSync('added.txt', 'new\\n'); fs.writeFileSync('a.txt', 'edited\\n'); fs.rmSync('gone.txt');`,
       (repo) => commitFiles(repo, { 'gone.txt': 'bye\n' }),
     );
@@ -59,7 +48,7 @@ describe.skipIf(process.platform === 'win32')('lw.mjs codex-review change check 
   });
 
   it('prints the verdict when codex changes nothing, whatever the worktree already held', () => {
-    const { result } = review('', (repo) => {
+    const result = review('', (repo) => {
       writeFileSync(join(repo, 'a.txt'), 'edited before the review\n');
       writeFileSync(join(repo, 'draft.txt'), 'draft\n');
     });
@@ -67,12 +56,12 @@ describe.skipIf(process.platform === 'win32')('lw.mjs codex-review change check 
   });
 
   it('prints the verdict when codex rewrites a file with the bytes it already has', () => {
-    const { result } = review(`fs.writeFileSync('a.txt', 'one\\n');`);
+    const result = review(`fs.writeFileSync('a.txt', 'one\\n');`);
     expect(result).toEqual({ verdict: validVerdict });
   });
 
   it('prints the verdict when codex only changes ignored files', () => {
-    const { result } = review(
+    const result = review(
       `fs.mkdirSync('dist', { recursive: true }); fs.writeFileSync('dist/out.js', 'built\\n'); fs.writeFileSync('.loopwright/tasks/other.md', 'notes\\n'); fs.writeFileSync('.loopwright/config.json', '{}');`,
       (repo) => commitFiles(repo, { '.gitignore': 'dist/\n' }),
     );
@@ -82,7 +71,7 @@ describe.skipIf(process.platform === 'win32')('lw.mjs codex-review change check 
 
 describe.skipIf(process.platform === 'win32')('lw.mjs codex-review change check on the task file and state', () => {
   it('prints an error naming the task file when codex edits it', () => {
-    const { result } = review(`fs.appendFileSync('.loopwright/tasks/t.md', '\\nedited by codex\\n');`);
+    const result = review(`fs.appendFileSync('.loopwright/tasks/t.md', '\\nedited by codex\\n');`);
     expect(result).not.toHaveProperty('verdict');
     expect(result.error).toContain('tasks/t.md');
   });
@@ -97,15 +86,13 @@ describe.skipIf(process.platform === 'win32')('lw.mjs codex-review change check 
     ],
     ['verdict', editState(`s.verdict = { pass: true, fingerprint: 'x', round: 1 }`), /verdict/i],
   ])('prints an error naming the %s and no verdict when codex changes it in the state', (_name, exec, named) => {
-    const { result } = review(exec);
+    const result = review(exec);
     expect(result).not.toHaveProperty('verdict');
     expect(result.error).toMatch(named);
   });
 
   it('prints the verdict when only the wait and stop-gate fields of the state change', () => {
-    const { result } = review(
-      editState(`s.stopBlocks = (s.stopBlocks ?? 0) + 3; s.awaitingUser = 'codex review running'`),
-    );
+    const result = review(editState(`s.stopBlocks = (s.stopBlocks ?? 0) + 3; s.awaitingUser = 'codex review running'`));
     expect(result).toEqual({ verdict: validVerdict });
   });
 

@@ -30,7 +30,7 @@ Repo install:
 - `.claude/agents/loopwright-<role>.md` and `.codex/agents/loopwright-<role>.toml`, and `.junie/agents/loopwright-<role>.md` for `scout`, `tester`, `implementer`, `reviewer`
 - `.agents/loopwright/` with `hooks/`, `prompts/reviewer.md`, `prompts/standards.md`, `prompts/glossary.md`, `prompts/user-messages.md`, `prompts/decision-labels.md`, `prompts/commit-and-pr.md`, `prompts/blocked-branch.md`, `prompts/remote-operations.md`, `prompts/user-overrides.md`, `schemas/verdict.json`
 - hook wiring (unless `--no-hook`): entries in `.claude/settings.json`, and a `# BEGIN loopwright` ... `# END loopwright` block in `.codex/config.toml`
-- `.loopwright/` in the main worktree with its own `.gitignore` (`*`), `config.json`, `manifest.json`, `tasks/`, `state/`
+- `.loopwright/` in the main worktree with its own `.gitignore` (`*`), `config.json`, `manifest.json`, `tasks/` (a file and a folder per task), `state/`
 
 If `.claude/skills/` already holds files, `init` asks whether to merge them into `.agents/skills/` (`--force` merges). A merge never overwrites or deletes a skill whose content differs between the two folders: `init` keeps `.claude/skills/` as a directory, skips the symlink and names the differing skills. Keep one version of each, then run `npx loopwright init` again.
 

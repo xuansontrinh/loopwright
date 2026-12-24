@@ -56,7 +56,7 @@ describe('start on a task file that does not exist', () => {
   it('writes the empty sections in template order', () => {
     const { text } = started();
     expect(headingsOf(text)).toEqual(
-      ['Goal', 'Decisions', 'Assumptions', 'Acceptance criteria', 'Review log', 'Open questions'].map(heading),
+      ['Goal', 'Open questions', 'Decisions', 'Assumptions', 'Acceptance criteria', 'Review log'].map(heading),
     );
     expect(sectionOf(text, 'Decisions')).toBe('');
   });

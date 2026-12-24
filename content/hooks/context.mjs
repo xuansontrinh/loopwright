@@ -40,7 +40,8 @@ const FRESH_SESSION_WAIT = 'switching to a fresh session';
 export const GOAL_INTAKE_WAIT = 'handing a new goal to a new worktree';
 
 const SETTING_LINE = new RegExp(`^${ICON_PREFIX}(?:${SETTING_KEYS.join('|')}):`);
-const REJECTED = /^ +- rejected:/;
+/** The sub-lines of a decision that only a lookup prints. */
+const DETAIL = /^ +- (?:reason|rejected):/;
 
 export const findingsOf = (verdict) => [...verdict.blocking, ...verdict.undecided];
 
@@ -118,8 +119,8 @@ function opening(role, task, state, slice, next) {
 /**
  * The starting context of `role` (`pass` for the reviewer). `slice` is the state tool's pick for the role's stage, for
  * the main thread for `next`, the stage it goes on with. `wentBack`: the task went back to Plan or Test after its last
- * review result. `saved(kind)` reads a saved text, and `text` is the task file with LF line endings, empty when it is
- * missing.
+ * review result. `saved(kind)` reads a saved text, and `text` is the task's text (`readTaskText`), empty when its file
+ * is missing.
  */
 export function startingContext({ role, pass, task, text, state, slice, next, wentBack, saved }) {
   const main = role === 'main';
@@ -166,7 +167,7 @@ export function startingContext({ role, pass, task, text, state, slice, next, we
 
   const left = [
     ['decisions replaced or for other slices', decisions.all.filter((d) => !decisions.shown.includes(d))],
-    ['rejected options of', decisions.shown.filter((d) => d.lines.some((l) => REJECTED.test(l)))],
+    ['reasons and rejected options of', decisions.shown.filter((d) => d.lines.some((l) => DETAIL.test(l)))],
     ['criteria of other slices', criteria.filter((c) => !isReplaced(c) && !shownCriteria.includes(c))],
     ['replaced criteria and work items', [...criteria, ...items].filter(isReplaced)],
     ['finished work items', items.filter((w) => FINISHED_ITEM.test(w.lines[0]))],
@@ -204,7 +205,7 @@ export function startingContext({ role, pass, task, text, state, slice, next, we
       : []),
     ...part('Acceptance criteria', shownCriteria.flatMap(unlabelled).join('\n')),
     ...part('Open work items', work.join('\n')),
-    ...part('Decisions', decisions.shown.flatMap((d) => unlabelled(d).filter((l) => !REJECTED.test(l))).join('\n')),
+    ...part('Decisions', decisions.shown.flatMap((d) => unlabelled(d).filter((l) => !DETAIL.test(l))).join('\n')),
     ...texts,
     ...part(
       'Left out',

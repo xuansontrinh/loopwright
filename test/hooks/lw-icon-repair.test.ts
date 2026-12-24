@@ -122,7 +122,7 @@ const EXPECTED_WRONG = RIGHT + '\n## Misc\n\n- a plain line under an unknown hea
 const commands: Record<string, { args: string[]; stage: string }> = {
   stage: { args: ['stage', 'test'], stage: 'test' },
   'await-user': { args: ['await-user', 'a question'], stage: 'plan' },
-  verdict: { args: ['verdict', 'pass', '--round', '1'], stage: 'plan' },
+  verdict: { args: ['verdict', 'fail', '--round', '1'], stage: 'plan' },
 };
 
 describe.each(Object.entries(commands))('icon repair on %s', (_, { args, stage }) => {

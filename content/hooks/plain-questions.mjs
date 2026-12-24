@@ -2,7 +2,6 @@
 // PreToolUse hook (Claude Code only): send an AskUserQuestion back for a rewrite when it holds a bare task id;
 // while loopwright waits for the user, save the question that is let through for the starting context.
 // https://code.claude.com/docs/en/hooks.md (PreToolUse): tool_input.questions[] has question, header, options[].label and .description.
-import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   USER_MESSAGES_RULES,
@@ -17,6 +16,7 @@ import {
   writeState,
 } from './lib.mjs';
 import { ROUND_SCOPE } from './task-file.mjs';
+import { readTaskText } from './task-folder.mjs';
 
 // Two denials in a row, then the question goes through, so a stubborn one never loops.
 const CAP = 2;
@@ -36,9 +36,9 @@ try {
   const state = readState(dir, id);
   if (!state?.task) allow();
 
-  // Only ids this task file defines, so `S3` in a question about Amazon S3 passes.
+  // Only ids this task defines, so `S3` in a question about Amazon S3 passes.
   const defined = [
-    ...readFileSync(join(dir, state.task), 'utf8').matchAll(
+    ...readTaskText(join(dir, state.task)).matchAll(
       new RegExp(`^\\s*- (?:${ROUND_SCOPE} (?=R\\d))?((?:AC|[ADSRUW])\\d+)\\b`, 'gm'),
     ),
   ];
