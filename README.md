@@ -17,7 +17,7 @@ loopwright counters each of these:
 - **Isolated contexts**: the tester never sees the implementation; the reviewer starts blind.
 - **Enforced gates**: hooks block edits to locked tests and block finishing without a passing review.
 - **You have the final say**: insist on something a rule refuses and you get one warning (what could go wrong, a safer way); after your yes the agent does it.
-- **No document sprawl**: one short task file per task, kept locally. Durable lessons go to your `AGENTS.md` only with your approval.
+- **No document sprawl**: one short task file per task, with a folder next to it for details and finished work, kept locally. Durable lessons go to your `AGENTS.md` only with your approval.
 
 ## Quick start
 
@@ -65,7 +65,7 @@ flowchart TD
 - **Review**: a reviewer that starts blind runs your checks, confirms the locked tests are untouched, and reports only proven findings. Blocking findings, such as a problem normal use would run into or a requirement whose ordinary case fails, send the task back to Build, up to 3 rounds by default, and after a fix, later rounds check only what changed. Findings it cannot confirm come to you to fix or dismiss. Minor findings (unlikely cases, cleanup, weak tests) come to you once, as one list to pick from.
 - **Done**: proposes `AGENTS.md` updates and drafts the commit and PR message. You approve each change, and then the local commit (also after each slice of a large task).
 
-Each task's goal, decisions, criteria and review log live in `.loopwright/tasks/<date>-<HH-MM>-<title>.md`. For the large-tier slice loop, step-by-step Plan and Review charts, and every point where loopwright waits for you, see [Workflow in detail](docs/workflow.md).
+Each task's goal, decisions, criteria and review log live in `.loopwright/tasks/<date>-<HH-MM>-<title>.md` and the folder next to it. For the large-tier slice loop, step-by-step Plan and Review charts, and every point where loopwright waits for you, see [Workflow in detail](docs/workflow.md).
 
 ### Commands
 

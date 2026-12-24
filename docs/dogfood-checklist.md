@@ -18,7 +18,7 @@ For each run, check:
 - [ ] Plan lists assumptions, tagged high or low impact
 - [ ] High-impact questions are asked one at a time (structured, via `AskUserQuestion`); low-impact ones arrive in one batch
 - [ ] Answer a question with something beyond the goal (a new option the goal does not need): Plan says roughly how much it adds and asks the keep-or-stub question before the next question; choosing stub saves a stub listed under the task's follow-ups
-- [ ] The task file in `.loopwright/tasks/` is updated immediately after each answer
+- [ ] The task file in `.loopwright/tasks/` is updated immediately after each answer: a decision is one short sentence there, and its reasons and rejected options are in `decisions.md` in the folder next to it
 - [ ] Tier, two-pass and fix-round cap are proposed and need your confirmation before any test or code is written
 - [ ] Standard/large, and every fix: acceptance tests are written first, fail for the right reason, and are locked (`node .agents/loopwright/hooks/lw.mjs status` lists them)
 - [ ] During Build, editing a locked test file through the agent's edit tools is blocked by the guard
@@ -29,8 +29,9 @@ For each run, check:
 - [ ] Blocking findings with reviewer advice `replan`, or that Review's own check says show a wrong approach: you are asked whether to go back to Plan or patch; a blocking finding Review doubts is put to you as fix or dismiss, and a dismissal is logged with your reason
 - [ ] Tamper with a locked test via shell (`sed -i`): Review fails on the hash mismatch
 - [ ] Large: each slice runs Test, Build, Review, then a whole-branch review runs
+- [ ] When a review passes, that work leaves the main file for its own file in the task's folder (`S1.md`, or `task.md` without slices) and one line with the result and a working link stays; going back to it brings it back
 - [ ] Pick a minor finding after the last review, at any task size: the progress list shows the fixes on a new "minor fixes" line, below the line that ends at the passed review. Large: pick one inside a locked test and go back to Test once more from its Build: the steps stay on that line, the slices stay passed and one whole-branch review follows
-- [ ] Going back to Plan and changing a work item, criterion or decision leaves the old one crossed out (❌) with the id of the new one, and the new work item at the end of its list
+- [ ] Going back to Plan and changing a work item, criterion or decision leaves the old one crossed out (❌) with the id of the new one (a decision in `decisions.md`), and the new work item at the end of its list
 - [ ] `/compact` mid-task: the next step comes first, then the rest of the starting context (a fix task also restores `kind: fix` and the root cause)
 - [ ] Claude Code only: run `/compact` with a task active and an open question; the summary keeps the task file path, the stage and the open question, and the agent does not re-read the whole task file afterwards
 - [ ] Standard/large: plan confirmation offers continue here, continue in a fresh session, or keep editing; small tasks and a plan reopened after Build began keep the two-answer confirmation. Picking a fresh session writes `## Notes for Done`, moves the stage to `test`, and the new session resumes from the task file

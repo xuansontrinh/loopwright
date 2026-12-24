@@ -51,6 +51,7 @@ import {
   writeState,
 } from './lib.mjs';
 import {
+  CLOSED,
   ENTRY_NAMES,
   FINISHED_ITEM,
   REPLACEABLE,
@@ -881,9 +882,9 @@ const finishedIn = (state) => (text) => {
 };
 
 /** Write the progress block into the task file. A failure is a warning only: state is already saved. */
-function refreshTaskFile(taskPath, state) {
+function refreshTaskFile(taskPath, state, reviewPassed) {
   try {
-    rewriteTask(taskPath, (t) => withProgress(t, state), finishedIn(state));
+    rewriteTask(taskPath, (t) => withProgress(t, state), finishedIn(state), reviewPassed);
   } catch (err) {
     // A missing file is already reported by the header write.
     if (err.code !== 'ENOENT')
@@ -898,11 +899,12 @@ function activeState(file) {
   return state?.task && resolve(dir, state.task) === file ? state : null;
 }
 
-/** A writer command's edit; the active task's progress block is rewritten in the same write, any other file keeps its block. */
-function editTask(file, change) {
+/** A writer command's edit; the active task's progress block is rewritten in the same write, any other file keeps its block. `marksPassed`: it marks a slice as passed. */
+function editTask(file, change, marksPassed) {
   const state = activeState(file);
-  if (state) rewriteTask(file, (t) => withProgress(change(t), state), finishedIn(state));
-  else rewriteTask(file, change);
+  if (!state) return rewriteTask(file, change);
+  const reviewPassed = marksPassed && lastOutcome(state)?.detail.startsWith('pass');
+  rewriteTask(file, (t) => withProgress(change(t), state), finishedIn(state), reviewPassed);
 }
 
 const buildBegan = (state) => taskHistory(state).some((e) => e.event === 'stage' && e.detail === 'build');
@@ -1435,12 +1437,13 @@ try {
       const file = writerTarget('mark', rest);
       refuseUnused(cmd, rest.slice(2));
       const [id, to] = rest;
-      editTask(file, (t) => {
+      const change = (t) => {
         const marked = markEntry(t, id, to);
         const reopens = to === 'todo' && entriesOf(t, ID_SECTIONS.W, id).some((e) => FINISHED_ITEM.test(e.lines[0]));
         if (reopens) refuseOverwrite(cmd, file, id);
         return marked;
-      });
+      };
+      editTask(file, change, to === 'passed');
       break;
     }
     case 'edit': {
@@ -1770,7 +1773,7 @@ try {
       delete state.awaitingUser;
       note(state, 'verdict', `${result} round ${round}`, { slice: sliceFor(dir, state, 'review') });
       writeState(dir, id, state);
-      refreshTaskFile(join(dir, state.task), state);
+      refreshTaskFile(join(dir, state.task), state, state.verdict.pass);
       out(state.verdict);
       break;
     }
@@ -1888,7 +1891,7 @@ try {
           } catch {
             continue; // one unreadable file does not hide the rest
           }
-          if (['done', 'stopped', 'moved', 'dropped'].includes(t.status)) continue;
+          if (CLOSED.includes(t.status)) continue;
           if (t.status === 'proposed') {
             result.proposed.push(entry(wt.path, wt.branch, task, t));
             continue;
@@ -1921,7 +1924,7 @@ try {
           // Task file gone too: report the state alone.
         }
         // An adopted or finished task leaves its main-checkout state behind; its header says it is closed.
-        if (['done', 'stopped', 'moved', 'dropped'].includes(t.status)) continue;
+        if (CLOSED.includes(t.status)) continue;
         gone.set(key, entry(resolve(s.worktree), s.branch ?? null, s.task, { ...t, stage: s.stage ?? t.stage }));
       }
       result.worktreeGone.push(...gone.values());

@@ -100,7 +100,7 @@ describe('fix round count', () => {
   it('names how many fix rounds the passed slice took', () => {
     const s = session();
     const progress = throughSliceOne(s);
-    expect(logOf(s.file)).toEqual(['- S1 R1: fail — 1 blocking']);
+    expect(lw(s.repo, ['log', 'rounds'])).toBe('- S1 R1: fail — 1 blocking\n');
     expect(nowOf(progress)).toMatch(/slice 1 passed after 1 fix round(?!s)/);
   });
 });

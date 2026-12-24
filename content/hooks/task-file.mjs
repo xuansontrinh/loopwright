@@ -15,19 +15,21 @@ const REPLACED_LINE = new RegExp(`^ *- [A-Z]+\\d+ ${REPLACED}`);
 export const replacedBy = (line) => (REPLACED_LINE.test(line) ? /([A-Z]+\d+)\)$/.exec(line)[1] : undefined);
 
 export const SETTING_KEYS = Object.keys(SETTING_ICONS);
+/** The statuses of a task that is no longer worked on. */
+export const CLOSED = ['done', 'stopped', 'moved', 'dropped'];
 /** Section names in the order a new heading is placed. */
 export const SECTION_NAMES = [
   'Goal',
   'Bug report',
   'Root cause',
   'Evidence',
+  'Open questions',
   'Decisions',
   'Assumptions',
   'Acceptance criteria',
   'Work items',
   'Slices',
   'Review log',
-  'Open questions',
   'Notes for Done',
   'Follow-ups',
 ];
@@ -719,6 +721,38 @@ export function editEntry(t, id, { text, interface: iface, test, tag, slice, rep
 /** In the header of a task file whose folder takes its decision details, also before the folder is there. */
 export const FOLDER_MARK = '<!-- loopwright: the folder named after this file holds the rest of this task -->';
 
+function markFolder(t) {
+  const head = header(t);
+  return `${head.trimEnd()}\n\n${FOLDER_MARK}\n\n${t.slice(head.length)}`;
+}
+
+/** A file of an older version in the layout with a folder: marked, and its open questions before the decisions. */
+export function withFolderLayout(t) {
+  if (header(t).includes(FOLDER_MARK)) return t;
+  const marked = markFolder(t);
+  const [questions, decisions] = ['Open questions', 'Decisions'].map((name) => headingAt(marked, name)?.index ?? -1);
+  if (decisions === -1 || questions < decisions) return marked;
+  const { to } = sectionSpan(marked, 'Open questions');
+  const others = `${marked.slice(decisions, questions)}${marked.slice(to)}`.trimEnd();
+  return `${marked.slice(0, decisions)}${marked.slice(questions, to).trimEnd()}\n\n${others}\n`;
+}
+
+const TARGET_LINES = 250;
+/** The first line of the progress block, and the length warning when one is under it. */
+const UNDER_NOW = /^(<!-- loopwright progress[^\n]*-->\n[^\n]*\n)(?:\n\*\*Too long:\*\*[^\n]*\n)?/m;
+
+/** The main file `t` with the length warning under its Now line, or without one when it is short enough. */
+export function withLengthWarning(t) {
+  const text = t.replace(UNDER_NOW, '$1');
+  const length = text.trimEnd().split('\n').length;
+  if (length <= TARGET_LINES) return text;
+  const sections = text.split(/^## /m).slice(1);
+  const lengths = sections.map((s) => s.trimEnd().split('\n').length);
+  const [longest] = sections[lengths.indexOf(Math.max(...lengths))].split('\n');
+  const warning = `**Too long:** this file has ${length} lines, the target is ${TARGET_LINES}; its longest section is ${longest}.`;
+  return text.replace(UNDER_NOW, (now) => `${now}\n${warning}\n`);
+}
+
 /** A new task file: the title and the kind; `fillTask` adds the rest. */
 export const skeleton = (title, kind) => `# ${title}\n\n\`\`\`yaml\n${SETTING_ICONS.kind} kind: ${kind}\n\`\`\`\n`;
 
@@ -745,9 +779,7 @@ export function fillTask(t, { profile, worktree, base }) {
       force || settingValue(header(text), key) === undefined ? setSetting(text, key, value) : text,
     t,
   );
-  const head = header(withSettings);
-  const marked = `${head.trimEnd()}\n\n${FOLDER_MARK}\n\n${withSettings.slice(head.length)}`;
-  const fix = settingValue(head, 'kind') === 'fix';
+  const fix = settingValue(header(withSettings), 'kind') === 'fix';
   return [
     'Goal',
     'Decisions',
@@ -756,7 +788,7 @@ export function fillTask(t, { profile, worktree, base }) {
     'Review log',
     'Open questions',
     ...(fix ? ['Bug report', 'Root cause', 'Follow-ups', 'Evidence'] : []),
-  ].reduce((text, name) => ensureSection(text, name), marked);
+  ].reduce((text, name) => ensureSection(text, name), markFolder(withSettings));
 }
 
 const nestedOfRounds = (label) => (log) => {

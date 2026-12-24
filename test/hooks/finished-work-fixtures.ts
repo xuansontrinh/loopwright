@@ -171,9 +171,12 @@ const ROLES = [
   ['reviewer', '--pass', 'second'],
 ];
 
+/** The line that warns about the length of the main file, with the line break or blank line that sets it off. */
+const LENGTH_WARNING = /\s*\n.*\b250\b.*/;
+
 /**
  * One task in a main file with a folder and in a single file. `run` runs a command on both and expects the same output,
- * progress block and, with `sameStep`, next step.
+ * progress block (their lengths differ, so not the length warning) and, with `sameStep`, next step.
  */
 export function bothTasks(body: string) {
   const repos = [plannedTask(body), plannedTask(body, { oneFile: true })] as const;
@@ -189,7 +192,7 @@ export function bothTasks(body: string) {
     const what = args.join(' ');
     // The state holds times, commits and fingerprints of its own repository.
     if (args[0] === 'add') expect(mine, what).toBe(single);
-    same(`progress after ${what}`, (repo) => progressOf(taskText(repo)).join('\n'));
+    same(`progress after ${what}`, (repo) => progressOf(taskText(repo)).join('\n').replace(LENGTH_WARNING, ''));
     return mine!;
   };
   const sameStep = () => same('next step', (repo) => nextStep(repo)!);

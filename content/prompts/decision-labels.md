@@ -1,5 +1,7 @@
 # Decision labels
 
+Write a decision as one short sentence that holds the whole rule, conditions and exceptions included: the starting context prints only that sentence. Why it was chosen goes on `reason:` lines and what was turned down on `rejected: <option, why>` lines, each a further stdin line of `add decision`; `show D<n>` prints them.
+
 The starting context prints every unlabeled decision for every role in every slice. A label is what leaves a decision out where it no longer applies, so a wrong one hides a choice that still holds.
 
 - The new decision takes the place of an earlier one, and nothing of the earlier one still holds → `--replaces D<n>`. Part of it still holds → no label.

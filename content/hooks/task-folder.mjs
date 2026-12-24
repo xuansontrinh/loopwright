@@ -3,8 +3,9 @@
 // edit and reader works on.
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { TASK_FILE_ICONS, writeFileAtomic } from './lib.mjs';
+import { TASK_FILE_ICONS, settingValue, writeFileAtomic } from './lib.mjs';
 import {
+  CLOSED,
   FOLDER_MARK,
   ID_SECTIONS,
   MINOR_ANSWER,
@@ -24,6 +25,8 @@ import {
   sectionBody,
   sliceEntries,
   sliceMarks,
+  withFolderLayout,
+  withLengthWarning,
 } from './task-file.mjs';
 
 const DETAILS_START = `# Decision details
@@ -43,6 +46,8 @@ const DETAILS_LINE = /^- Reasons, rejected options.*: \[decisions\.md\]\(/;
  */
 const [DETAILS, TASK, WHOLE, MINORS] = ['decisions', 'task', 'whole-branch', 'minor-fixes'];
 const FILE_NAME = /^(decisions|S\d+|task|whole-branch|minor-fixes)\.md$/;
+/** A task of an older version as it was before its file switched to the folder: only for the user, never read here. */
+const FULL_COPY = 'full-copy.md';
 const TITLES = { [TASK]: 'Whole task', [WHOLE]: 'Whole branch', [MINORS]: 'Minor fixes' };
 const PIECE_NOTE =
   '<!-- loopwright: moved out of the main file. "log 3" after an entry is its place in the whole review log. -->';
@@ -66,7 +71,12 @@ const workKey = (line) =>
   line === WHOLE_BRANCH_LINE || line === MINOR_FIXES_LINE ? line : /^- ([SW]\d+)\b/.exec(line)?.[1];
 const logKey = (line) => roundOf(line)?.name ?? (line.startsWith('- ') ? line : undefined);
 /** In a piece's file only a round, or an entry with its place, belongs to the log; any other line is a note there. */
-const storedLogKey = (line) => (PLACE.test(line) || roundOf(line) ? logKey(line.replace(PLACE, '')) : undefined);
+const storedLogKey = (line) =>
+  PLACE.test(line) || roundOf(line)
+    ? placedKey(placeOf({ lines: [line] }), logKey(line.replace(PLACE, '')))
+    : undefined;
+/** Two entries can have the same text, such as a scope change, so the place in the log tells stored ones apart. */
+const placedKey = (place, key) => `${place} ${key}`;
 const STORED_KEYS = { [CRITERIA]: criterionKey, [WORK]: workKey, [LOG]: storedLogKey };
 
 /** `lines` as blocks: an entry (a line with a key) with the lines indented under it, or one other line. */
@@ -179,20 +189,23 @@ export function joinTask(main, files) {
       lines.filter((l) => !LOG_LINK.test(l)),
       logKey,
     );
-    const moved = [];
-    for (const list of stored(LOG)) {
-      const held = new Set(moved.map((b) => b.key));
-      for (const block of list.filter((b) => b.key && !held.has(b.key))) {
-        const own = blocks.find((b) => b.key === block.key);
-        if (own) own.lines = withSubLines([own.lines[0], ...block.lines.slice(1)], own.lines);
-        else moved.push(block);
-      }
+    const entries = stored(LOG)
+      .flat()
+      .filter((b, i, all) => b.key && all.findIndex((other) => other.key === b.key) === i)
+      .sort((a, b) => placeOf(a) - placeOf(b));
+    const back = new Set();
+    for (const entry of entries) {
+      const [placed, ...findings] = entry.lines;
+      const line = placed.replace(PLACE, '');
+      const key = logKey(line);
+      const isSame = (b) => b?.key === key && !back.has(b);
+      const at = placeOf(entry) - 1;
+      // All entries before it are back, so the main file's copy is at its place, or elsewhere when a hand edit moved it.
+      let own = isSame(blocks[at]) ? blocks[at] : roundOf(line) && blocks.find(isSame);
+      if (own) own.lines = withSubLines([own.lines[0], ...findings], own.lines);
+      else blocks.splice(at, 0, (own = { key, lines: [line, ...findings] }));
+      back.add(own);
     }
-    for (const block of moved.sort((a, b) => placeOf(a) - placeOf(b)))
-      blocks.splice(placeOf(block) - 1, 0, {
-        ...block,
-        lines: [block.lines[0].replace(PLACE, ''), ...block.lines.slice(1)],
-      });
     return linesOf(blocks);
   });
 }
@@ -415,7 +428,10 @@ export function splitTask(text, main, files, folder, finished) {
     const out = leaves(owners);
     if (!out && (!round || !owners.length || latest.has(entry) || !findings.length)) return lines;
     const [holder, ...others] = owners;
-    pieceOf(holder).entries[LOG].push({ key, lines: [`${line} <!-- log ${place} -->`, ...findings] });
+    pieceOf(holder).entries[LOG].push({
+      key: placedKey(place, key),
+      lines: [`${line} <!-- log ${place} -->`, ...findings],
+    });
     if (!out) {
       earlier.set(holder, [...(earlier.get(holder) ?? []), key]);
       return [line];
@@ -457,7 +473,7 @@ function readFiles(file) {
   const folder = folderOf(file);
   const names = existsSync(folder) ? readdirSync(folder).flatMap((name) => FILE_NAME.exec(name)?.[1] ?? []) : [];
   const files = Object.fromEntries(names.map((name) => [name, readFileSync(join(folder, `${name}.md`), 'utf8')]));
-  const hasFolder = files[DETAILS] !== undefined || header(main).includes(FOLDER_MARK);
+  const hasFolder = names.length > 0 || header(main).includes(FOLDER_MARK);
   return { main, files, folder, hasFolder };
 }
 
@@ -479,11 +495,18 @@ function save(path, text, raw, like = raw) {
  * Replace a task's text with `change(text)`. The files of the folder are written before the main file, and once more
  * after it without what has returned to it, so a stop in between can leave text twice but loses nothing. `finishedIn`
  * names the pieces of work that are finished in a text; without it they are the ones that have left the main file.
+ * `reviewPassed`: the change records a passing review, at which an open task still in one file switches to the folder.
  */
-export function rewriteTask(file, change, finishedIn) {
+export function rewriteTask(file, change, finishedIn, reviewPassed = false) {
   const { main, files, folder, hasFolder } = readFiles(file);
-  const text = change(joined({ main, files, hasFolder }));
-  if (!hasFolder) return save(file, text, main);
+  const changed = change(joined({ main, files, hasFolder }));
+  if (!hasFolder) {
+    if (!reviewPassed || CLOSED.includes(settingValue(header(changed), 'status')))
+      return save(file, withLengthWarning(changed), main);
+    // Before any other file of the folder: once one is there, the switch has begun and the copy is complete.
+    writeFileAtomic(join(folder, FULL_COPY), main);
+  }
+  const text = withFolderLayout(changed);
   const finished = finishedIn?.(text) ?? stillFinished(text, linkedPieces(lf(main)));
   const next = splitTask(text, lf(main), lfFiles(files), basename(folder), finished);
   const saveFolder = (texts) => {
@@ -491,7 +514,7 @@ export function rewriteTask(file, change, finishedIn) {
       if (t !== undefined) files[name] = save(join(folder, `${name}.md`), t, files[name], files[name] ?? main);
   };
   saveFolder(next.first);
-  save(file, next.main, main);
+  save(file, withLengthWarning(next.main), main);
   saveFolder(next.files);
 }
 
