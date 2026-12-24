@@ -18,17 +18,21 @@ import {
   withoutLabel,
 } from './task-file.mjs';
 
+const RESUMED = 'lw.mjs resume (it already ran after the answer)';
+const answeredGoBack = (target) =>
+  `Continue /loopwright-review with the go-back to ${target} the user chose for an undecided finding (reopen ${target.toLowerCase()}), without a new review or a second ${RESUMED} before it.`;
+
 const NEXT = {
   plan: 'Continue /loopwright-plan: finish the assumption ledger and confirm the tier.',
   test: 'Continue /loopwright-test.',
   build: 'Continue /loopwright-build; locked tests must not be edited.',
   review: 'Continue /loopwright-review.',
   done: 'Run /loopwright-done.',
-  picked: 'Continue /loopwright-review with the picked minor findings still to be sent on, without a new review first.',
-  goBack:
-    'Continue /loopwright-review with the go-back to Plan the user chose (reopen plan), without a new review first.',
-  doneGoBack:
-    'Continue /loopwright-done with the go-back the user chose (reopen plan or test), before anything else in Done.',
+  picked: `Continue /loopwright-review with the picked minor findings still to be sent on, without a new review or a second ${RESUMED} before their go-back or Build.`,
+  goBack: `Continue /loopwright-review with the go-back to Plan the user chose (reopen plan), without a new review or a second ${RESUMED} before it.`,
+  goBackPlan: answeredGoBack('Plan'),
+  goBackTest: answeredGoBack('Test'),
+  doneGoBack: `Continue /loopwright-done with the go-back the user chose (reopen plan or test), before anything else in Done and without a second ${RESUMED}.`,
 };
 
 /** A report outlives a session that ended before the main thread dealt with it; Review has no step for these. */
@@ -38,6 +42,9 @@ const REPORT_SAVED =
 /** Waits the skills leave open so the stop gate lets the turn end: a question asked during one is not this task's. */
 const FRESH_SESSION_WAIT = 'switching to a fresh session';
 export const GOAL_INTAKE_WAIT = 'handing a new goal to a new worktree';
+
+/** The waits of the fix-round cap: a plain `resume` loses the answer, because a new session then goes on with Build. */
+const CAP_WAITS = ['the fix-round cap is reached', 'the hand fix, then /loopwright-review again'];
 
 const SETTING_LINE = new RegExp(`^${ICON_PREFIX}(?:${SETTING_KEYS.join('|')}):`);
 /** The sub-lines of a decision that only a lookup prints. */
@@ -83,7 +90,11 @@ function decisionsFor(text, scope) {
   return { all, shown: all.filter(applies) };
 }
 
-function opening(role, task, state, slice, next) {
+/** `await-user` would drop the question a waiting task has saved, and the stop gate already lets the turn end. */
+const missingFile = (task, waiting) =>
+  `Stop: the task file .loopwright/${task} is missing. Do nothing else on this task: ${waiting ? '' : 'run lw.mjs await-user "the missing task file" and '}ask the user to restore the file. Once it is back, run ${waiting ? '' : 'lw.mjs resume and '}lw.mjs context main again.`;
+
+function opening(role, task, state, slice, next, fileGone) {
   const lines = [
     role === 'main' ? `loopwright: active task ${task}` : `loopwright: starting context for the ${role}, task ${task}`,
     `Stage: ${state.stage}${slice ? `, scope ${slice}` : ''}`,
@@ -92,14 +103,20 @@ function opening(role, task, state, slice, next) {
   const intake = state.awaitingUser === GOAL_INTAKE_WAIT;
   const { awaitingUser, question } = intake ? (state.setAside ?? {}) : state;
   const wait = awaitingUser === FRESH_SESSION_WAIT ? undefined : awaitingUser;
+  if (fileGone) lines.push(missingFile(task, wait));
   if (wait === CODEX_REVIEW_WAIT)
     lines.push(
       `${CODEX_REVIEW_WAIT_NOTE} Then read the result from the task output; if the notice was lost, check whether the codex-review result is in the background task output, then run lw.mjs resume.`,
     );
-  else if (wait) lines.push(`Waiting on the user: ${wait} — do not proceed until they answer; then run lw.mjs resume.`);
-  else lines.push(state.stage === 'build' && next === 'review' ? REPORT_SAVED : (NEXT[next] ?? NEXT.plan));
+  else if (wait) {
+    const then = CAP_WAITS.includes(wait)
+      ? 'follow Setup of the Review skill, which says what ends this wait, and run no lw.mjs resume before that'
+      : 'run lw.mjs resume';
+    lines.push(`Waiting on the user: ${wait} — do not proceed until they answer; then ${then}.`);
+  } else if (!fileGone)
+    lines.push(state.stage === 'build' && next === 'review' ? REPORT_SAVED : (NEXT[next] ?? NEXT.plan));
   const approved = (state.lockedTests ?? []).filter((l) => l.approved).map((l) => l.path);
-  if (approved.length)
+  if (approved.length && !fileGone)
     lines.push(
       `The user approved an edit of ${approved.join(', ')}: finish it, then lock the file again (lw.mjs lock <path>, or unlock <path> for a deleted test).`,
     );
@@ -185,8 +202,8 @@ export function startingContext({ role, pass, task, text, state, slice, next, we
 
   const fix = settingValue(header(text), 'kind') === 'fix';
   return [
-    opening(role, task, state, slice, next).join('\n'),
-    ...(text ? [] : ['The task file is missing.']),
+    opening(role, task, state, slice, next, !text).join('\n'),
+    ...(text || main ? [] : ['The task file is missing.']),
     ...repeatedSections(text).map(
       (name) =>
         `Warning: the task file holds the "## ${name}" section more than once; only the first one is read, so move what the others hold into it.`,

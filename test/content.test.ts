@@ -226,7 +226,7 @@ describe('content', () => {
         '{{LW_HOME}}/schemas/verdict.json',
         'structured_output',
         'lw.mjs" codex-review',
-        'LOOPWRIGHT_HOOKS=off claude -p',
+        'LOOPWRIGHT_ROLE=reviewer claude -p',
         '--effort',
         '--json-schema',
         'implementer report',

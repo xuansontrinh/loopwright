@@ -63,6 +63,7 @@ import {
   WHOLE_BRANCH_LINE,
   WORK_ICON,
   addEntry,
+  answeredGoBack,
   editEntry,
   fenced,
   fillTask,
@@ -628,7 +629,8 @@ function fixRoundOf(text, slice) {
 /**
  * The stage a new session goes on with: the recorded one, moved on past work that disk shows is finished, so a session
  * that ended between two stages does not repeat one. `picked`: Review still has to send on picked minor findings.
- * `goBack` and `doneGoBack`: Review or Done still has to run the go-back the user chose.
+ * `goBack` and `doneGoBack`: Review or Done still has to run the go-back the user chose; `goBackPlan` and `goBackTest`:
+ * the one recorded as the answer to an undecided finding.
  */
 function nextStage(dir, state, text) {
   const history = taskHistory(state);
@@ -647,13 +649,16 @@ function nextStage(dir, state, text) {
     const current = report.slice === mark.slice && report.round === mark.round;
     return current && !history.some((e) => redone(e) && e.at > report.at) ? 'review' : 'build';
   }
-  const openGoBack = () => openScopeChange(sectionsText(text, ['Review log']).split('\n')) !== -1;
-  if (state.stage === 'done') return openGoBack() ? 'doneGoBack' : 'done';
+  const log = sectionsText(text, ['Review log']).split('\n');
+  const openGoBack = openScopeChange(log) !== -1;
+  if (state.stage === 'done') return openGoBack ? 'doneGoBack' : 'done';
   if (state.stage === 'review') {
     const last = history.findLast((e) => ['stage', 'verdict', 'reopen'].includes(e.event));
     if (last?.event !== 'verdict') return 'review';
     // Only after a verdict: a later event means the go-back ran, also where an older version did not mark its line.
-    if (openGoBack()) return 'goBack';
+    if (openGoBack) return 'goBack';
+    const answered = answeredGoBack(log);
+    if (answered) return `goBack${answered}`;
     if (last.detail.startsWith('fail')) return 'build';
     if (state.verdict?.fingerprint !== fingerprint(cwd, state.baseCommit)) return 'review';
     if (!marks.size || last.slice === WHOLE_BRANCH) {
@@ -698,6 +703,13 @@ function saveText({ dir, state }, kind, value) {
   writeSaved(dir, state.task, kind, { ...mark, results: [...results, value] });
 }
 
+/** Why the reviewer had no starting context, from the one finding that says so when it may only answer with a verdict. */
+function contextFailure({ pass, blocking }) {
+  const [only, ...more] = blocking;
+  const named = /^`?(?:node\s.*|\S*)lw\.mjs["']? context reviewer\b/.test(only?.location ?? '');
+  return !pass && named && !more.length ? only.proof : undefined;
+}
+
 function parseVerdict(text) {
   let verdict;
   try {
@@ -707,6 +719,9 @@ function parseVerdict(text) {
   }
   if (!fitsVerdict(verdict))
     fail('loopwright: save findings: the input does not fit the verdict schema (schemas/verdict.json)');
+  const failure = contextFailure(verdict);
+  if (failure !== undefined)
+    fail(`loopwright: save findings: no verdict, the reviewer could not load its starting context: ${failure}`);
   return verdict;
 }
 
@@ -2139,7 +2154,7 @@ try {
         state,
         next,
         // A go-back chosen in Review is Review's work until it has run.
-        slice: sliceFor(dir, state, BRIEF_STAGES[role] ?? (next === 'goBack' ? 'review' : next)),
+        slice: sliceFor(dir, state, BRIEF_STAGES[role] ?? (next?.startsWith('goBack') ? 'review' : next)),
         wentBack: lastOutcome(state)?.event === 'reopen',
         saved: (kind) => readSaved(dir, state.task, kind),
       });
@@ -2176,7 +2191,7 @@ try {
       if (!prompt.trim()) fail('loopwright: codex-review takes the reviewer prompt on stdin');
       const active = requireState();
       const result = await codexReview(prompt, active);
-      if (result.verdict) saveText(active, 'findings', result.verdict);
+      if (result.verdict && contextFailure(result.verdict) === undefined) saveText(active, 'findings', result.verdict);
       out(result);
       break;
     }

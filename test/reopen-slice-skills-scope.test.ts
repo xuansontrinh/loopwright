@@ -121,10 +121,7 @@ describe('Test keeps its reopened scope inside the slices of the scope', () => {
 describe('Review treats the scope as every slice it names', () => {
   const body = readSkill('review');
 
-  it.each([
-    /reopen plan "blocking findings show the approach is wrong"/,
-    /an undecided finding the user wants resolved/i,
-  ])(
+  it.each([/reopen plan '<the findings/, /an undecided finding the user wants resolved/i])(
     "passes --slice whenever the slices redone differ from this review's scope, listing exactly those (%s)",
     (pattern) => {
       const line = lines(body, pattern)[0];
@@ -181,4 +178,11 @@ describe('Build and Review read the scope again after a pull sends slices back t
       'take `slice` from that brief, redo steps 5 and 6 for it (the go-back can change the scope and its fix-round count), and continue with step 9',
     );
   });
+});
+
+it('takes the reason of an unfinished go-back to Plan from the last scope-change line', () => {
+  const [step] = lines(readSkill('review'), 'names the go-back to Plan the user chose');
+  expect(step).toMatch(
+    /last `- Scope change:` line \(`[^`]* log` prints it\), with the text of that line as the reason/,
+  );
 });

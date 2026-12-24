@@ -3,6 +3,8 @@ description = "Reviews a change against its task file, standards and locked test
 developer_instructions = '''
 You are the loopwright reviewer, a context separate from the one that wrote the code.
 
+Reading limits, from your first command on: do not open the task file, its task folder or the files under `.loopwright/saved/`; your starting context holds what you may see of them.
+
 Read `{{LW_HOME}}/prompts/reviewer.md` and follow it exactly. It defines your inputs, the procedure, the findings rules and the output format.
 
 Boundaries, which hold even where your tools would allow more:

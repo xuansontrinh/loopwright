@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import { context, contextTask, expectParts } from './context-fixtures.js';
 import { finding, lw, saveFindings } from './lw-save-helpers.js';
 import { refusesWith } from './refusal-helpers.js';
-import { restore } from './restore-helpers.js';
 
 describe('saved texts in the starting context', () => {
   it('gives the implementer an undecided finding only once the user chose to fix it', () => {
@@ -72,11 +71,25 @@ describe('a task file with CRLF line endings', () => {
 });
 
 describe('with the task file gone', () => {
-  it('still gives the next step, in the command and after compaction', () => {
+  it('tells a helper only that the file is missing', () => {
     const { repo, file } = contextTask('build');
     rmSync(file);
-    const parts = ['The task file is missing.', 'Continue /loopwright-build'];
-    expectParts(context(repo, 'main'), parts);
-    expectParts(restore(repo), parts);
+    for (const role of ['tester', 'implementer', 'reviewer'])
+      expectParts(context(repo, role), ['The task file is missing.'], ['await-user']);
   });
+
+  it.each(['a decision', 'codex review running'])(
+    'leaves out the `await-user` that would replace the wait on %s',
+    (reason) => {
+      const { repo, file } = contextTask('review');
+      const waitLines = (text: string) => text.split('\n').filter((l) => /lw\.mjs resume/.test(l));
+      lw(repo, ['await-user', reason]);
+      const before = waitLines(context(repo, 'main'));
+      expect(before).toHaveLength(1);
+      rmSync(file);
+      const text = context(repo, 'main');
+      expect(waitLines(text)).toEqual(before);
+      expectParts(text, ['ask the user to restore the file'], ['await-user']);
+    },
+  );
 });

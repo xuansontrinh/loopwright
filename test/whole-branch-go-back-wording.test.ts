@@ -36,7 +36,7 @@ describe('a go-back while the scope is the whole branch', () => {
     ['Build at a deviation', lines(build, 'or wants to go back: offer that')[0]!.split('Going back:')[1]!],
     ['Build after a pull changed locked tests', lines(build, 'After a pull (step 5 or 6)')[0]!],
     ['Review for an undecided finding', lines(review, /an undecided finding the user wants resolved/i)[0]!],
-    ['Review for a wrong approach', lines(review, 'reopen plan "blocking findings show the approach is wrong"')[0]!],
+    ['Review for a wrong approach', lines(review, "reopen plan '<the findings")[0]!],
     ['Review after a pull changed locked tests', lines(review, '`pulledLocks` in `brief`')[0]!],
   ])('from %s leaves --slice out and otherwise still names the slices', (_step, text) => {
     expect(sentencesLeavingSliceOut(text, /`whole branch`/)).not.toEqual([]);

@@ -26,7 +26,7 @@ describe('the Review skill after a pass', () => {
   });
 
   it('passes --slice on the blocking go-back to Plan', () => {
-    const line = lines(body, /reopen plan "blocking findings show the approach is wrong"/)[0];
+    const line = lines(body, /reopen plan '<the findings/)[0];
     expect(line).toContain('--slice S<n>,S<m>');
   });
 });

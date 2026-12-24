@@ -26,6 +26,8 @@ For each run, check:
 - [ ] Ending a turn in Build/Review without a passing verdict is blocked by the stop gate (and lets go after 3 blocks, with a warning)
 - [ ] Review output matches `content/schemas/verdict.json`; only proven findings appear; undecided findings are put to you
 - [ ] Minor review findings (unlikely cases, cleanup, weak tests) start no fix round; after the last review passes you see them all in one list and pick which to fix. The picked ones get one review of the changed lines (if one is inside a locked test, the task goes back to Test first and gets a full review), the rest show up as follow-ups in the PR draft, and you are not asked a second time
+- [ ] Start a headless role without the rule for its `lw.mjs context` command: it changes nothing and replies that it could not load its starting context, with the reason. A reviewer held to the verdict schema returns `pass: false` with one blocking finding that names the command instead, and `save findings` refuses it as no verdict
+- [ ] Rename the task file during Build and type `/loopwright-flow` in a new session: it asks you to restore the file and does not go on with Build
 - [ ] Blocking findings with reviewer advice `replan`, or that Review's own check says show a wrong approach: you are asked whether to go back to Plan or patch; a blocking finding Review doubts is put to you as fix or dismiss, and a dismissal is logged with your reason
 - [ ] Tamper with a locked test via shell (`sed -i`): Review fails on the hash mismatch
 - [ ] Large: each slice runs Test, Build, Review, then a whole-branch review runs
@@ -57,6 +59,8 @@ Run `/loopwright-fix` once on a real bug in the scratch repo, with a description
 - [ ] The reported symptom and the repro failure excerpt are compared; a different error or wrong output sends the tester back
 - [ ] Build starts its report with `Root cause: <file:line>`, and the fix changes that code rather than catching the error or special-casing the repro input
 - [ ] No-repro gate: on a bug the tester cannot reproduce, you are offered more evidence or a faulty-unit search, and Build does not start without a locked repro test unless you insist: then one warning, your yes, and the PR draft says no test reproduced the bug
+- [ ] At the fix-round cap, each answer is recorded before the wait ends: accept adds a passing round with every finding left as dismissed and a follow-up, fix by hand keeps the task waiting and then runs Review again, and a raised cap shows in the task file before Build starts
+- [ ] Going back for a deviation in Build records the decision with its target first, then runs `resume` and `reopen` in one call
 - [ ] At a Done question, saying something needs fixing offers going back to Plan or Test (or staying in Done); choosing Test runs `await-user`, `resume`, `reopen test` in a row, so the re-locks show as `relockedAfterReopen` and not as unapproved
 - [ ] Sibling gate: if Review finds the same defect pattern elsewhere, you are asked once at the final pass (after the whole-branch review for large) to include the siblings or list them as follow-ups; "include" reopens Plan with one repro criterion per sibling
 - [ ] The PR draft states the root cause in one line, names the repro test(s) with "failed before, passes after", and lists the follow-ups

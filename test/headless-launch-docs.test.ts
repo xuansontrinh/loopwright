@@ -150,6 +150,8 @@ describe('results a headless role cannot save itself', () => {
   });
 
   it('has the cross-agent review command save its own verdict', () => {
-    expect(readSkill('review')).toMatch(/LOOPWRIGHT_HOOKS=off claude -p [^\n]*structured_output[^\n]*save findings/);
+    expect(readSkill('review')).toMatch(
+      /LOOPWRIGHT_ROLE=reviewer claude -p [^\n]*structured_output[^\n]*save findings/,
+    );
   });
 });

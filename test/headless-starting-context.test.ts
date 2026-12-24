@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { lines, readRepoFile, readSkill } from './helpers.js';
+import { lines, readContent, readRepoFile, readSkill } from './helpers.js';
 
 const page = readRepoFile('docs/headless-launch.md');
 const launch = (role: string) => page.split(`\n### ${role}\n`)[1]!.split(/\n##+ /)[0]!;
@@ -38,7 +38,7 @@ const LAUNCHES: [string, string, string[], string[]][] = [
   ['reviewer', launch('reviewer'), REVIEWER_NEEDS, OTHERS_TEXTS],
   [
     'cross-agent reviewer',
-    lines(readSkill('review'), 'LOOPWRIGHT_HOOKS=off claude -p --model').join('\n'),
+    lines(readSkill('review'), 'LOOPWRIGHT_ROLE=reviewer claude -p --model').join('\n'),
     REVIEWER_NEEDS,
     OTHERS_TEXTS,
   ],
@@ -65,4 +65,20 @@ describe('headless command rules for the starting context', () => {
       }
     },
   );
+});
+
+describe('a reviewer whose output is held to the verdict schema and that has no starting context', () => {
+  it('names the failed command in a finding, which Review does not count as a verdict', () => {
+    const [rule] = lines(readContent('prompts/reviewer.md'), 'could not load your starting context', 'schema');
+    expect(rule).toMatch(/`pass` false with one blocking finding: `location` is the command/);
+    const [step] = lines(readSkill('review'), 'could not load its starting context');
+    expect(step).toMatch(/only blocking finding[^;]*`location`[^;]*no verdict[^;]*out of the merge/);
+  });
+});
+
+describe('a cross-agent reviewer that has no starting context', () => {
+  it('is skipped, and the user is told the reason', () => {
+    const [rule] = lines(readSkill('review'), 'unparseable output', 'missing starting context');
+    expect(rule).toMatch(/missing starting context[^.]*→ skip and note it, and tell the user the reason\./);
+  });
 });

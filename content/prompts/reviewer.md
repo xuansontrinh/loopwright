@@ -21,7 +21,9 @@ Your starting context stands for the task file: goal, settings, acceptance crite
 - change review: `node "{{LW_HOME}}/hooks/lw.mjs" context reviewer --pass change`
 - second pass: `node "{{LW_HOME}}/hooks/lw.mjs" context reviewer --pass second`
 
-`node "{{LW_HOME}}/hooks/lw.mjs" show <id>…` prints a left-out item in full. Do not read the whole task file, or the files under `.loopwright/saved/`.
+`node "{{LW_HOME}}/hooks/lw.mjs" show <id>…` prints a left-out item in full. Do not open the task file, its task folder or the files under `.loopwright/saved/`, also when a path to one is in your prompt.
+
+When the call of your pass is denied or fails, or prints that the task file is missing, stop and give no verdict, whatever section 0 found: save nothing, and reply that you could not load your starting context, with the reason (the command's output). Only when a schema is forced on your output, so that you cannot reply in words, return `pass` false with one blocking finding: `location` is the command, `proof` the reason.
 
 Blind pass (default): work only from
 - your starting context,
@@ -98,7 +100,7 @@ Applies when the caller lists "Picked minor findings:", in a blind pass and in a
 ## Fix tasks
 
 Applies when the task file header has `kind: fix`.
-- Read `## Root cause` and `## Bug report`. The diff must change the code named in `## Root cause` (the diff against the base commit; in a change review this was checked in an earlier round and is not checked again). A change that only hides the symptom (catching and discarding the error, special-casing the repro input, skipping or removing the failing path, widening a type or check only to silence the failure) is a Blocking finding with the hunk as proof.
+- Read `## Root cause` and `## Bug report` in your starting context. The diff must change the code named in `## Root cause` (the diff against the base commit; in a change review this was checked in an earlier round and is not checked again). A change that only hides the symptom (catching and discarding the error, special-casing the repro input, skipping or removing the failing path, widening a type or check only to silence the failure) is a Blocking finding with the hunk as proof.
 - Search for siblings: other places with the same defect pattern. Return each in `siblings` as `{path, line, why}`. A sibling is never a blocking or undecided finding and does not affect `pass`.
 - In a change review the sibling search is not repeated: return a sibling only when the changed lines themselves show a new one. In a change review the symptom-hiding rule applies to the changed lines.
 

@@ -24,10 +24,11 @@ Requirements: Claude Code, loopwright installed (the role files in `.claude/agen
    ```
 
 3. Run the [preflight](#try-a-read-only-preflight-first) with the role's rules.
-4. Run the role's launch from [Rules per role](#rules-per-role), with the task file path in the prompt:
+4. Run the role's launch from [Rules per role](#rules-per-role), with the task file path in the prompt (the [reviewer](#reviewer) gets its own prompt, without that path):
 
    ```bash
-   PROMPT="Task file: $ROOT/.loopwright/$(node "$LW" status | node -pe 'JSON.parse(require("fs").readFileSync(0, "utf8")).task'). Read and list files with Read, Grep and Glob, never with cat, ls or head. Run git in the current folder without -C. Run each command on its own, without pipes or ;."
+   HOW="Read and list files with Read, Grep and Glob, never with cat, ls or head. Run git in the current folder without -C. Run each command on its own, without pipes or ;."
+   PROMPT="Task file: $ROOT/.loopwright/$(node "$LW" status | node -pe 'JSON.parse(require("fs").readFileSync(0, "utf8")).task'). $HOW"
    ```
 
 5. [Read the denied calls](#read-the-denied-calls) in the JSON output, and change the rules when one is a command the role needs.
@@ -157,8 +158,15 @@ if (call) process.stdout.write(call.slice(1, -1).join("\n"))' < "$OUT/run.json" 
 
 Judges the change and returns its verdict in the JSON of `schemas/verdict.json`. It does not save it: Claude Code refuses `save findings` with that JSON in a headless session, so you save it after the run. Every file edit tool is denied. `review-diff` takes arguments (`--base`, `--stat`, paths), so its rule is a prefix rule. The reviewer runs `probe.mjs` too. It reads the starting context of a blind pass or a change review; those two rules are exact, because a prefix rule would also allow `--pass second`, which prints the implementer's report.
 
+Its prompt opens with what it may not read and holds no task file path:
+
 ```bash
-PROMPT="$PROMPT The caller saves your result, so do not save it yourself."
+PROMPT="Do not open the task file, its task folder or the files under .loopwright/saved/: your starting context holds what you may see of them. $HOW The caller saves your result, so do not save it yourself."
+```
+
+The launch runs with that prompt. For a preflight, keep the preflight prompt and skip the block above:
+
+```bash
 ( IFS=$'\n'; set -f
 claude -p --agent loopwright-reviewer --output-format json \
   --json-schema "$(cat "$(dirname "$LW")/../schemas/verdict.json")" \
@@ -178,7 +186,7 @@ claude -p --agent loopwright-reviewer --output-format json \
   -- "$PROMPT" < /dev/null > "$OUT/run.json" )
 ```
 
-Save the verdict from the result. A run without a verdict is refused, and the findings saved before stay:
+Save the verdict from the result. A run without a verdict is refused, also one whose reviewer [could not load its starting context](enforcement.md#starting-context-and-saved-texts), and the findings saved before stay:
 
 ```bash
 node -pe 'JSON.stringify(JSON.parse(require("fs").readFileSync(0, "utf8")).structured_output)' < "$OUT/run.json" | node "$LW" save findings || exit 1
@@ -246,11 +254,11 @@ LOOPWRIGHT_ROLE=implementer codex exec --json -o "$OUT/report.txt" \
   "$PROMPT" < /dev/null > "$OUT/run.jsonl" && CODEX_EXIT=0 || CODEX_EXIT=$?
 ```
 
-The reviewer returns a verdict in the JSON of `schemas/verdict.json`. It runs checks, so its sandbox can write; the first line records the working tree to compare afterwards:
+The reviewer returns a verdict in the JSON of `schemas/verdict.json`. It runs checks, so its sandbox can write; the first line records the working tree to compare afterwards. Its prompt replaces the one above, because it opens with what the reviewer may not read and holds no task file path:
 
 ```bash
 BEFORE=$(git status --porcelain && node "$LW" fingerprint) || exit 1
-PROMPT="$PROMPT The caller saves your result, so do not save it yourself."
+PROMPT="Do not open the task file, its task folder or the files under .loopwright/saved/: your starting context holds what you may see of them. The caller saves your result, so do not save it yourself."
 ROLE_TEXT=$(sed "1,/^developer_instructions = '''\$/d; /^'''\$/,\$d" "$AGENTS/loopwright-reviewer.toml")
 LOOPWRIGHT_ROLE=reviewer codex exec --json -o "$OUT/report.txt" \
   --output-schema "$(dirname "$LW")/../schemas/verdict.json" \

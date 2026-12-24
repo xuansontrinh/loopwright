@@ -237,6 +237,18 @@ export function openScopeChange(lines) {
   return lines[last]?.startsWith(SCOPE_CHANGE) && !wentBack.test(lines[last]) ? last : -1;
 }
 
+/** The first answer a finding's line holds, so a reason that quotes another answer is not read as one. */
+const ANSWER = /^ {2}- U\d+ .*?: (?:fix|dismissed|back to (Plan|Test)) — /;
+
+/**
+ * The target of a go-back the user answered a finding of the last review round with, among the Review log `lines`, else
+ * undefined. Plan when both were chosen, because Test follows Plan.
+ */
+export function answeredGoBack(lines) {
+  const targets = lines.slice(lines.findLastIndex(roundOf)).map((l) => ANSWER.exec(l)?.[1]);
+  return ['Plan', 'Test'].find((target) => targets.includes(target));
+}
+
 /**
  * Record a go-back to `target` as one line in the Review log. A scope-change line added just before it is the same
  * go-back, so that line is completed instead.

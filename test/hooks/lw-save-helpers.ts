@@ -67,6 +67,10 @@ export const verdictWith = (blocking: Finding[], undecided: Finding[] = []) => (
   approach: { advice: 'patch', why: 'one missed branch' },
 });
 
+/** What a reviewer that may only answer with a verdict returns when it cannot load its starting context. */
+export const contextFailure = (location = 'node "/lw home/hooks/lw.mjs" context reviewer --pass blind') =>
+  verdictWith([finding(location, 'denied')]);
+
 export const saveFindings = (repo: string, blocking: Finding[], undecided?: Finding[]) =>
   lw(repo, ['save', 'findings'], JSON.stringify(verdictWith(blocking, undecided)));
 
