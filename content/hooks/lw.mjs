@@ -2,6 +2,7 @@
 // Loopwright state tool. Usage: node lw.mjs <cmd> [args]
 import {
   copyFileSync,
+  cpSync,
   existsSync,
   mkdtempSync,
   readFileSync,
@@ -9,6 +10,7 @@ import {
   rmSync,
   mkdirSync,
   rmdirSync,
+  statSync,
   unlinkSync,
   writeFileSync,
 } from 'node:fs';
@@ -81,6 +83,7 @@ import {
   writeSection,
   WHOLE_BRANCH,
 } from './task-file.mjs';
+import { folderOf, readTaskText, rewriteTask } from './task-folder.mjs';
 import { GOAL_INTAKE_WAIT, findingsOf, findingsText, savedTitle, startingContext } from './context.mjs';
 
 const STAGES = ['plan', 'test', 'build', 'review', 'done'];
@@ -154,13 +157,6 @@ function writerTarget(cmd, args) {
   const file = resolve(dir, task);
   if (!existsSync(file)) fail(`loopwright: ${cmd}: ${task} not found`);
   return file;
-}
-
-/** Replace a task file with `change(text)`: read and written with its own line endings, in one rename. */
-function rewriteTask(file, change) {
-  const raw = readFileSync(file, 'utf8');
-  const next = change(raw.replace(/\r\n/g, '\n'));
-  writeFileAtomic(file, raw.includes('\r\n') ? next.replace(/\n/g, '\r\n') : next);
 }
 
 const isMainCheckout = () => gitTopLevel(cwd) === mainWorktreeRoot(cwd);
@@ -370,34 +366,45 @@ const WATCHED_STATE = ['stage', 'baseCommit', 'lockedTests', 'verdict'];
 
 /**
  * What Codex must not change while it reviews: the files of the review fingerprint's per-file list (changed from the
- * base by content, files inside submodules and nested repos included), this task's task file and the watched state
- * fields. The state's wait and stop-gate fields change while the main thread waits, so they are not watched.
+ * base by content, files inside submodules and nested repos included), this task's file and the files of its folder,
+ * and the watched state fields. The state's wait and stop-gate fields change while the main thread waits, so they are
+ * not watched.
  */
 function reviewWatch(top, { dir, id, state }, verdictFile) {
   const files = new Map();
-  // Files this run and the state tool write themselves, in case the repository tracks them.
-  const own = [verdictFile, join(dir, state.task)].map((f) => relative(top, f).split(sep).join('/'));
-  const stateDir = relative(top, join(dir, 'state')).split(sep).join('/') + '/';
+  const taskFile = join(dir, state.task);
+  const folder = folderOf(taskFile);
+  // Files this run and the state tool write themselves, or watched below, in case the repository tracks them.
+  const inRepo = (f) => relative(top, f).split(sep).join('/');
+  const own = [verdictFile, taskFile].map(inRepo);
+  const ownFolders = [join(dir, 'state'), folder].map((f) => `${inRepo(f)}/`);
   for (const entry of contentEntries(top, state.baseCommit)) {
     const p = entry.slice(0, entry.indexOf('\0'));
-    if (own.includes(p) || p.startsWith(stateDir)) continue;
+    if (own.includes(p) || ownFolders.some((f) => p.startsWith(f))) continue;
     files.set(p, (files.get(p) ?? '') + entry);
   }
-  const taskFile = join(dir, state.task);
+  const inFolder = existsSync(folder) ? readdirSync(folder, { recursive: true }).map((name) => join(folder, name)) : [];
   const now = readState(dir, id);
   return {
     files,
-    task: existsSync(taskFile) ? readFileSync(taskFile, 'utf8') : null,
+    task: new Map(
+      [taskFile, ...inFolder]
+        .filter((f) => statSync(f, { throwIfNoEntry: false })?.isFile())
+        .map((f) => [`.loopwright/${relative(dir, f).split(sep).join('/')}`, readFileSync(f, 'utf8')]),
+    ),
     state: Object.fromEntries(WATCHED_STATE.map((k) => [k, JSON.stringify(now?.[k])])),
   };
 }
 
 /** Where `after` differs from `before`, named for the error; empty when Codex changed nothing. */
-function reviewChanges(before, after, task) {
-  const paths = [...new Set([...before.files.keys(), ...after.files.keys()])].sort();
+function reviewChanges(before, after) {
+  const changed = (key) =>
+    [...new Set([...before[key].keys(), ...after[key].keys()])]
+      .sort()
+      .filter((p) => before[key].get(p) !== after[key].get(p));
   return [
-    ...paths.filter((p) => before.files.get(p) !== after.files.get(p)),
-    ...(before.task !== after.task ? [`.loopwright/${task} (task file)`] : []),
+    ...changed('files'),
+    ...changed('task').map((p) => `${p} (task file)`),
     ...WATCHED_STATE.filter((k) => before.state[k] !== after.state[k]).map((k) => `state ${k}`),
   ];
 }
@@ -444,7 +451,7 @@ async function codexReview(prompt, active) {
       timeout,
       IS_WINDOWS ? prompt : undefined,
     );
-    const changed = reviewChanges(before, reviewWatch(top, active, verdictFile), active.state.task);
+    const changed = reviewChanges(before, reviewWatch(top, active, verdictFile));
     // A failed or timed-out run can have edited files too; the user is told either way.
     const edits = changed.length ? `codex changed files during the review: ${changed.join(', ')}` : '';
     const failed = (message) => ({ error: edits ? `${message}; ${edits}` : message });
@@ -551,7 +558,7 @@ function openReopen(state) {
 /** The slice to record on a stage or verdict event; none when the task has no Slices list. */
 const sliceFor = (dir, state, stage) =>
   existsSync(join(dir, state.task))
-    ? currentSlice(readFileSync(join(dir, state.task), 'utf8'), taskHistory(state), stage)
+    ? currentSlice(readTaskText(join(dir, state.task)), taskHistory(state), stage)
     : undefined;
 
 const andList = (items) => (items.length > 1 ? `${items.slice(0, -1).join(', ')} and ${items.at(-1)}` : items.join(''));
@@ -680,7 +687,7 @@ function inFixRound(state, slice) {
 /** Reviewers save before `add round` assigns the round's id, so the mark takes the id the scope gets next. */
 function savedMark(dir, state) {
   const file = join(dir, state.task);
-  const text = existsSync(file) ? readFileSync(file, 'utf8') : '';
+  const text = existsSync(file) ? readTaskText(file) : '';
   const slice = sliceFor(dir, state, state.stage);
   const log = sectionsText(text, ['Review log']).split('\n');
   return { slice, round: nextRoundNumber(log, logScope(slice)) };
@@ -862,21 +869,18 @@ function repairIcons(text) {
 
 /** The task text with its progress block rewritten (inserted under the title when missing), and icons repaired in a file with the fenced settings block. */
 function withProgress(text, state) {
-  const eol = text.includes('\r\n') ? '\r\n' : '\n';
-  const block = [PROGRESS_OPEN, ...progressLines(state, text), PROGRESS_CLOSE].join(eol);
-  const afterTitle = /^# [^\r\n]*(?:\r?\n)+/.exec(text)?.[0].length ?? 0;
+  const block = [PROGRESS_OPEN, ...progressLines(state, text), PROGRESS_CLOSE].join('\n');
+  const afterTitle = /^# [^\n]*\n+/.exec(text)?.[0].length ?? 0;
   const next = PROGRESS_BLOCK.test(text)
     ? text.replace(PROGRESS_BLOCK, () => block)
-    : `${text.slice(0, afterTitle)}${block}${eol}${eol}${text.slice(afterTitle)}`;
+    : `${text.slice(0, afterTitle)}${block}\n\n${text.slice(afterTitle)}`;
   return fenced(next) ? repairIcons(next) : next;
 }
 
 /** Write the progress block into the task file. A failure is a warning only: state is already saved. */
 function refreshTaskFile(taskPath, state) {
   try {
-    const text = readFileSync(taskPath, 'utf8');
-    const next = withProgress(text, state);
-    if (next !== text) writeFileAtomic(taskPath, next);
+    rewriteTask(taskPath, (t) => withProgress(t, state));
   } catch (err) {
     // A missing file is already reported by the header write.
     if (err.code !== 'ENOENT')
@@ -1505,7 +1509,7 @@ try {
       if (!(state.history ?? []).some((e) => e.event === 'stage' && e.detail === 'build'))
         fail('loopwright: reopen is only for a task that has begun Build');
       const file = join(dir, state.task);
-      const text = existsSync(file) ? readFileSync(file, 'utf8') : '';
+      const text = existsSync(file) ? readTaskText(file) : '';
       const marks = sliceMarks(sliceEntries(text));
       const missing = named?.split(',').find((id) => !marks.has(id));
       if (missing !== undefined) fail(`loopwright: reopen: ${missing || "''"} is not a slice of this task file`);
@@ -1940,6 +1944,7 @@ try {
       if (existsSync(join(own, task))) fail(`loopwright: adopt: ${task} already exists in this worktree`);
       if (state && readState(own, id)) fail('loopwright: adopt: this worktree already has an active task');
       const { dir } = ctx(true);
+      if (existsSync(folderOf(src))) cpSync(folderOf(src), folderOf(join(dir, task)), { recursive: true });
       copyFileSync(src, join(dir, task));
       if (state) {
         note(state, 'adopt', task);
@@ -2115,7 +2120,7 @@ try {
         fail(`loopwright: context: unknown pass '${pass}' (one of ${REVIEW_PASSES.join(', ')})`);
       const { dir, state } = requireState();
       const file = join(dir, state.task);
-      const text = existsSync(file) ? readFileSync(file, 'utf8').replace(/\r\n/g, '\n') : '';
+      const text = existsSync(file) ? readTaskText(file) : '';
       const next = role === 'main' ? nextStage(dir, state, text) : undefined;
       const context = startingContext({
         role,
@@ -2135,7 +2140,7 @@ try {
     case 'show': {
       if (!rest.length) fail('loopwright: usage: show <id>…');
       const { dir, state } = requireState();
-      const text = readFileSync(join(dir, state.task), 'utf8').replace(/\r\n/g, '\n');
+      const text = readTaskText(join(dir, state.task));
       const found = rest.flatMap((id) => {
         const kind = /^(D|A|AC|S|W|R|U)\d+$/.exec(id)?.[1];
         const entries = kind ? entriesOf(text, ID_SECTIONS[kind], id) : [];

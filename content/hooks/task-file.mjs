@@ -127,7 +127,7 @@ function findLine(t, names, test) {
 }
 
 /** Replace the section's body with the lines `change` returns for the current ones; creates a missing section. */
-function changeLines(t, name, change) {
+export function changeLines(t, name, change) {
   const text = ensureSection(t, name);
   const body = sectionBody(text, name);
   const lines = change(body ? body.split('\n') : []).join('\n');
@@ -379,7 +379,7 @@ function replaceEntry(t, id, by) {
 }
 
 /** Cross decision `id` out when the labels say that another one replaces it everywhere it applies. */
-function crossOutReplaced(t, id) {
+export function crossOutReplaced(t, id) {
   const all = decisionsOf(t);
   const old = all.find((d) => d.id === id);
   if (!old || replacedBy(old.lines[0])) return t;
@@ -673,12 +673,16 @@ export function editEntry(t, id, { text, interface: iface, test, tag, slice, rep
   };
 }
 
+/** In the header of a task file whose folder takes its decision details, also before the folder is there. */
+export const FOLDER_MARK = '<!-- loopwright: the folder named after this file holds the rest of this task -->';
+
 /** A new task file: the title and the kind; `fillTask` adds the rest. */
 export const skeleton = (title, kind) => `# ${title}\n\n\`\`\`yaml\n${SETTING_ICONS.kind} kind: ${kind}\n\`\`\`\n`;
 
 /**
  * Bring a new file or a proposed stub to a task file at Plan: active, the settings the plan fills in later set to
- * pending, and every empty section. What the stub already has (kind, plan, links, goal, evidence) is kept.
+ * pending, the folder mark, and every empty section. What the stub already has (kind, plan, links, goal, evidence) is
+ * kept.
  */
 export function fillTask(t, { profile, worktree, base }) {
   const settings = [
@@ -698,7 +702,9 @@ export function fillTask(t, { profile, worktree, base }) {
       force || settingValue(header(text), key) === undefined ? setSetting(text, key, value) : text,
     t,
   );
-  const fix = settingValue(header(t), 'kind') === 'fix';
+  const head = header(withSettings);
+  const marked = `${head.trimEnd()}\n\n${FOLDER_MARK}\n\n${withSettings.slice(head.length)}`;
+  const fix = settingValue(head, 'kind') === 'fix';
   return [
     'Goal',
     'Decisions',
@@ -707,5 +713,5 @@ export function fillTask(t, { profile, worktree, base }) {
     'Review log',
     'Open questions',
     ...(fix ? ['Bug report', 'Root cause', 'Follow-ups', 'Evidence'] : []),
-  ].reduce((text, name) => ensureSection(text, name), withSettings);
+  ].reduce((text, name) => ensureSection(text, name), marked);
 }
