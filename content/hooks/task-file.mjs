@@ -225,6 +225,8 @@ export function refuseTypedLabel(who, text) {
 
 const SCOPE_CHANGE = '- Scope change:';
 export const MINOR_ANSWER = '- Minor findings answered: ';
+/** A go-back in the Review log; a scope change counts once its go-back has run. */
+export const WENT_BACK = /^- (?:Back to |Scope change:.* — back to )/;
 
 /** The index of a scope-change line that is the last of the Review log `lines` and has no go-back yet, else -1. */
 export function openScopeChange(lines) {
@@ -283,19 +285,55 @@ const ENTRY_TYPES = {
   followup: { section: 'Follow-ups', flags: ORIGIN_FLAGS, prefix: '- ' },
 };
 export const WHOLE_BRANCH_LINE = '- Whole branch';
+export const MINOR_FIXES_LINE = '- Minor fixes';
+const HEADING_LINES = [WHOLE_BRANCH_LINE, MINOR_FIXES_LINE];
 export const WHOLE_BRANCH = 'whole branch';
 /** The state tool's slice pick as the Review log names it. */
 export const logScope = (slice) => (slice === WHOLE_BRANCH ? 'whole' : slice || undefined);
 export const ENTRY_NAMES = Object.keys(ENTRY_TYPES);
 
-const hasSlices = (t) => /^- S\d+ /m.test(sectionBody(t, 'Slices'));
+export const hasSlices = (t) => /^- S\d+ /m.test(sectionBody(t, 'Slices'));
 
-/** `lines` with `line` added at the end of the slice's (or the Whole branch line's) block; `who` prefixes the error. */
-function placeUnderSlice(lines, slice, line, who) {
-  const wholeBranch = slice === 'whole';
-  if (wholeBranch && !lines.includes(WHOLE_BRANCH_LINE)) lines = [...lines, WHOLE_BRANCH_LINE];
-  const at = lines.findIndex((l) => (wholeBranch ? l === WHOLE_BRANCH_LINE : l.startsWith(`- ${slice} `)));
-  if (at === -1) throw new Error(`${who}: no slice '${slice}'`);
+const SLICE_ENTRY = new RegExp(
+  `^- (S\\d+) ${ICON_PREFIX}\\[(todo|tested|passed)\\][ \\t]*(?:${ORIGIN_LABEL})?(.*)$`,
+  'gm',
+);
+/** The slice lines of `t` as matches: id, mark, title with its criteria. */
+export const sliceEntries = (t) => [...sectionsText(t, ID_SECTIONS.S).matchAll(SLICE_ENTRY)];
+export const sliceMarks = (entries) => new Map(entries.map((m) => [m[1], m[2]]));
+
+/**
+ * Undefined when the user picked no minor finding. Else `closing` is the pass round after the answer, which reviewed
+ * their fixes, if any.
+ */
+export function pickedMinors(t) {
+  const log = sectionsText(t, ['Review log']).split('\n');
+  const answer = log.findIndex((l) => l.startsWith(MINOR_ANSWER));
+  // The picked findings are the answer's sub-lines.
+  if (answer === -1 || !log[answer + 1]?.startsWith('  ')) return undefined;
+  const rounds = scopeRounds(log.slice(answer + 1), sliceEntries(t).length ? 'whole' : undefined);
+  return { closing: rounds.find((r) => r.text.startsWith('pass')) };
+}
+
+/** Whether work on the whole task now fixes the picked minor findings. */
+export function fixesMinors(t) {
+  const picked = pickedMinors(t);
+  return !!picked && !picked.closing;
+}
+
+/** `lines` with `added` put before the first of the lines in `before`, else at the end. */
+function insertBefore(lines, before, ...added) {
+  const at = lines.findIndex((l) => before.includes(l));
+  return lines.toSpliced(at === -1 ? lines.length : at, 0, ...added);
+}
+
+/** `lines` with `line` added at the end of the block of a slice or of a heading line; `who` prefixes the error. */
+function placeUnder(lines, parent, line, who) {
+  const heading = HEADING_LINES.includes(parent);
+  if (heading && !lines.includes(parent))
+    lines = parent === WHOLE_BRANCH_LINE ? insertBefore(lines, [MINOR_FIXES_LINE], parent) : [...lines, parent];
+  const at = lines.findIndex((l) => (heading ? l === parent : l.startsWith(`- ${parent} `)));
+  if (at === -1) throw new Error(`${who}: no slice '${parent}'`);
   let end = at + 1;
   while (lines[end]?.startsWith('  ')) end++;
   return lines.toSpliced(end, 0, line);
@@ -306,6 +344,10 @@ export const scopeRounds = (lines, scope) => lines.map(roundOf).filter((r) => r 
 
 export const nextRoundNumber = (lines, scope) => 1 + Math.max(0, ...scopeRounds(lines, scope).map((r) => r.n));
 
+/** How work with `count` failed review rounds passed. */
+export const passedText = (count) =>
+  `passed ${count ? `after ${count} fix round${count === 1 ? '' : 's'}` : 'with no fix rounds'}`;
+
 /** A stdin line as a sub-line's text: trimmed, without a leading `- `. */
 const subLineText = (l) => l.trim().replace(/^- /, '');
 
@@ -313,7 +355,7 @@ const subLineText = (l) => l.trim().replace(/^- /, '');
 const LABEL = /^(?: {2}- )?(?:slice|replaces):/;
 
 /** The value of a decision's `slice:` or `replaces:` label among its lines, else undefined. */
-const labelOf = (lines, name) => new RegExp(`^ {2}- ${name}: *(\\S+)`, 'm').exec(lines.join('\n'))?.[1];
+export const labelOf = (lines, name) => new RegExp(`^ {2}- ${name}: *(\\S+)`, 'm').exec(lines.join('\n'))?.[1];
 
 /** The decisions of `t`, each with the values of its labels. */
 export const decisionsOf = (t) =>
@@ -445,10 +487,7 @@ export function addEntry(t, type, opts, input) {
     change = entry([`- ${id}${opts.tag ? ` [${opts.tag}]` : ''} ${text}`, ...subs]);
   } else if (type === 'slice') {
     id = number('S');
-    change = (lines) => {
-      const whole = lines.indexOf(WHOLE_BRANCH_LINE);
-      return lines.toSpliced(whole === -1 ? lines.length : whole, 0, `- ${id} ${tagged(t, 'todo')} ${text}`, ...subs);
-    };
+    change = (lines) => insertBefore(lines, HEADING_LINES, `- ${id} ${tagged(t, 'todo')} ${text}`, ...subs);
   } else if (type === 'work-item') {
     id = `W${nextNumber(sectionsText(t, ID_SECTIONS.W), /^ *- W(\d+) /gm)}`;
     const sliced = hasSlices(t);
@@ -460,10 +499,10 @@ export function addEntry(t, type, opts, input) {
           : `add work-item: no slice '${slice}'`,
       );
     section = sliced ? 'Slices' : spec.section;
+    const line = `- ${id} ${TODO} ${text}`;
+    const parent = headingFor(t, slice);
     change = (lines) =>
-      sliced
-        ? placeUnderSlice(lines, slice, `  - ${id} ${TODO} ${text}`, 'add work-item')
-        : [...lines, `- ${id} ${TODO} ${text}`];
+      parent ? placeUnder(lines, parent, `  ${line}`, 'add work-item') : insertBefore(lines, HEADING_LINES, line);
   } else if (type === 'round') {
     if (opts.scope !== undefined && !new RegExp(`^${ROUND_SCOPE}$`).test(opts.scope))
       throw new Error(`add round: --scope is a slice (S2), several (S1,S2) or whole, not '${opts.scope}'`);
@@ -546,12 +585,16 @@ export function entriesOf(t, names, id) {
   });
 }
 
-/** The slice whose list holds work item `id`, `whole` for the Whole branch line; undefined when it is under neither. */
+/** The parent of a work item given for `slice`, `whole` or, in a task without slices, nothing. */
+const headingFor = (t, slice) =>
+  slice && slice !== 'whole' ? slice : fixesMinors(t) ? MINOR_FIXES_LINE : slice && WHOLE_BRANCH_LINE;
+
+/** The slice whose list holds work item `id`, `whole` for a heading line; undefined when it is under neither. */
 function sliceOf(t, id) {
   const lines = sectionBody(t, 'Slices').split('\n');
   const at = lines.findIndex((l) => l.startsWith(`  - ${id} `));
   const parent = lines.findLast((l, i) => i < at && !l.startsWith('  '));
-  return parent === WHOLE_BRANCH_LINE ? 'whole' : /^- (S\d+) /.exec(parent)?.[1];
+  return HEADING_LINES.includes(parent) ? 'whole' : /^- (S\d+) /.exec(parent)?.[1];
 }
 
 /** Move finding `id` from round `from` (default: the last one) to just after the last finding of round `round`; it keeps its number unless the target round uses it. */
@@ -668,7 +711,7 @@ export function editEntry(t, id, { text, interface: iface, test, tag, slice, rep
   return {
     text: changeLines(edited, 'Slices', (body) => {
       const old = body.findIndex((l) => l.startsWith(`  - ${id} `));
-      return placeUnderSlice(body.toSpliced(old, 1), slice, body[old], 'edit');
+      return placeUnder(body.toSpliced(old, 1), headingFor(edited, slice), body[old], 'edit');
     }),
   };
 }
@@ -714,4 +757,30 @@ export function fillTask(t, { profile, worktree, base }) {
     'Open questions',
     ...(fix ? ['Bug report', 'Root cause', 'Follow-ups', 'Evidence'] : []),
   ].reduce((text, name) => ensureSection(text, name), marked);
+}
+
+const nestedOfRounds = (label) => (log) => {
+  let round;
+  return log.flatMap((l) => {
+    round = roundOf(l)?.name ?? round;
+    return l.startsWith(`  - ${label} `) ? [`${round} ${l.slice(4)}`] : [];
+  });
+};
+/** What `log <part>` prints of the Review log lines. */
+const LOG_PARTS = {
+  rounds: (log) => log.filter(roundOf),
+  minor: nestedOfRounds(ENTRY_TYPES.minor.label),
+  sibling: nestedOfRounds(ENTRY_TYPES.sibling.label),
+  answer: (log) => {
+    const at = log.findIndex((l) => l.startsWith(MINOR_ANSWER));
+    return at === -1 ? [] : log.slice(at, blockEnd(log, at));
+  },
+};
+export const LOG_PART_NAMES = Object.keys(LOG_PARTS);
+
+/** The lines of the Review log, or only those of `part`, each finding with its round. */
+export function logLines(t, part) {
+  const body = sectionBody(t, 'Review log');
+  const log = body ? body.split('\n') : [];
+  return part ? LOG_PARTS[part](log) : log;
 }

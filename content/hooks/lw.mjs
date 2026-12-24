@@ -57,12 +57,15 @@ import {
   REPLACED,
   SECTION_NAMES,
   SETTING_KEYS,
+  LOG_PART_NAMES,
+  MINOR_FIXES_LINE,
   WHOLE_BRANCH_LINE,
   WORK_ICON,
   addEntry,
   editEntry,
   fenced,
   fillTask,
+  fixesMinors,
   header,
   markEntry,
   setSetting,
@@ -70,20 +73,24 @@ import {
   ID_SECTIONS,
   entriesOf,
   logGoBack,
+  logLines,
   logScope,
   mapSections,
   MINOR_ANSWER,
   nextRoundNumber,
   openScopeChange,
-  ORIGIN_LABEL,
   refuseTypedLabel,
+  passedText,
+  pickedMinors,
   scopeRounds,
   sectionsText,
+  sliceEntries,
+  sliceMarks,
   unquoted,
   writeSection,
   WHOLE_BRANCH,
 } from './task-file.mjs';
-import { folderOf, readTaskText, rewriteTask } from './task-folder.mjs';
+import { finishedPieces, folderOf, readTaskText, rewriteTask } from './task-folder.mjs';
 import { GOAL_INTAKE_WAIT, findingsOf, findingsText, savedTitle, startingContext } from './context.mjs';
 
 const STAGES = ['plan', 'test', 'build', 'review', 'done'];
@@ -507,29 +514,28 @@ const PROGRESS_CLOSE = '<!-- /loopwright progress -->';
 // Markers only count at a line start, so a decision that quotes them in running text is never taken for the block.
 const PROGRESS_BLOCK = /^<!-- loopwright progress[^\r\n]*-->[\s\S]*?^<!-- \/loopwright progress -->/m;
 
-const SLICE_ENTRY = new RegExp(
-  `^- (S\\d+) ${ICON_PREFIX}\\[(todo|tested|passed)\\][ \\t]*(?:${ORIGIN_LABEL})?(.*)$`,
-  'gm',
-);
-
-const sliceEntries = (text) => [...sectionsText(text, ID_SECTIONS.S).matchAll(SLICE_ENTRY)];
-const sliceMarks = (entries) => new Map(entries.map((m) => [m[1], m[2]]));
+/**
+ * The slices the last go-back recorded, which hold until a passing verdict after it and every one of them marked
+ * passed (a stale verdict is reviewed again before the marks); undefined when none holds.
+ */
+function reopenedSlices(history, marks) {
+  const back = history.findLastIndex((e) => e.event === 'reopen');
+  const recorded = history[back]?.slice;
+  const released =
+    history.slice(back).some((e) => e.event === 'verdict' && e.detail.startsWith('pass')) &&
+    recorded?.split(',').every((id) => marks.get(id) === 'passed');
+  return released ? undefined : recorded;
+}
 
 /**
- * The slice a stage works on, the one pick the state tool alone makes. The slices a go-back recorded hold until a
- * passing verdict after it and every one of them marked passed (a stale verdict is reviewed again before the marks);
- * else Test takes the first todo, Build and Review the first tested, none left open → the whole branch.
+ * The slice a stage works on, the one pick the state tool alone makes: the slices a go-back recorded; else Test takes
+ * the first todo, Build and Review the first tested, none left open → the whole branch.
  */
 function currentSlice(text, history, stage) {
   const slices = sliceEntries(text);
   if (!['test', 'build', 'review'].includes(stage) || !slices.length) return undefined;
-  const back = history.findLastIndex((e) => e.event === 'reopen');
-  const recorded = history[back]?.slice;
-  const marks = sliceMarks(slices);
-  const released =
-    history.slice(back).some((e) => e.event === 'verdict' && e.detail.startsWith('pass')) &&
-    recorded?.split(',').every((id) => marks.get(id) === 'passed');
-  if (recorded && !released) return recorded;
+  const reopened = reopenedSlices(history, sliceMarks(slices));
+  if (reopened) return reopened;
   const open =
     slices.find((m) => m[2] === (stage === 'test' ? 'todo' : 'tested')) ?? slices.find((m) => m[2] !== 'passed');
   return open ? open[1] : WHOLE_BRANCH;
@@ -585,19 +591,6 @@ function trailSteps(history, state, finished) {
 }
 
 const MINOR_FIXES = 'minor fixes';
-
-/**
- * Undefined when the user picked no minor finding. Else `closing` is the pass round after the answer, which reviewed
- * their fixes, if any.
- */
-function pickedMinors(text) {
-  const log = sectionsText(text, ['Review log']).split('\n');
-  const answer = log.findIndex((l) => l.startsWith(MINOR_ANSWER));
-  // The picked findings are the answer's sub-lines.
-  if (answer === -1 || !log[answer + 1]?.startsWith('  ')) return undefined;
-  const rounds = scopeRounds(log.slice(answer + 1), sliceEntries(text).length ? 'whole' : undefined);
-  return { closing: rounds.find((r) => r.text.startsWith('pass')) };
-}
 
 /**
  * The events that fix the picked minor findings: from the final pass they were asked at to the first go-back after the
@@ -781,7 +774,6 @@ function progressLines(state, text) {
       ),
   ];
 
-  const sliceText = sectionsText(text, ID_SECTIONS.S);
   const slices = sliceEntries(text);
   const tail = steps.at(-1);
   // After a passing review the Now line keeps naming that slice until the next Test starts.
@@ -812,12 +804,15 @@ function progressLines(state, text) {
     ? WHOLE_BRANCH
     : verdicts.findLast((e) => e.slice && e.slice !== live && e.detail.startsWith('pass'))?.slice;
   const prevRounds = prev ? fixRoundsOf(passedWhole ? text.split(`\n${MINOR_ANSWER}`)[0] : text, prev).count : 0;
-  const scopeOf = (line) => new RegExp(`^${line}(?:\\r?\\n {2}.*)*`, 'm').exec(sliceText)?.[0] ?? '';
-  const scope = slices.length
-    ? live === WHOLE_BRANCH
-      ? scopeOf(WHOLE_BRANCH_LINE)
-      : ids.map((id) => scopeOf(`- ${id} .*`)).join('\n')
-    : sectionsText(text, ID_SECTIONS.W);
+  const work = sectionsText(text, ID_SECTIONS.W);
+  const blockUnder = (line) => new RegExp(`^${line}(?:\\n {2}.*)*`, 'm').exec(work)?.[0] ?? '';
+  const scope = ids.length
+    ? ids.map((id) => blockUnder(`- ${id} .*`)).join('\n')
+    : fixesMinors(text)
+      ? blockUnder(MINOR_FIXES_LINE)
+      : slices.length
+        ? blockUnder(WHOLE_BRANCH_LINE)
+        : work.replace(blockUnder(MINOR_FIXES_LINE), '');
   const items = scope.match(new RegExp(`^ *- W\\d+ (?!${REPLACED})`, 'gm'))?.length;
   const doneItems = scope.match(new RegExp(`^ *- W\\d+ ${TASK_FILE_ICONS.tags.passed}`, 'gm'))?.length ?? 0;
   const facts = [
@@ -826,9 +821,7 @@ function progressLines(state, text) {
       ? `${doneItems} of ${items} work items done${slices.length && live !== WHOLE_BRANCH ? ' in this slice' : ''}`
       : null,
     userWait ? `waiting for you (${state.awaitingUser})` : state.awaitingUser || null,
-    prev
-      ? `${sliceName(prev)} passed ${prevRounds ? `after ${prevRounds} fix round${prevRounds === 1 ? '' : 's'}` : 'with no fix rounds'}`
-      : null,
+    prev ? `${sliceName(prev)} ${passedText(prevRounds)}` : null,
   ].filter(Boolean);
   const now = finished
     ? `**All stages finished** ${done}`
@@ -877,10 +870,20 @@ function withProgress(text, state) {
   return fenced(next) ? repairIcons(next) : next;
 }
 
+/** The pieces of work whose review has passed, for a task file's next text: what leaves its main file. */
+const finishedIn = (state) => (text) => {
+  const history = taskHistory(state);
+  const last = history.findLast((e) => ['stage', 'verdict', 'reopen'].includes(e.event));
+  return finishedPieces(text, {
+    reopened: reopenedSlices(history, sliceMarks(sliceEntries(text)))?.split(','),
+    inReview: state.stage === 'review' && last?.event !== 'verdict',
+  });
+};
+
 /** Write the progress block into the task file. A failure is a warning only: state is already saved. */
 function refreshTaskFile(taskPath, state) {
   try {
-    rewriteTask(taskPath, (t) => withProgress(t, state));
+    rewriteTask(taskPath, (t) => withProgress(t, state), finishedIn(state));
   } catch (err) {
     // A missing file is already reported by the header write.
     if (err.code !== 'ENOENT')
@@ -898,7 +901,8 @@ function activeState(file) {
 /** A writer command's edit; the active task's progress block is rewritten in the same write, any other file keeps its block. */
 function editTask(file, change) {
   const state = activeState(file);
-  rewriteTask(file, (t) => (state ? withProgress(change(t), state) : change(t)));
+  if (state) rewriteTask(file, (t) => withProgress(change(t), state), finishedIn(state));
+  else rewriteTask(file, change);
 }
 
 const buildBegan = (state) => taskHistory(state).some((e) => e.event === 'stage' && e.detail === 'build');
@@ -2150,6 +2154,16 @@ try {
       process.stdout.write(found.join('\n') + '\n');
       break;
     }
+    case 'log': {
+      const [part, ...more] = rest;
+      if (part !== undefined && !LOG_PART_NAMES.includes(part))
+        fail(`loopwright: log: unknown part '${part}' (one of ${LOG_PART_NAMES.join(', ')})`);
+      refuseUnused(cmd, more);
+      const { dir, state } = requireState();
+      const lines = logLines(readTaskText(join(dir, state.task)), part);
+      process.stdout.write(lines.map((l) => `${l}\n`).join(''));
+      break;
+    }
     case 'codex-review': {
       // The whole Codex review in one call, so the skill never assembles the codex exec line itself.
       refuseUnused(cmd, rest);
@@ -2327,7 +2341,7 @@ try {
     }
     default: {
       const usage =
-        'loopwright: usage: lw.mjs <dir|start|set|add|mark|edit|section|stage|reopen|lock|unlock|approve-edit|check-locks|accept-locks|keep-base|fingerprint|codex-review|save|saved|context|show|commit|branch|verdict|review-diff|await-user|resume|park|explore|status|config|brief|tasks|adopt|worktree|carry|effort|done>';
+        'loopwright: usage: lw.mjs <dir|start|set|add|mark|edit|section|stage|reopen|lock|unlock|approve-edit|check-locks|accept-locks|keep-base|fingerprint|codex-review|save|saved|context|show|log|commit|branch|verdict|review-diff|await-user|resume|park|explore|status|config|brief|tasks|adopt|worktree|carry|effort|done>';
       if (cmd === '--help' || cmd === '-h') {
         refuseUnused(cmd, rest);
         process.stdout.write(usage + '\n');
