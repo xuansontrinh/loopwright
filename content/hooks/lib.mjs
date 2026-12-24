@@ -603,7 +603,7 @@ function flatTree(dir, rev, ctx) {
   }
 }
 
-/** Hooks call this first: LOOPWRIGHT_HOOKS=off (e.g. a headless cross-agent reviewer) disables them silently. */
+/** Hooks call this first: LOOPWRIGHT_HOOKS=off (e.g. the Codex review) disables them silently. */
 export function exitIfHooksOff() {
   if (process.env.LOOPWRIGHT_HOOKS === 'off') process.exit(0);
 }

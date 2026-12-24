@@ -14,7 +14,7 @@ flowchart TD
     test --> build["Build slice Sk<br/>implementer"]
     build --> review{"Review slice Sk<br/>passes?"}
     review -- "blocking findings,<br/>rounds left" --> build
-    review -- "cap reached" --> user{{"You decide:<br/>raise cap, fix by hand, accept"}}
+    review -- "cap reached" --> user{{"You decide: raise the cap (Build), fix by hand (Review),<br/>accept (counts as a pass) or go back to Plan"}}
     review -- "pass: mark Sk passed" --> more{"More slices?"}
     more -- "yes" --> test
     more -- "no" --> whole{"Whole-branch review<br/>against the base commit"}
@@ -117,17 +117,24 @@ flowchart TD
     xa --> merge["Merge verdicts: union of blocking,<br/>union of undecided, sum of dropped,<br/>advice: replan wins over patch"]
     merge --> host["Run each blocked check on the host;<br/>a failure there is blocking"]
     host --> b{"Blocking<br/>findings?"}
-    b -- "yes" --> chk["Check each blocking finding:<br/>cited lines, proof, named decisions.<br/>One it doubts: you choose fix or dismiss"]
-    chk --> adv{"Advice replan, or the check<br/>says the approach is wrong?"}
+    b -- "yes" --> chk["Check each blocking finding:<br/>cited lines, proof, named decisions"]
+    chk --> doubt{{"Each one it doubts:<br/>you choose fix or dismiss"}}
+    doubt -- "all dismissed" --> u
+    doubt -- "some left, or none doubted" --> adv{"Advice replan, or the check<br/>says the approach is wrong?"}
     adv -- "yes" --> goback{{"You choose: go back to Plan, or patch"}}
     goback -- "back to Plan" --> replan(["Plan again, with a fresh<br/>fix-round budget"])
     goback -- "patch" --> cap
     adv -- "no" --> cap{"Fix rounds used<br/>= cap?"}
     cap -- "no" --> fail["Record verdict fail"] --> build(["Build fix round<br/>then Review again"])
-    cap -- "yes" --> stop{{"Stop: you decide what to do with the<br/>blocking findings left, or go back to Plan"}}
+    cap -- "yes" --> stop{{"Record verdict fail and stop:<br/>you decide about the findings left"}}
+    stop -- "raise the cap" --> build
+    stop -- "fix by hand" --> hand{{"loopwright waits while you<br/>change the code"}} --> again(["Review again"])
+    stop -- "accept" --> accepted["Log a passing round: each finding left<br/>is dismissed and becomes a follow-up"] --> pass
+    stop -- "go back to Plan" --> replan
     b -- "no" --> u{"Undecided<br/>findings?"}
     u -- "yes" --> ask{{"Each one asked: fix or dismiss"}}
     ask -- "any fix" --> cap
+    ask -- "go back" --> earlier(["Plan or Test again, with the<br/>same fix-round budget"])
     ask -- "all dismissed" --> pass
     u -- "no" --> pass["Record verdict pass<br/>bound to the working-tree fingerprint"]
     pass --> last{"Final review, with minor<br/>findings not asked about yet?"}
@@ -144,7 +151,14 @@ The reviewer sorts each finding it can prove by whether it starts a fix round:
 
 The minor findings you pick go through Build and then a review of the changed lines. One inside a locked test takes the task back to Test first, which makes that review a full one; the list says so next to it. At every task size, fixing them shows on its own "minor fixes" line of the progress list, every return to Test included; the line above ends at its passed review, and in a large task the slices stay passed. The reviewer gets the findings you picked and checks each against the code. One that is missing or only partly fixed is a blocking finding, so it goes back to Build under the usual fix-round cap. If you pick at least one, the main reviewer works alone from your answer until the next review that passes, even with two-pass or the headless cross-agent review on; after that your settings apply again. The ones you leave become follow-ups in the task file and in the PR draft. You are asked once per task: minor findings that a later review reports go straight to the follow-ups.
 
-Each verdict carries one piece of advice from the reviewer: patch the findings, or go back to Plan because they cannot be fixed without reworking the plan's approach, with a reason. In a later round the reviewer leans toward going back to Plan when a blocking finding repeats the place or kind of an earlier one. Before a fix round starts, loopwright checks each blocking finding itself against the code it cites, its proof and any decision it names, without running the tests. A finding it doubts is real comes to you as fix or dismiss, one at a time, and a dismissal is logged with your reason. When the advice is to go back to Plan, or the check says the approach is wrong, you choose between going back to Plan and patching; when both say patch, the fix round starts and the update states the advice. Round labels such as R3 are never reused; going back with a scope change only starts the fix-round limit again, and the fix round count in the Now line starts again there.
+Each verdict carries one piece of advice from the reviewer: patch the findings, or go back to Plan because they cannot be fixed without reworking the plan's approach, with a reason. In a later round the reviewer leans toward going back to Plan when a blocking finding repeats the place or kind of an earlier one. Before a fix round starts, loopwright checks each blocking finding itself against the code it cites, its proof and any decision it names, without running the tests. A finding it doubts is real comes to you first, as fix or dismiss, one at a time, and a dismissal is logged with your reason. For the findings left, when the advice is to go back to Plan, or the check says the approach is wrong, you choose between going back to Plan, which reopens only the decisions those findings question, and patching; when both say patch, the fix round starts and the update states the advice. Round labels such as R3 are never reused; going back with a scope change only starts the fix-round limit again, and the fix round count in the Now line starts again there.
+
+When the fix-round cap is reached, you choose how the task goes on. Your answer is recorded before the wait ends, so a new session picks it up:
+
+- **Raise the cap**: the new cap is saved and the next fix round starts in Build.
+- **Fix by hand**: the task keeps waiting while you change the code. Say when you are done, and Review runs again.
+- **Accept**: the review log gets one more round, a passing one. Each finding left is logged there as dismissed with your reason and becomes a follow-up, and the task goes on as after any passed review.
+- **Go back to Plan**: the same as for a wrong approach, with a fresh fix-round limit.
 
 Round 1 of each scope (the task, a slice or the whole branch) is a full review: the reviewer sees its starting context from the task file and the whole diff and nothing else. The first review after any go-back, to Plan or to Test, is a full review too, but it keeps counting from the earlier rounds (R3 after two earlier rounds of that scope), not round 1. Other rounds review the changes since the last review, plus the code they touch, and confirm that the earlier findings are fixed. When loopwright cannot tell what changed (there is no record of the last review, or the earlier findings were not saved), it runs a full review instead. The one-line result tells you when a round looked only at the changes.
 
@@ -178,9 +192,12 @@ Start a new session this way rather than typing `/model` inside the old one: `/m
 
 - The goal restatement and the effort profile before the scout, each high-impact question, the low-impact batch, the tier and settings proposal, and the final plan confirmation.
 - The keep-or-stub question: when an answer, or something Plan proposes itself, goes beyond the goal, you choose whether to keep it in this task or save it as a stub to plan later.
-- Tester `Uncovered` or `Needs` items, and implementer `Deviations`.
+- Tester `Uncovered` or `Needs` items, and implementer `Deviations` (accept, have it fixed, or go back to Plan or Test; an accepted one and a go-back are recorded as decisions before the task goes on).
 - A blocked check that cannot run on the host either, in Test, Build or Review: make it runnable, or decide how to go on without it.
-- Each undecided review finding, each blocking finding loopwright doubts is real (fix or dismiss), and the fix-round cap being reached.
+- A tester, implementer or reviewer that could not load its starting context: you see the reason and deal with the cause before it is started again.
+- A missing task file: a new session, or one after compaction, asks you to restore it instead of going on with the task.
+- Each undecided review finding, each blocking finding loopwright doubts is real (fix or dismiss), and the fix-round cap being reached (raise it, fix by hand, accept the findings left, or go back to Plan).
+- While you fix findings by hand after the cap: say when you are done, and Review runs again.
 - Minor review findings, once per task, after the last review passes: you pick which to fix now, and the rest become follow-ups.
 - Blocking review findings that show the approach is wrong: when the reviewer advises it or loopwright's own check says so, you choose between going back to Plan and patching.
 - On a large task, the slice commit question after each slice review passes (commit the files added to git's index with the shown message, or not; an untracked nested git repo or a linked worktree of this repo is left out and named, with a `git submodule add` hint).

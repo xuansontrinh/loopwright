@@ -119,7 +119,7 @@ describe('Review shows findings and cuts in plain words', () => {
   const review = readSkill('review');
 
   it('shows the blocking findings summary in plain words', () => {
-    expectPlainWordsFollowingRules(block(section(review, 'Outcome'), /\*\*Blocking\*\* present/));
+    expectPlainWordsFollowingRules(block(section(review, 'Outcome'), /Any other \*\*Blocking\*\* left/));
   });
 
   it('shows each undecided finding in plain words', () => {

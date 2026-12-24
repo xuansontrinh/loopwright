@@ -19,7 +19,7 @@ describe('review round numbers never restart after a scope change', () => {
   });
 
   it('review skill does not derive the fix rounds used from the round number alone', () => {
-    const blocking = lineStarting(review, '- **Blocking** present → ');
+    const blocking = lineStarting(review, '- Any other **Blocking** left → ');
     expect(blocking).not.toContain('Fix rounds used = n − 1');
     expect(blocking).toContain('verdict fail --round <n>');
   });

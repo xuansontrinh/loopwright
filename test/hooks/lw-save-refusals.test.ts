@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { runLw } from './helpers.js';
-import { filesHolding, finding, lw, nextRound, saveFindings, savingTask, verdictWith } from './lw-save-helpers.js';
+import {
+  contextFailure,
+  filesHolding,
+  finding,
+  lw,
+  nextRound,
+  saveFindings,
+  savingTask,
+  verdictWith,
+} from './lw-save-helpers.js';
 
 const good = verdictWith([finding('src/a.ts:3', 'alpha')]);
 const bad = finding('src/b.ts:7', 'bravo');
@@ -41,6 +50,30 @@ describe('save findings refuses a review result that does not fit the verdict sc
     nextRound(repo);
     refusedSave(repo, 'findings', JSON.stringify(withoutApproach), /schema|not a (verdict|review result)/i);
     expect(lw(repo, ['saved', 'findings'])).toBe(before);
+  });
+});
+
+describe('save findings and a reviewer that could not load its starting context', () => {
+  it.each([
+    undefined,
+    '`node "C:\\lw\\hooks\\lw.mjs" context reviewer --pass change`',
+    'node /lw/hooks/lw.mjs context reviewer --pass blind (denied)',
+    'lw.mjs context reviewer',
+  ])('refuses its result with the reason and keeps the other findings of the round (%s)', (location) => {
+    const { repo } = savingTask();
+    saveFindings(repo, good.blocking);
+    const before = lw(repo, ['saved', 'findings']);
+    refusedSave(repo, 'findings', JSON.stringify(contextFailure(location)), /starting context: proof-denied/);
+    expect(lw(repo, ['saved', 'findings'])).toBe(before);
+  });
+
+  it.each([
+    ['a finding about the line of code that holds the command', [finding('a.md:3: lw.mjs context reviewer', 'bravo')]],
+    ['the command next to another finding', [...contextFailure().blocking, bad]],
+  ])('saves %s', (_name, blocking) => {
+    const { repo } = savingTask();
+    saveFindings(repo, blocking);
+    expect(lw(repo, ['saved', 'findings'])).toContain('proof-bravo');
   });
 });
 

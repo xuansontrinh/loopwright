@@ -30,6 +30,6 @@ describe('the skills take the current slice from brief', () => {
 
 describe('going back names the slice it covers', () => {
   it.each(['review', 'done'])('%s passes --slice on a go-back over another slice than the current one', (name) => {
-    expect(lines(readSkill(name), /reopen <plan\|test> "<reason>"/)[0]).toContain('--slice');
+    expect(lines(readSkill(name), /reopen <plan\|test> ['"]<reason>/)[0]).toContain('--slice');
   });
 });

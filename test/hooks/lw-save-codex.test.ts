@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { codexWith } from './codex-script.js';
 import { runLw } from './helpers.js';
 import {
+  contextFailure,
   finding,
   loopwrightFiles,
   lw,
@@ -45,6 +46,13 @@ describe.skipIf(process.platform === 'win32')('lw.mjs codex-review saves its res
     const printed = lw(repo, ['saved', 'findings']);
     expect(printed).toContain('proof-alpha');
     expect(printed).toContain('proof-bravo');
+  });
+
+  it('prints but does not save the result of a reviewer that could not load its starting context', () => {
+    const failure = contextFailure();
+    const { repo, run } = codexReview(`fs.writeFileSync(out, ${JSON.stringify(JSON.stringify(failure))});`);
+    expect(run().verdict).toEqual(failure);
+    expect(lw(repo, ['saved', 'findings'])).toBe('no saved findings\n');
   });
 
   it('leaves no codex-review.json after a good run', () => {
