@@ -1,9 +1,11 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { LARGE_BODY, built, passed, pieceText, plannedTask, runIn } from './finished-work-fixtures.js';
+import { LARGE_BODY, built, passed, pieceText, runIn } from './finished-work-fixtures.js';
 import { lw } from './lw-save-helpers.js';
 import { HEADING_ICONS, TASK, headingsOf, sectionOf, taskText } from './lw-write-helpers.js';
+import { mainFile, olderTask } from './started-task-fixtures.js';
+import { progressOf } from './task-file-fixtures.js';
 import { folderOf } from './task-folder-fixtures.js';
 
 const SCOPE_CHANGE = '- Scope change: the approach is wrong';
@@ -28,14 +30,6 @@ const REPEATED = LARGE_BODY.replace('- S1 ⬜ [todo]', '- S1 ✅ [passed]').repl
   `Review log\n\n${REPEATED_LOG.join('\n')}\n`,
 );
 
-/** An active task in one file, as an older version wrote it. */
-function olderTask(body: string): string {
-  const repo = plannedTask(body, { oneFile: true });
-  lw(repo, ['set', 'status', 'active']);
-  return repo;
-}
-
-const mainFile = (repo: string) => join(repo, '.loopwright', TASK);
 const logOf = (repo: string) => lw(repo, ['log']).trimEnd().split('\n');
 
 describe('review log entries with the same text or label', () => {
@@ -79,6 +73,24 @@ describe('the switch of a task started by an older version', () => {
     expect(existsSync(join(repo, '.loopwright', folderOf(TASK)))).toBe(false);
   });
 
+  it('happens when a slice is marked as passed after a review that an older version recorded', () => {
+    const repo = olderTask(LARGE_BODY);
+    const run = runIn(repo);
+    built(run, 'S1');
+    run(['stage', 'review']);
+    run(['add', 'round', '--scope', 'S1'], 'pass — reviewed\n');
+    const main = readFileSync(mainFile(repo));
+    run(['verdict', 'pass', '--round', '1']);
+    // An older version records the verdict without the switch.
+    writeFileSync(mainFile(repo), main);
+    rmSync(join(repo, '.loopwright', folderOf(TASK)), { recursive: true });
+
+    run(['mark', 'S1', 'passed']);
+    expect(pieceText(repo, 'full-copy.md')).toBe(main.toString());
+    expect(pieceText(repo, 'S1.md')).toContain('first-item');
+    expect(taskText(repo)).not.toContain('first-item');
+  });
+
   it('puts the open questions before the decisions and keeps a second section of that name', () => {
     const questions = `## ${HEADING_ICONS['Open questions']} Open questions\n`;
     const repo = olderTask(
@@ -101,4 +113,16 @@ describe('the switch of a task started by an older version', () => {
     expect(sectionOf(text, 'Open questions')).toBe('- first — pending');
     expect(text).toContain('\n- second\n');
   });
+});
+
+it('a task of an older version, still in one file, gets the warning with the length of that file', () => {
+  const repo = olderTask(
+    `${LARGE_BODY}\n## ${HEADING_ICONS['Follow-ups']} Follow-ups\n\n${'- later work\n'.repeat(260)}`,
+  );
+  lw(repo, ['set', 'tier', 'large']);
+  expect(existsSync(join(repo, '.loopwright', folderOf(TASK)))).toBe(false);
+  const length = taskText(repo).trimEnd().split('\n').length;
+  expect(progressOf(taskText(repo))).toContainEqual(
+    expect.stringMatching(new RegExp(`^\\*\\*Too long:.* has ${length} lines.* Follow-ups\\.$`)),
+  );
 });

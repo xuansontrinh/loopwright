@@ -77,13 +77,12 @@ import {
   logLines,
   logScope,
   mapSections,
-  MINOR_ANSWER,
   nextRoundNumber,
   openScopeChange,
   refuseTypedLabel,
-  passedText,
   pickedMinors,
   scopeRounds,
+  SCOPE_CHANGE,
   sectionsText,
   sliceEntries,
   sliceMarks,
@@ -91,7 +90,7 @@ import {
   writeSection,
   WHOLE_BRANCH,
 } from './task-file.mjs';
-import { finishedPieces, folderOf, readTaskText, rewriteTask } from './task-folder.mjs';
+import { finishedPieces, folderOf, howPassed, readTaskText, rewriteTask } from './task-folder.mjs';
 import { GOAL_INTAKE_WAIT, findingsOf, findingsText, savedTitle, startingContext } from './context.mjs';
 
 const STAGES = ['plan', 'test', 'build', 'review', 'done'];
@@ -615,16 +614,15 @@ function minorFixesEvents(history, text) {
 }
 
 /**
- * The fix rounds of `slice` in the current scope: its failed rounds in the Review log after the last scope-change line,
- * and whether its latest round failed. Read from the log alone, so a result recorded without a round line shows none.
+ * The fix round `slice` is in, 0 when its latest round did not fail: its failed rounds in the Review log after the last
+ * scope-change line. Read from the log alone, so a result recorded without a round line shows none.
  */
-function fixRoundsOf(text, slice) {
+function fixRoundOf(text, slice) {
   const log = sectionsText(text, ['Review log']).split('\n');
   const scope = logScope(slice);
-  const failed = (r) => r.text.startsWith('fail');
-  const after = scopeRounds(log.slice(log.findLastIndex((l) => l.startsWith('- Scope change:')) + 1), scope);
-  const latest = after.at(-1);
-  return { count: after.filter(failed).length, lastFailed: !!latest && failed(latest) };
+  const after = scopeRounds(log.slice(log.findLastIndex((l) => l.startsWith(SCOPE_CHANGE)) + 1), scope);
+  const failed = after.filter((r) => r.text.startsWith('fail'));
+  return failed.at(-1) === after.at(-1) ? failed.length : 0;
 }
 
 /**
@@ -796,15 +794,13 @@ function progressLines(state, text) {
         ? ''
         : `, ${slicesText(at.map((i) => i + 1))} of ${slices.length}${title}`;
   const verdicts = history.filter((e) => e.event === 'verdict');
-  const own = fixRoundsOf(text, live);
-  const fixRounds = own.lastFailed ? own.count : 0;
+  const fixRound = fixRoundOf(text, live);
   const cap = Number(settingValue(head, 'fix-round cap')) || 0;
-  // During the minor fixes of a large task, what passed before is the whole branch, by its rounds before the answer.
-  const passedWhole = fixing && slices.length > 0;
-  const prev = passedWhole
-    ? WHOLE_BRANCH
-    : verdicts.findLast((e) => e.slice && e.slice !== live && e.detail.startsWith('pass'))?.slice;
-  const prevRounds = prev ? fixRoundsOf(passedWhole ? text.split(`\n${MINOR_ANSWER}`)[0] : text, prev).count : 0;
+  // During the minor fixes of a large task, what passed before is the whole branch.
+  const prev =
+    fixing && slices.length
+      ? WHOLE_BRANCH
+      : verdicts.findLast((e) => e.slice && e.slice !== live && e.detail.startsWith('pass'))?.slice;
   const work = sectionsText(text, ID_SECTIONS.W);
   const blockUnder = (line) => new RegExp(`^${line}(?:\\n {2}.*)*`, 'm').exec(work)?.[0] ?? '';
   const scope = ids.length
@@ -817,12 +813,12 @@ function progressLines(state, text) {
   const items = scope.match(new RegExp(`^ *- W\\d+ (?!${REPLACED})`, 'gm'))?.length;
   const doneItems = scope.match(new RegExp(`^ *- W\\d+ ${TASK_FILE_ICONS.tags.passed}`, 'gm'))?.length ?? 0;
   const facts = [
-    state.stage === 'build' && fixRounds ? `fix round ${fixRounds}${cap ? ` of ${cap}` : ''}` : null,
+    state.stage === 'build' && fixRound ? `fix round ${fixRound}${cap ? ` of ${cap}` : ''}` : null,
     state.stage === 'build' && items
       ? `${doneItems} of ${items} work items done${slices.length && live !== WHOLE_BRANCH ? ' in this slice' : ''}`
       : null,
     userWait ? `waiting for you (${state.awaitingUser})` : state.awaitingUser || null,
-    prev ? `${sliceName(prev)} ${passedText(prevRounds)}` : null,
+    prev ? `${sliceName(prev)} ${howPassed(text, prev)}` : null,
   ].filter(Boolean);
   const now = finished
     ? `**All stages finished** ${done}`
@@ -997,10 +993,16 @@ const today = () => {
   return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
 };
 
-/** File name (no extension) for a new task file or stub: local date and time, then the title with spaces and path characters dashed. */
+/**
+ * File name (no extension) for a new task file or stub: local date and time, then the title with spaces and path
+ * characters dashed. A title's own `.md` ending is left out, or the task folder's name would look like a file's.
+ */
 const stubBase = (title) => {
   const d = new Date();
-  return `${today()}-${p2(d.getHours())}-${p2(d.getMinutes())}-${title.replace(/\s+/g, '-').replace(/[\\/:*?"<>|]/g, '-')}`;
+  return `${today()}-${p2(d.getHours())}-${p2(d.getMinutes())}-${title
+    .replace(/(?:\.md)+$/i, '')
+    .replace(/\s+/g, '-')
+    .replace(/[\\/:*?"<>|]/g, '-')}`;
 };
 
 /** Write `tasks/<base>.md`, adding `-2`, `-3`... on a name collision; returns the path relative to `dir`. */

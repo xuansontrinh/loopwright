@@ -18,6 +18,15 @@ describe('decision labels', () => {
       expect(step.split(PROCEDURE).length, step).toBeGreaterThanOrEqual(step.split('add decision').length);
   });
 
+  it.each([
+    ['the steps of Plan', () => readSkill('plan'), 3],
+    ['the override step', () => readContent('prompts/user-overrides.md'), 1],
+  ])('are pointed to, with how a decision is written, by %s that give the whole command', (_name, text, count) => {
+    const steps = lines(text(), /add decision --tag asked[^`]*<<'LW_TEXT'/);
+    expect(steps).toHaveLength(count);
+    for (const step of steps) expect(step).toContain(`written and labeled as \`{{LW_HOME}}/${PROCEDURE}\` says`);
+  });
+
   it('are set in Plan from the first answer on, and on earlier decisions once the slices exist', () => {
     const plan = readSkill('plan');
     expect(lines(plan, 'add decision --tag asked --resolves', PROCEDURE)).toHaveLength(1);

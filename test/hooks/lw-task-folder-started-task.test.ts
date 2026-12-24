@@ -16,6 +16,7 @@ import {
 } from './finished-work-fixtures.js';
 import { lw } from './lw-save-helpers.js';
 import { TASK, taskText } from './lw-write-helpers.js';
+import { mainFile, olderTask } from './started-task-fixtures.js';
 import { withoutProgress } from './task-file-fixtures.js';
 import { decide, folderOf, listed, mainDetails } from './task-folder-fixtures.js';
 
@@ -72,14 +73,6 @@ const HALF_DONE = `## 🎯 Goal
 ## ❓ Open questions
 `;
 
-/** An active task whose file an older version wrote: no mark of a folder, and no folder. */
-function startedTask(body: string): string {
-  const repo = plannedTask(body, { oneFile: true });
-  lw(repo, ['set', 'status', 'active']);
-  return repo;
-}
-
-const mainFile = (repo: string) => join(repo, '.loopwright', TASK);
 const folder = (repo: string) => folderOf(mainFile(repo));
 
 function expectOneFile(repo: string, ...parts: string[]): void {
@@ -117,7 +110,7 @@ function expectSwitched(repo: string, original: string): void {
 
 describe('a task started by an older version', () => {
   it('stays in one file through edits and a failed review, until a review passes', LONG, () => {
-    const repo = startedTask(HALF_DONE);
+    const repo = olderTask(HALF_DONE);
     const run = runIn(repo);
     built(run, 'S2');
     decide(repo, 'late-choice\nreason: late-reason\n');
@@ -134,7 +127,7 @@ describe('a task started by an older version', () => {
     ['LF', HALF_DONE],
     ['CRLF', HALF_DONE.replaceAll('\n', '\r\n')],
   ])('has a full copy, and everything finished moved out, after a passing review (%s)', LONG, (_name, body) => {
-    const repo = startedTask(body);
+    const repo = olderTask(body);
     built(runIn(repo), 'S2');
     const original = passingVerdict(repo, 'S2');
     lw(repo, ['mark', 'S2', 'passed']);
@@ -142,7 +135,7 @@ describe('a task started by an older version', () => {
   });
 
   it('keeps the copy as it is when later reviews pass', LONG, () => {
-    const repo = startedTask(HALF_DONE);
+    const repo = olderTask(HALF_DONE);
     const run = runIn(repo);
     built(run, 'S2');
     const original = passingVerdict(repo, 'S2');
@@ -158,7 +151,7 @@ describe('a task started by an older version', () => {
   });
 
   it('loses nothing when the command stops before it writes the main file, and the next one finishes', LONG, () => {
-    const repo = startedTask(HALF_DONE);
+    const repo = olderTask(HALF_DONE);
     built(runIn(repo), 'S2');
     const original = passingVerdict(repo, 'S2');
     writeFileSync(mainFile(repo), original);
@@ -167,7 +160,7 @@ describe('a task started by an older version', () => {
   });
 
   it('gives every role the same after the switch as a task that had its folder from the start', LONG, () => {
-    const repos = [startedTask(HALF_DONE), plannedTask(HALF_DONE)] as const;
+    const repos = [olderTask(HALF_DONE), plannedTask(HALF_DONE)] as const;
     for (const repo of repos) {
       const run = runIn(repo);
       built(run, 'S2');
@@ -183,9 +176,7 @@ describe('a task started by an older version', () => {
   });
 
   it('without slices has a full copy and its work in task.md after a passing review', () => {
-    const repo = startedTask(
-      FLAT_BODY.replace('whole-task-choice', 'whole-task-choice\n  - reason: whole-task-reason'),
-    );
+    const repo = olderTask(FLAT_BODY.replace('whole-task-choice', 'whole-task-choice\n  - reason: whole-task-reason'));
     for (const stage of ['test', 'build']) lw(repo, ['stage', stage]);
     const original = passingVerdict(repo);
     expect(filesOf(repo, original).copies).not.toEqual([]);
@@ -197,7 +188,7 @@ describe('a task started by an older version', () => {
   it('moves work that passed before the switch when its minor fixes pass', () => {
     const minor = 'src/one.ts:9 — first-minor; proof';
     const log = `- R1: pass — reviewed\n  - Minor ${minor}\n- Minor findings answered: 1 to fix\n  - ${minor}`;
-    const repo = startedTask(FLAT_BODY.replace('Review log\n', `Review log\n\n${log}\n`));
+    const repo = olderTask(FLAT_BODY.replace('Review log\n', `Review log\n\n${log}\n`));
     const run = runIn(repo);
     run(['add', 'work-item'], 'minor-item\n');
     run(['stage', 'build']);
@@ -227,7 +218,7 @@ describe('a closed task of an older version', () => {
     'stays in one file with status %s, and switches only once it is active again',
     LONG,
     (status) => {
-      const repo = startedTask(HALF_DONE);
+      const repo = olderTask(HALF_DONE);
       const run = runIn(repo);
       built(run, 'S2');
       run(['set', 'status', status]);
@@ -243,7 +234,7 @@ describe('a closed task of an older version', () => {
   );
 
   it('stays in one file when it is closed and edited by name afterwards, unlike one still in work', LONG, () => {
-    const [closed, open] = [startedTask(FLAT_BODY), startedTask(FLAT_BODY)];
+    const [closed, open] = [olderTask(FLAT_BODY), olderTask(FLAT_BODY)];
     lw(closed, ['set', 'status', 'done']);
     for (const repo of [closed, open]) {
       for (const stage of ['test', 'build']) lw(repo, ['stage', stage]);

@@ -7,17 +7,21 @@ import { expectParts } from './context-fixtures.js';
 import { makeRepo, runLw } from './helpers.js';
 import { lw } from './lw-save-helpers.js';
 import { TASK, sectionOf, taskText } from './lw-write-helpers.js';
+import { mainFile } from './started-task-fixtures.js';
 import { DETAILS, PLANNED, decide, folderOf, listed, newTask, show } from './task-folder-fixtures.js';
 
-const mainFile = (repo: string) => join(repo, '.loopwright', TASK);
+/** Leaves the files as a `command` that stopped before the main file was written. */
+function stopBeforeMain(repo: string, command: () => void): void {
+  const main = readFileSync(mainFile(repo));
+  command();
+  writeFileSync(mainFile(repo), main);
+}
 
 describe('a new decision whose command stopped before the main file was written', () => {
   function stoppedAdd(): string {
     const repo = newTask();
     decide(repo, 'first choice\nreason: first reason\n');
-    const main = readFileSync(mainFile(repo));
-    decide(repo, 'lost choice\nreason: lost reason\n', '--replaces', 'D1');
-    writeFileSync(mainFile(repo), main);
+    stopBeforeMain(repo, () => decide(repo, 'lost choice\nreason: lost reason\n', '--replaces', 'D1'));
     return repo;
   }
 
@@ -77,9 +81,7 @@ describe('the line of a decision above its details in decisions.md', () => {
     const [line] = listed(taskText(repo), 'D1');
     decide(repo, 'other\n');
     decide(repo, 'newer\n', '--replaces', 'D1');
-    const main = readFileSync(mainFile(repo));
-    lw(repo, ['edit', 'D3', '--replaces', 'D2'], '');
-    writeFileSync(mainFile(repo), main);
+    stopBeforeMain(repo, () => lw(repo, ['edit', 'D3', '--replaces', 'D2'], ''));
     expect(show(repo, 'D1')).toBe(`${line}\n  - reason: old reason\n`);
     for (const tier of ['small', 'large']) lw(repo, ['set', 'tier', tier]);
     for (const rel of [TASK, DETAILS]) expect(listed(taskText(repo, rel), 'D1')).toEqual([line]);
@@ -123,6 +125,22 @@ it('the link survives a task name with parentheses and other signs', () => {
   decide(repo, 'the choice\nreason: the reason\n');
   const target = /\[decisions\.md\]\(([^()\s#]+)\)$/m.exec(taskText(repo, task))?.[1];
   expect(`tasks/${decodeURIComponent(target!)}`).toBe(`${folderOf(task)}/decisions.md`);
+});
+
+it('a title that ends in .md gives a folder whose name does not', () => {
+  const repo = makeRepo();
+  const task: string = JSON.parse(lw(repo, ['start'], 'Shorten README.md\n')).task;
+  decide(repo, 'the choice\nreason: the reason\n');
+  expect(folderOf(task)).toMatch(/-Shorten-README$/);
+  expect(existsSync(join(repo, '.loopwright', folderOf(task), 'decisions.md'))).toBe(true);
+});
+
+it('a task whose folder already has a name that ends in .md keeps it', () => {
+  const repo = makeRepo();
+  lw(repo, ['start', 'tasks/README.md.md'], 'Shorten README.md\n');
+  decide(repo, 'the choice\nreason: the reason\n');
+  expect(taskText(repo, 'tasks/README.md/decisions.md')).toContain('the reason');
+  expect(show(repo, 'D1')).toContain('  - reason: the reason');
 });
 
 it('a task file without the .md ending gets a folder of its own', () => {

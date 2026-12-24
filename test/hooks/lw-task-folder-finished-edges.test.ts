@@ -1,4 +1,4 @@
-import { appendFileSync, chmodSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { lines } from '../helpers.js';
@@ -23,13 +23,12 @@ import {
 import { runLw } from './helpers.js';
 import { lw } from './lw-save-helpers.js';
 import { TASK, sectionOf, taskText } from './lw-write-helpers.js';
-import { canBlockWrites } from './task-file-fixtures.js';
+import { mainFile } from './started-task-fixtures.js';
+import { canBlockWrites, nowLine, progressOf } from './task-file-fixtures.js';
 import { folderOf, wholeTask } from './task-folder-fixtures.js';
 
 const PICKED = 'src/one.ts:9 — first-minor; proof';
-const ROUNDS = ['- S1 R1: fail', 'first-finding', '- S1 R2: pass', 'later-minor'];
 
-const mainFile = (repo: string) => join(repo, '.loopwright', TASK);
 const folder = (repo: string) => join(repo, '.loopwright', folderOf(TASK));
 
 /** Each work item and finding of the first slice is on one line of the main file and its folder. */
@@ -102,13 +101,97 @@ describe('lines edited by hand', () => {
     expectParts(pieceText(repo, 'S1.md'), ['title-by-hand', 'item-by-hand', 'A note at the end.']);
   });
 
-  it('are kept when the file of a finished slice is gone: its line stays', () => {
+  it.each([
+    ['emptied', (file: string) => writeFileSync(file, '')],
+    ['deleted', (file: string) => rmSync(file)],
+  ])('are kept when the file of a finished slice was %s: its line stays as it is', (_name, lose) => {
     const repo = plannedTask(LARGE_BODY);
     const run = runIn(repo);
     firstSlicePassed(run);
-    writeFileSync(join(folder(repo), 'S1.md'), '');
-    run(['set', 'tier', 'large']);
-    expect(taskText(repo)).toMatch(/^- S1 ✅ \[passed\] first-title/m);
+    const line = summaryLine(repo, 'S1.md');
+    expect(line).toMatch(
+      /^- S1 ✅ \[passed\] first-title — 2 criteria met, passed after 1 fix round: \[S1\.md\]\([^()]*\)$/,
+    );
+    lose(join(folder(repo), 'S1.md'));
+    for (const tier of ['standard', 'large']) {
+      run(['set', 'tier', tier]);
+      expect(lines(taskText(repo), '- S1 ')).toEqual([line]);
+    }
+    run(['reopen', 'test', 'one more case', '--slice', 'S1']);
+    run(['mark', 'S1', 'todo']);
+    expect(lines(taskText(repo), '- S1 ')).toEqual(['- S1 ⬜ [todo] first-title']);
+  });
+});
+
+it('the whole branch keeps one line when its file was deleted and its next review passes', () => {
+  const repo = plannedTask(LARGE_BODY);
+  const run = runIn(repo);
+  for (const slice of ['S1', 'S2']) run(['mark', slice, 'passed']);
+  reviewed(run, 'pass', 'whole');
+  rmSync(join(folder(repo), 'whole-branch.md'));
+  run(['stage', 'build']);
+  reviewed(run, 'pass', 'whole');
+  summaryLine(repo, 'whole-branch.md');
+});
+
+it('a new title of a finished slice is also the heading of its file', () => {
+  const repo = plannedTask(LARGE_BODY);
+  const run = runIn(repo);
+  firstSlicePassed(run);
+  run(['edit', 'S1'], 'newer-title — AC1, AC2\n');
+  expect(summaryLine(repo, 'S1.md')).toContain('newer-title — 2 criteria met');
+  expect(lines(pieceText(repo, 'S1.md'), /^# /)).toEqual(['# S1: newer-title']);
+});
+
+describe('the Now line and the line of finished work give the same fix rounds', () => {
+  const now = (repo: string) => nowLine(progressOf(taskText(repo)));
+
+  it('after a scope change of a passed slice', () => {
+    const repo = plannedTask(LARGE_BODY);
+    const run = runIn(repo);
+    firstSlicePassed(run);
+    run(['add', 'scope-change'], 'siblings included\n');
+    run(['reopen', 'plan', 'siblings included', '--slice', 'S1']);
+    built(run, 'S1');
+    passed(run, 'S1');
+    built(run, 'S2');
+    expect(now(repo)).toContain('slice 1 passed with no fix rounds');
+    expect(summaryLine(repo, 'S1.md')).toContain('passed with no fix rounds');
+  });
+
+  it('after a scope change of another slice, which leaves the count of a passed one alone', () => {
+    const repo = plannedTask(LARGE_BODY);
+    const run = runIn(repo);
+    firstSlicePassed(run);
+    built(run, 'S2');
+    run(['add', 'scope-change'], 'the approach is wrong\n');
+    run(['reopen', 'plan', 'the approach is wrong', '--slice', 'S2']);
+    built(run, 'S2');
+    expect(now(repo)).toContain('slice 1 passed after 1 fix round');
+    expect(summaryLine(repo, 'S1.md')).toContain('passed after 1 fix round');
+  });
+
+  it('after a minor fix that failed once and a later whole-branch review', { timeout: 60_000 }, () => {
+    const repo = plannedTask(LARGE_BODY);
+    const run = runIn(repo);
+    for (const slice of ['S1', 'S2']) run(['mark', slice, 'passed']);
+    reviewed(run, 'pass', 'whole', ['minor', PICKED]);
+    pickMinor(run, PICKED);
+    for (const result of ['fail', 'pass'] as const) {
+      run(['stage', 'build']);
+      reviewed(run, result, 'whole');
+    }
+    const expectCounts = () => {
+      run(['stage', 'done']);
+      expect(now(repo)).toContain('whole branch passed with no fix rounds');
+      expect(summaryLine(repo, 'whole-branch.md')).toContain('passed with no fix rounds');
+      expect(summaryLine(repo, 'minor-fixes.md')).toContain('passed after 1 fix round');
+    };
+    expectCounts();
+    run(['reopen', 'test', 'one more case']);
+    run(['stage', 'build']);
+    reviewed(run, 'pass', 'whole');
+    expectCounts();
   });
 });
 

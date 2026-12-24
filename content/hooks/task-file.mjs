@@ -225,7 +225,7 @@ export function refuseTypedLabel(who, text) {
     );
 }
 
-const SCOPE_CHANGE = '- Scope change:';
+export const SCOPE_CHANGE = '- Scope change:';
 export const MINOR_ANSWER = '- Minor findings answered: ';
 /** A go-back in the Review log; a scope change counts once its go-back has run. */
 export const WENT_BACK = /^- (?:Back to |Scope change:.* — back to )/;
@@ -746,10 +746,12 @@ export function withLengthWarning(t) {
   const text = t.replace(UNDER_NOW, '$1');
   const length = text.trimEnd().split('\n').length;
   if (length <= TARGET_LINES) return text;
+  // The warning and the blank line before it are lines of the file too.
+  const withWarning = length + 2;
   const sections = text.split(/^## /m).slice(1);
   const lengths = sections.map((s) => s.trimEnd().split('\n').length);
   const [longest] = sections[lengths.indexOf(Math.max(...lengths))].split('\n');
-  const warning = `**Too long:** this file has ${length} lines, the target is ${TARGET_LINES}; its longest section is ${longest}.`;
+  const warning = `**Too long:** this file has ${withWarning} lines, the target is ${TARGET_LINES}; its longest section is ${longest}.`;
   return text.replace(UNDER_NOW, (now) => `${now}\n${warning}\n`);
 }
 

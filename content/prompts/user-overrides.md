@@ -7,7 +7,7 @@ For the main thread, when the user insists on something a loopwright rule refuse
 1. Put one warning in the question that asks for the yes: what could go wrong, and a safer way. The request is not yet that yes.
 2. With an active task, run `node "{{LW_HOME}}/hooks/lw.mjs" await-user "override"` before the question and `node "{{LW_HOME}}/hooks/lw.mjs" resume` after the answer, so the stop gate lets the question wait.
 3. After a yes, do it: do not refuse, do not work around it, and do not ask again. The yes covers that one case only; the next time, the rule holds again.
-4. With an active task, record it with `node "{{LW_HOME}}/hooks/lw.mjs" add decision --tag asked --from User <<'LW_TEXT'`, what the user overruled and why on the next line, then `LW_TEXT`, labeled as `{{LW_HOME}}/prompts/decision-labels.md` says. Done names it in the PR draft.
+4. With an active task, record it with `node "{{LW_HOME}}/hooks/lw.mjs" add decision --tag asked --from User <<'LW_TEXT'`, what the user overruled on the next line, the why on a `reason:` line after it, then `LW_TEXT`, written and labeled as `{{LW_HOME}}/prompts/decision-labels.md` says. Done names it in the PR draft.
 
 ## Rules
 

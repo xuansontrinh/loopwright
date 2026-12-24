@@ -10,7 +10,9 @@ import {
   ID_SECTIONS,
   MINOR_ANSWER,
   MINOR_FIXES_LINE,
+  SCOPE_CHANGE,
   WENT_BACK,
+  WHOLE_BRANCH,
   WHOLE_BRANCH_LINE,
   changeLines,
   crossOutReplaced,
@@ -246,6 +248,21 @@ const roundsOf = (entries, piece) => entries.filter((e) => e.round && e.owners.i
 const isPass = (entry) => !!entry?.round?.text.startsWith('pass');
 
 /**
+ * The failed rounds of the review log `entries` that cover all of `pieces`, since the last scope change before the
+ * latest of their rounds: a later scope change is about other work, or about a review still to come.
+ */
+function failedRounds(entries, pieces) {
+  const covers = (e) => e.round && pieces.every((name) => e.owners.includes(name));
+  const latest = entries.findLastIndex(covers);
+  const change = entries.findLastIndex((e, i) => i < latest && e.lines[0].startsWith(SCOPE_CHANGE));
+  return entries.slice(change + 1).filter((e) => covers(e) && e.round.text.startsWith('fail')).length;
+}
+
+/** How the finished `slice` of the state tool passed, with the count that the lines of finished work give. */
+export const howPassed = (text, slice) =>
+  passedText(failedRounds(logEntries(text), slice === WHOLE_BRANCH ? [WHOLE] : slice.split(',')));
+
+/**
  * The pieces of work whose review has passed. `reopened`: the slices of a go-back that still holds, whose marks may
  * still say passed; `inReview`: a review runs that has no result yet.
  */
@@ -309,7 +326,7 @@ function splitDecisions(text, main, details, finished) {
   return { kept, details: needed ? `${linesOf(blocks).join('\n')}\n` : undefined };
 }
 
-/** The file of a piece of work with `entries` (a list of blocks per section) as its entries; its other lines stay. */
+/** The file of a piece of work with `title` and `entries` (a list of blocks per section); its other lines stay. */
 function pieceFile(file, title, entries, shared) {
   return Object.entries(entries).reduce(
     (t, [section, blocks]) =>
@@ -328,7 +345,7 @@ function pieceFile(file, title, entries, shared) {
         for (const block of left) insertBlock(next, block, rank);
         return [...(section === LOG && shared.length ? [`${SHARED}${shared.join(', ')}`] : []), ...linesOf(next)];
       }),
-    file ?? `# ${title}\n\n${PIECE_NOTE}\n`,
+    file?.replace(/^# S\d+: .*/, (old) => (title ? `# ${title}` : old)) ?? `# ${title}\n\n${PIECE_NOTE}\n`,
   );
 }
 
@@ -383,22 +400,26 @@ export function splitTask(text, main, files, folder, finished) {
     const count = (n, one, many) => (n ? [`${n} ${n === 1 ? one : many}`] : []);
     const met = criteria.filter((b) => b.key && !replacedBy(b.lines[0]) && ownersOf(b).includes(name)).length;
     const picked = name === MINORS && log.find((e) => e.lines[0].startsWith(MINOR_ANSWER))?.lines.length - 1;
-    const failed = roundsOf(log, name).filter((e) => e.round.text.startsWith('fail')).length;
     const facts = [
       ...count(met, 'criterion met', 'criteria met'),
       ...count(picked, 'finding picked', 'findings picked'),
-      passedText(failed),
+      passedText(failedRounds(log, [name])),
     ];
     return ` — ${facts.join(', ')}: ${link(name)}`;
   };
   next = setLines(next, sliced ? 'Slices' : WORK, (lines) => {
     const blocks = blocksOf(lines, workKey).flatMap((block) => {
       const [line] = block.lines;
+      // The line of other work than a slice, still there because its file is gone, is written again below.
+      if (!block.key && finished.includes(RESULT.exec(line)?.[1])) return [];
       const slice = /^S/.test(block.key);
       const owner = slice
         ? block.key
         : ({ [WHOLE_BRANCH_LINE]: WHOLE, [MINOR_FIXES_LINE]: MINORS }[block.key] ?? (sliced || !block.key ? '' : TASK));
-      if (!leaves([owner])) return [block];
+      if (!leaves([owner]))
+        return [slice ? { ...block, lines: [line.replace(RESULT, ''), ...block.lines.slice(1)] } : block];
+      // Still there because the file of the slice is gone: what the result says cannot be worked out again.
+      if (RESULT.test(line)) return [block];
       pieceOf(owner).entries[WORK].push(block);
       return slice ? [{ key: block.key, lines: [withoutCriteria(line) + result(owner)] }] : [];
     });
@@ -454,11 +475,13 @@ export function splitTask(text, main, files, folder, finished) {
     );
   next = setLines(next, LOG, () => logLines);
 
-  const titles = new Map(sliceEntries(text).map(([, id, , title]) => [id, withoutCriteria(title)]));
+  const titles = new Map(
+    sliceEntries(text).map(([, id, , title]) => [id, `${id}: ${withoutCriteria(title.replace(RESULT, ''))}`]),
+  );
   const [first, last] = [{ [DETAILS]: details }, { [DETAILS]: details }];
   for (const [name, { entries, shared }] of pieces) {
     const file = files[name];
-    const title = TITLES[name] ?? `${name}: ${titles.get(name)}`;
+    const title = TITLES[name] ?? titles.get(name);
     last[name] = pieceFile(file, title, entries, shared);
     first[name] = file === undefined ? last[name] : pieceFile(file, title, withLeaving(entries, file), shared);
   }
