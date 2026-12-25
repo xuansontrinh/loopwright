@@ -52,7 +52,7 @@ describe('going back from Done', () => {
     const flow = readSkill('flow');
     const lines = flow.split('\n');
     expect(lines.find((l) => l.includes('reopen <plan|test>'))).toMatch(/Done/);
-    expect(lines.find((l) => /await-user/.test(l) && /Test \(no-repro gate\)/.test(l))).toMatch(/Done/);
+    expect(lines.find((l) => /await-user/.test(l) && /In Test, Build, Review/.test(l))).toMatch(/Done/);
     const gates = section(flow, '## Gates: stop and wait for the user');
     expect(gates.split('\n').find((l) => GO_BACK.test(l) && /Done/.test(l))).toBeDefined();
   });

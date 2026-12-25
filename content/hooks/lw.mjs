@@ -95,12 +95,14 @@ import {
   WHOLE_BRANCH,
 } from './task-file.mjs';
 import { finishedPieces, folderOf, howPassed, readTaskText, rewriteTask } from './task-folder.mjs';
-import { findingsOf, findingsText, savedTitle, startingContext } from './context.mjs';
+import { CAP_WAITS, answersText, findingsOf, findingsText, savedTitle, startingContext } from './context.mjs';
 
 const STAGES = ['plan', 'test', 'build', 'review', 'done'];
 const BRIEF_STAGES = { tester: 'test', implementer: 'build', reviewer: 'review' };
 const REVIEW_PASSES = ['blind', 'change', 'second'];
-const SAVED_KINDS = ['report', 'findings', 'note'];
+const SAVED_KINDS = ['report', 'findings', 'note', 'answers'];
+/** The words `save` takes, in the order of `SAVED_KINDS`: it adds one answer at a time. */
+const SAVE_WORDS = ['report', 'findings', 'note', 'answer'];
 const APPROVAL_STAGES = ['build', 'review'];
 const NOTE_LIMIT = 1500;
 const VERDICT_SCHEMA = fileURLToPath(new URL('../schemas/verdict.json', import.meta.url));
@@ -675,6 +677,11 @@ function nextStage(dir, state, text) {
   return state.stage;
 }
 
+/** Whether an entry of `type` just added to `text` is the user's choice of a next step that `nextStage` names. */
+const isChoice = (type, text) =>
+  ['scope-change', 'minor-answer'].includes(type) ||
+  (type === 'finding' && !!answeredGoBack(sectionsText(text, ['Review log']).split('\n')));
+
 /** The last review result or go-back, whichever came later: a go-back ends the fix round that a failed review began. */
 const lastOutcome = (state) => taskHistory(state).findLast((e) => e.event === 'verdict' || e.event === 'reopen');
 
@@ -695,6 +702,29 @@ function savedMark(dir, state) {
 
 const writeSaved = (dir, task, kind, saved) =>
   writeFileAtomic(savedFile(dir, task, kind), JSON.stringify(saved, null, 2) + '\n');
+
+/** The wait an answer given now belongs to: a goal intake is never answered itself, but the question it set aside is. */
+const askedWait = (state) => (state.awaitingUser === GOAL_INTAKE_WAIT ? setAsideWaits(state).at(-1) : state);
+
+/**
+ * Marks the open wait as answered, so a new session acts on the answer instead of waiting for it. The mark is no history
+ * event: one between `await-user` and `resume` would make a go-back count as not chosen by the user.
+ */
+function markAnswered(dir, state) {
+  const wait = askedWait(state);
+  if (!wait?.awaitingUser || CAP_WAITS.includes(wait.awaitingUser)) return;
+  wait.answered = true;
+  writeState(dir, worktreeId(cwd), state);
+}
+
+function saveAnswer({ dir, state }, text) {
+  const { answers = [] } = readSaved(dir, state.task, 'answers') ?? {};
+  writeSaved(dir, state.task, 'answers', { answers: [...answers, { wait: askedWait(state)?.awaitingUser, text }] });
+  markAnswered(dir, state);
+}
+
+/** A saved answer is only for a session that ends before the step it answers has run. */
+const dropAnswers = (dir, state) => rmSync(savedFile(dir, state.task, 'answers'), { force: true });
 
 /** Each reviewer pass of a round saves on its own, so a later pass must not drop the findings of an earlier one. */
 function saveText({ dir, state }, kind, value) {
@@ -1206,6 +1236,7 @@ function lockFlags(history = []) {
 function clearWaits(state) {
   delete state.awaitingUser;
   delete state.question;
+  delete state.answered;
   delete state.setAside;
 }
 
@@ -1458,6 +1489,8 @@ try {
       });
       if (Object.values(REPLACEABLE).includes(type)) rememberNew(file, id);
       if (type === 'finding') markDismissed(file, input[0]);
+      const state = activeState(file);
+      if (state && isChoice(type, readTaskText(file))) markAnswered(loopwrightPath(cwd), state);
       out({ id });
       break;
     }
@@ -1472,6 +1505,8 @@ try {
         return marked;
       };
       editTask(file, change, to === 'passed');
+      const state = to === 'passed' && activeState(file);
+      if (state) dropAnswers(loopwrightPath(cwd), state); // The answer about the slice commit has no use after this.
       break;
     }
     case 'edit': {
@@ -1522,12 +1557,14 @@ try {
       refuseUnused(cmd, rest.slice(1));
       if (!STAGES.includes(name)) fail(`loopwright: invalid stage '${name ?? ''}' (one of ${STAGES.join(', ')})`);
       const { dir, id, state } = requireState();
+      const moves = name !== state.stage;
       moveStage(state, name);
       state.stopBlocks = 0;
       clearWaits(state);
       if (name === 'build') delete state.newEntries;
       note(state, 'stage', name, { slice: sliceFor(dir, state, name) });
       writeState(dir, id, state);
+      if (moves) dropAnswers(dir, state);
       const header = headerResult([setHeader(join(dir, state.task), 'stage', name)]);
       refreshTaskFile(join(dir, state.task), state);
       out({ stage: name, header });
@@ -1558,6 +1595,7 @@ try {
       note(state, 'reopen', target, { slice: back });
       state.history.at(-1).reason = reason;
       writeState(dir, id, state);
+      dropAnswers(dir, state);
       // Both lines are attempted even if the first misses, so a partial header is still fixed.
       const set = [setHeader(file, 'stage', target)];
       if (target === 'plan') {
@@ -1762,6 +1800,7 @@ try {
       const commit = head.slice(0, 7);
       note(state, 'commit', commit, skipHooks ? { skippedHooks: true } : undefined);
       writeState(dir, id, state);
+      dropAnswers(dir, state);
       process.stdout.write(`committed ${commit}\n`);
       if (rewritten) process.stdout.write(`hooks rewrote files after the review:\n${rewritten}\n`);
       break;
@@ -1801,6 +1840,7 @@ try {
       clearWaits(state);
       note(state, 'verdict', `${result} round ${round}`, { slice: sliceFor(dir, state, 'review') });
       writeState(dir, id, state);
+      dropAnswers(dir, state);
       refreshTaskFile(join(dir, state.task), state, state.verdict.pass);
       out(state.verdict);
       break;
@@ -1860,11 +1900,12 @@ try {
       const reason = (rest[0] ?? '').trim();
       if (!reason) fail('loopwright: usage: await-user [--aside] "<reason>"');
       const { dir, id, state } = requireState();
-      const { awaitingUser: open, question } = state;
+      const { awaitingUser: open, question, answered } = state;
       const waits = setAsideWaits(state);
       if (aside || reason === GOAL_INTAKE_WAIT) {
         // An intake may start again before this task's question is answered.
-        if (open && !(open === GOAL_INTAKE_WAIT && reason === open)) waits.push({ awaitingUser: open, question });
+        if (open && !(open === GOAL_INTAKE_WAIT && reason === open))
+          waits.push({ awaitingUser: open, question, answered });
       } else if (open === GOAL_INTAKE_WAIT) waits.pop(); // The task goes on, so its new wait replaces the one set aside.
       clearWaits(state);
       if (waits.length) state.setAside = waits;
@@ -2222,9 +2263,11 @@ try {
     }
     case 'save':
     case 'saved': {
-      const [kind, ...more] = rest;
+      const [word, ...more] = rest;
       refuseUnused(cmd, more);
-      if (!SAVED_KINDS.includes(kind)) fail(`loopwright: usage: ${cmd} <${SAVED_KINDS.join('|')}>`);
+      const words = cmd === 'save' ? SAVE_WORDS : SAVED_KINDS;
+      if (!words.includes(word)) fail(`loopwright: usage: ${cmd} <${words.join('|')}>`);
+      const kind = SAVED_KINDS[words.indexOf(word)];
       const active = requireState();
       if (cmd === 'saved') {
         const saved = readSaved(active.dir, active.state.task, kind);
@@ -2232,17 +2275,22 @@ try {
           process.stdout.write(`no saved ${kind}\n`);
           break;
         }
+        if (kind === 'answers') {
+          process.stdout.write(`${answersText(saved)}\n`);
+          break;
+        }
         const body = kind === 'findings' ? findingsText(saved.results) : saved.text;
         process.stdout.write(`${savedTitle(kind, saved)}\n\n${body}\n`);
         break;
       }
       const text = readInput().replace(/\n+$/, '');
-      if (!text.trim()) fail(`loopwright: save ${kind} takes its text on stdin`);
+      if (!text.trim()) fail(`loopwright: save ${word} takes its text on stdin`);
       const length = [...text].length;
       if (kind === 'note' && length > NOTE_LIMIT)
         fail(`loopwright: save note: ${length} characters, over the limit of ${NOTE_LIMIT}`);
-      saveText(active, kind, kind === 'findings' ? parseVerdict(text) : text);
-      process.stdout.write(`saved ${kind}\n`);
+      if (kind === 'answers') saveAnswer(active, text);
+      else saveText(active, kind, kind === 'findings' ? parseVerdict(text) : text);
+      process.stdout.write(`saved ${word}\n`);
       break;
     }
     case 'effort': {

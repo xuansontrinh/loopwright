@@ -38,6 +38,7 @@ Use one term for each idea, in every skill, agent file, prompt, doc and message 
   Not: context reinjection
 - **starting context**: what a role needs from its task, printed by the state tool (`lw.mjs context`) instead of the whole task file.
 - **handoff note**: a short saved note, replaced each time, with what cannot be found elsewhere: work in progress, failed attempts, environment quirks.
+- **saved answer**: your answer to a question, kept on disk until the task has acted on it, so a session that ends in between does not lose it.
 - **fresh session**: a new conversation that picks the task up from disk, so the old conversation is not re-read.
   Not: fresh context, fresh-context
 - **go back**: return to an earlier stage after Build began, by `reopen`, only on your choice.

@@ -28,9 +28,9 @@ try {
   if (!state) allow();
 
   const lines = [`loopwright task in progress: ${state.task} (stage: ${state.stage}).`];
-  const { awaitingUser: wait = state.awaitingUser, during } = openWait(state);
+  const { awaitingUser: wait = state.awaitingUser, answered, during } = openWait(state);
   if (wait === CODEX_REVIEW_WAIT) lines.push(CODEX_REVIEW_WAIT_NOTE);
-  else if (wait) lines.push(`Waiting on the user: ${wait}`);
+  else if (wait && !answered) lines.push(`Waiting on the user: ${wait}`);
   if (during.length) lines.push(`Interrupted by: ${during.join(', then ')}`);
   lines.push(
     'Keep in the summary, word for word where it is a quote:',

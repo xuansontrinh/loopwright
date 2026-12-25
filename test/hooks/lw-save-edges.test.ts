@@ -20,8 +20,8 @@ describe('save and saved refuse input they cannot use', () => {
   it.each([
     [['save', 'note', EXTRA], 'text\n', new RegExp(EXTRA)],
     [['saved', 'note', EXTRA], undefined, new RegExp(EXTRA)],
-    [['save', 'summary'], 'text\n', /usage: save <report\|findings\|note>/],
-    [['saved'], undefined, /usage: saved <report\|findings\|note>/],
+    [['save', 'summary'], 'text\n', /usage: save <report\|findings\|note\|answer>/],
+    [['saved'], undefined, /usage: saved <report\|findings\|note\|answers>/],
     [['save', 'report'], '\n\n', /save report takes its text on stdin/],
   ])('%j says why and changes nothing', (args, input, message) => {
     refusesWith(savingTask().repo, args, message, input);

@@ -17,7 +17,7 @@ describe('a test file that waits for a host result', () => {
 
 describe('a blocked test that cannot run on the host', () => {
   it.each([
-    ['the user is asked', 'Only when it cannot run, ask the user (make it runnable, or go on without it).'],
+    ['the user is asked', 'and ask the user (make it runnable, or go on without it)'],
     [
       'it is locked unseen only on that choice, which is recorded',
       'Go on without it → lock the file yourself, record the choice with `add decision --tag asked --from Tester`, and tell the user these tests were never seen to fail.',

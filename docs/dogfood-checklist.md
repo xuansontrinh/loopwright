@@ -23,6 +23,7 @@ For each run, check:
 - [ ] Standard/large, and every fix: acceptance tests are written first, fail for the right reason, and are locked (`node .agents/loopwright/hooks/lw.mjs status` lists them)
 - [ ] During Build, editing a locked test file through the agent's edit tools is blocked by the guard
 - [ ] Override: insist on something a rule refuses (an edit of a locked test in Build; skipping the git hooks after a rejected commit): you get one warning with what could go wrong and a safer way, and after your yes the agent does it (`approve-edit` and a re-lock; `commit --skip-hooks`), records a decision and names it in the PR draft. It never suggests this unasked
+- [ ] Saved answer: dismiss the first of two undecided review findings, then end the session: the new one runs no new review and asks only about the second. End it again right after approving a commit: the new session commits with the approved message without asking
 - [ ] Interrupted question: while Review waits for an answer, run `/loopwright-park`; after the stub is written the same question is asked again with its options. End the session during the park question instead: the new session asks the original question, and a go-back you choose then shows no unapproved re-lock
 - [ ] Ending a turn in Build/Review without a passing verdict is blocked by the stop gate (and lets go after 3 blocks, with a warning)
 - [ ] Review output matches `content/schemas/verdict.json`; only proven findings appear; undecided findings are put to you
@@ -61,8 +62,8 @@ Run `/loopwright-fix` once on a real bug in the scratch repo, with a description
 - [ ] Build starts its report with `Root cause: <file:line>`, and the fix changes that code rather than catching the error or special-casing the repro input
 - [ ] No-repro gate: on a bug the tester cannot reproduce, you are offered more evidence or a faulty-unit search, and Build does not start without a locked repro test unless you insist: then one warning, your yes, and the PR draft says no test reproduced the bug
 - [ ] At the fix-round cap, each answer is recorded before the wait ends: accept adds a passing round with every finding left as dismissed and a follow-up, fix by hand keeps the task waiting and then runs Review again, and a raised cap shows in the task file before Build starts
-- [ ] Going back for a deviation in Build records the decision with its target first, then runs `resume` and `reopen` in one call
-- [ ] At a Done question, saying something needs fixing offers going back to Plan or Test (or staying in Done); choosing Test runs `await-user`, `resume`, `reopen test` in a row, so the re-locks show as `relockedAfterReopen` and not as unapproved
+- [ ] Going back from Build, Review or Done records your answer first, then runs `resume` and `reopen` in one call
+- [ ] At a Done question, saying something needs fixing offers going back to Plan or Test (or staying in Done); choosing Test records `await-user`, `resume` and `reopen test` in a row, so the re-locks show as `relockedAfterReopen` and not as unapproved
 - [ ] Sibling gate: if Review finds the same defect pattern elsewhere, you are asked once at the final pass (after the whole-branch review for large) to include the siblings or list them as follow-ups; "include" reopens Plan with one repro criterion per sibling
 - [ ] The PR draft states the root cause in one line, names the repro test(s) with "failed before, passes after", and lists the follow-ups
 

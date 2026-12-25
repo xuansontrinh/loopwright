@@ -104,13 +104,16 @@ export const GOAL_INTAKE_WAIT = 'handing a new goal to a new worktree';
 /** The waits that interruptions set aside, oldest first. An older version saved one object, empty when nothing was open. */
 export const setAsideWaits = (state) => [state.setAside ?? []].flat().filter((w) => w.awaitingUser);
 
-/** The wait this task really has, also during an interruption, and the reasons of the interruptions after it (`during`). */
+/**
+ * The wait this task really has, also during an interruption, and the reasons of the interruptions after it (`during`).
+ * `answered`: the user's answer is saved, only `resume` has not run yet.
+ */
 export function openWait(state) {
   const waits = [...setAsideWaits(state), state].filter((w) => w.awaitingUser);
   const at = waits.findIndex((w) => ![FRESH_SESSION_WAIT, GOAL_INTAKE_WAIT].includes(w.awaitingUser));
   if (at === -1) return { during: [] };
-  const { awaitingUser, question } = waits[at];
-  return { awaitingUser, question, during: waits.slice(at + 1).map((w) => w.awaitingUser) };
+  const { awaitingUser, question, answered } = waits[at];
+  return { awaitingUser, question, answered, during: waits.slice(at + 1).map((w) => w.awaitingUser) };
 }
 
 export const MAX_BUFFER = 1024 * 1024 * 1024;
