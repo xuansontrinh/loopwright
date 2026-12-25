@@ -18,6 +18,8 @@ export interface Targets {
   claudeAgentsDir: string;
   codexAgentsDir: string;
   junieAgentsDir: string;
+  piAgentsDir: string;
+  piExtensionDir: string;
   lwHome: string;
   lwHomeRef: string;
   claudeSettingsPath: string;
@@ -46,6 +48,8 @@ export function resolveTargets(opts: CommandOptions): Targets {
       claudeAgentsDir: join(h, '.claude/agents'),
       codexAgentsDir: join(h, '.codex/agents'),
       junieAgentsDir: join(h, '.junie/agents'),
+      piAgentsDir: join(h, '.pi/agent/agents'),
+      piExtensionDir: join(h, '.pi/agent/extensions/loopwright'),
       lwHome: lw,
       lwHomeRef: lw,
       claudeSettingsPath: join(h, '.claude/settings.json'),
@@ -74,6 +78,8 @@ export function resolveTargets(opts: CommandOptions): Targets {
     claudeAgentsDir: join(root, '.claude/agents'),
     codexAgentsDir: join(root, '.codex/agents'),
     junieAgentsDir: join(root, '.junie/agents'),
+    piAgentsDir: join(root, '.pi/agents'),
+    piExtensionDir: join(root, '.pi/extensions/loopwright'),
     lwHome: join(root, '.agents/loopwright'),
     lwHomeRef: '.agents/loopwright',
     claudeSettingsPath: join(root, '.claude/settings.json'),

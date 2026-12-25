@@ -82,3 +82,30 @@ export function renderJunieAgent(
   lines.push('---', '', renderTemplate(src.body, { LW_HOME: lwHome }), '');
   return lines.join('\n');
 }
+
+// pi's built-in tools: https://github.com/earendil-works/pi/blob/main/packages/coding-agent/src/core/tools/index.ts (ToolName)
+const PI_TOOLS: Record<string, string> = {
+  Read: 'read',
+  Grep: 'grep',
+  Glob: 'find',
+  Edit: 'edit',
+  MultiEdit: 'edit',
+  Write: 'write',
+  Bash: 'bash',
+};
+
+/**
+ * The fields are those of the subagent extension:
+ * https://github.com/xuansontrinh/pi-extensions/blob/main/subagents/README.md (Define agents)
+ * Only a full model name gets a model line: the session looks a family name up when the helper starts.
+ */
+export function renderPiAgent(src: AgentSource, model: string, effort?: string, guarded = false): string {
+  const lines = ['---', `name: ${src.name}`, `description: ${src.description}`];
+  const tools = (src.tools ?? '').split(',').flatMap((t) => PI_TOOLS[t.trim()] ?? []);
+  if (tools.length) lines.push(`tools: ${[...new Set(tools)].join(', ')}`);
+  if (/[\d/]/.test(model)) lines.push(`model: ${model}`);
+  if (effort) lines.push(`thinkingLevel: ${effort}`);
+  if (guarded) lines.push('extensions:', `  - ../extensions/loopwright/${src.role}.js`);
+  lines.push('---', '', src.body, '');
+  return lines.join('\n');
+}

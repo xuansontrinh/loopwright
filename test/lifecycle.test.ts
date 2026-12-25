@@ -65,6 +65,7 @@ describe('update/uninstall', () => {
     expect(readdirSync(join(repo, '.agents'))).toEqual([]);
     expect(readdirSync(join(repo, '.claude'))).toEqual(['settings.json']);
     expect(readdirSync(join(repo, '.codex'))).toEqual(['config.toml']);
+    expect(existsSync(join(repo, '.pi'))).toBe(false);
     expect(existsSync(join(repo, '.loopwright/manifest.json'))).toBe(false);
   });
 

@@ -1,11 +1,18 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import type { CommandOptions } from '../core/options.js';
 import type { Targets } from '../core/targets.js';
 import type { LoopwrightConfig, Role } from '../core/config.js';
 import type { InstallWriter } from '../core/writer.js';
 import { listContent, readContent, renderTemplate } from '../core/content.js';
-import { parseAgentSource, renderClaudeAgent, renderCodexAgent, renderJunieAgent } from '../generate/agents.js';
+import {
+  parseAgentSource,
+  renderClaudeAgent,
+  renderCodexAgent,
+  renderJunieAgent,
+  renderPiAgent,
+} from '../generate/agents.js';
 import { hookCommand, hookSpecs } from './hook-wiring.js';
 import { mergeClaudeHooks } from './claude-settings.js';
 import { removeJunieHooks, upsertJunieHooks } from './junie-config.js';
@@ -121,6 +128,11 @@ export async function installAll(
     if (targets.claudeSkillsMode === 'copy') await put(join(targets.claudeSkillsDir, f), text);
   }
 
+  // All or none, since the files import each other; without hooks only an install that has them keeps them.
+  const shippedPi = listContent('pi');
+  const guardPi = opts.hook || shippedPi.some((f) => writer.isInstalled(join(targets.piExtensionDir, f)));
+  const piFiles = guardPi ? shippedPi : [];
+
   for (const f of listContent('agents')) {
     if (!f.endsWith('.md')) continue;
     const role = basename(f, '.md') as Role;
@@ -143,6 +155,23 @@ export async function installAll(
         targets.lwHomeRef,
       ),
     );
+    await put(
+      join(targets.piAgentsDir, `${src.name}.md`),
+      renderPiAgent(
+        src,
+        config.models.pi[role] ?? 'inherit',
+        config.models.pi.effort?.[role],
+        piFiles.includes(`${role}.js`),
+      ),
+    );
+  }
+
+  // Relative in a repo, which can be checked out anywhere; absolute in the home folder, where ~/.pi may be a link.
+  const piHooks =
+    targets.mode === 'repo' ? '../../../.agents/loopwright/hooks/' : pathToFileURL(join(targets.lwHome, 'hooks/')).href;
+  for (const f of piFiles) {
+    const text = readContent(`pi/${f}`).replace("'../hooks/'", () => JSON.stringify(piHooks));
+    await put(join(targets.piExtensionDir, f), text);
   }
 
   for (const sub of ['hooks', 'prompts', 'schemas']) {

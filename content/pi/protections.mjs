@@ -5,10 +5,12 @@ import { fileURLToPath } from 'node:url';
 import { changedFile } from './changed-file.mjs';
 
 const CLAIM = 'loopwright:active-copy';
+// An install puts the place of its own hooks here.
+const HOOKS = new URL('../hooks/', import.meta.url);
 
 /** Runs a hook script on `input`; rejects when it crashes or cannot start. */
 function runHook(script, input, role) {
-  const path = fileURLToPath(new URL(`../hooks/${script}`, import.meta.url));
+  const path = fileURLToPath(new URL(script, HOOKS));
   const env = role ? { ...process.env, LOOPWRIGHT_ROLE: role } : process.env;
   return new Promise((resolve, reject) => {
     // Not process.execPath: in a compiled pi that is pi itself.

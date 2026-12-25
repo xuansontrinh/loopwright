@@ -31,6 +31,8 @@ describe('targets', () => {
     expect(t.claudeSkillsMode).toBe('symlink');
     expect(t.claudeAgentsDir).toBe(join(repo, '.claude/agents'));
     expect(t.codexAgentsDir).toBe(join(repo, '.codex/agents'));
+    expect(t.piAgentsDir).toBe(join(repo, '.pi/agents'));
+    expect(t.piExtensionDir).toBe(join(repo, '.pi/extensions/loopwright'));
     expect(t.lwHome).toBe(join(repo, '.agents/loopwright'));
     expect(t.lwHomeRef).toBe('.agents/loopwright');
     expect(t.claudeSettingsPath).toBe(join(repo, '.claude/settings.json'));
@@ -50,6 +52,8 @@ describe('targets', () => {
     expect(t.claudeSkillsMode).toBe('copy');
     expect(t.claudeAgentsDir).toBe(join(home, '.claude/agents'));
     expect(t.codexAgentsDir).toBe(join(home, '.codex/agents'));
+    expect(t.piAgentsDir).toBe(join(home, '.pi/agent/agents'));
+    expect(t.piExtensionDir).toBe(join(home, '.pi/agent/extensions/loopwright'));
     expect(t.lwHome).toBe(join(home, '.config/loopwright'));
     expect(t.lwHomeRef).toBe(join(home, '.config/loopwright'));
     expect(t.manifestPath).toBe(join(home, '.config/loopwright/manifest.json'));
