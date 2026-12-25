@@ -1,0 +1,2367 @@
+{
+ "prompt": [
+  {
+   "messageType": "user",
+   "prompt": "first",
+   "type": "before_agent_start",
+   "systemPromptOptions": "(cut from the recording)",
+   "systemPrompt": "(cut from the recording)"
+  },
+  {
+   "type": "agent_start"
+  },
+  {
+   "type": "context",
+   "messages": [
+    {
+     "role": "user",
+     "content": [
+      {
+       "type": "text",
+       "text": "first"
+      }
+     ],
+     "timestamp": 1798236226128
+    }
+   ]
+  },
+  {
+   "type": "turn_end",
+   "turnIndex": 0,
+   "message": {
+    "role": "assistant",
+    "api": "stub-api",
+    "provider": "stub",
+    "model": "stub",
+    "timestamp": 1798236226131,
+    "content": [
+     {
+      "type": "text",
+      "text": "one"
+     }
+    ],
+    "usage": {
+     "input": 1,
+     "output": 1,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "totalTokens": 2,
+     "cost": {
+      "input": 0,
+      "output": 0,
+      "cacheRead": 0,
+      "cacheWrite": 0,
+      "total": 0
+     }
+    },
+    "stopReason": "stop",
+    "durationMs": 0,
+    "thinkingLevel": "off"
+   },
+   "toolResults": [],
+   "messageEntryId": "26be05c1",
+   "toolResultEntryIds": [],
+   "outcome": "completed",
+   "entries": [],
+   "continue": false,
+   "context": "(cut from the recording)"
+  },
+  {
+   "type": "agent_end",
+   "messages": [
+    {
+     "role": "user",
+     "content": [
+      {
+       "type": "text",
+       "text": "first"
+      }
+     ],
+     "timestamp": 1798236226128
+    },
+    {
+     "role": "assistant",
+     "api": "stub-api",
+     "provider": "stub",
+     "model": "stub",
+     "timestamp": 1798236226131,
+     "content": [
+      {
+       "type": "text",
+       "text": "one"
+      }
+     ],
+     "usage": {
+      "input": 1,
+      "output": 1,
+      "cacheRead": 0,
+      "cacheWrite": 0,
+      "totalTokens": 2,
+      "cost": {
+       "input": 0,
+       "output": 0,
+       "cacheRead": 0,
+       "cacheWrite": 0,
+       "total": 0
+      }
+     },
+     "stopReason": "stop",
+     "durationMs": 0,
+     "thinkingLevel": "off"
+    }
+   ]
+  },
+  {
+   "type": "agent_before_settle",
+   "outcome": "completed",
+   "entries": [],
+   "continue": false,
+   "context": "(cut from the recording)"
+  },
+  {
+   "type": "agent_settled",
+   "aborted": false
+  }
+ ],
+ "toolCalls": [
+  {
+   "type": "tool_call",
+   "toolName": "write",
+   "toolCallId": "call1",
+   "input": {
+    "path": "test/new.test.ts",
+    "content": "x"
+   }
+  },
+  {
+   "type": "tool_call",
+   "toolName": "edit",
+   "toolCallId": "call2",
+   "input": {
+    "path": "test/t.test.ts",
+    "edits": [
+     {
+      "oldText": "aaa",
+      "newText": "bbb"
+     }
+    ]
+   }
+  },
+  {
+   "type": "tool_call",
+   "toolName": "edit",
+   "toolCallId": "call3",
+   "input": {
+    "path": "test/it's.test.ts",
+    "edits": [
+     {
+      "oldText": "aaa",
+      "newText": "bbb"
+     }
+    ]
+   }
+  },
+  {
+   "type": "tool_call",
+   "toolName": "write",
+   "toolCallId": "call4",
+   "input": {
+    "path": "@at.txt",
+    "content": "x"
+   }
+  },
+  {
+   "type": "tool_call",
+   "toolName": "bash",
+   "toolCallId": "call5",
+   "input": {
+    "command": "true"
+   }
+  }
+ ],
+ "compaction": {
+  "while idle": [
+   {
+    "messageType": "user",
+    "prompt": "first",
+    "type": "before_agent_start",
+    "systemPromptOptions": "(cut from the recording)",
+    "systemPrompt": "(cut from the recording)"
+   },
+   {
+    "type": "agent_start"
+   },
+   {
+    "type": "context",
+    "messages": [
+     {
+      "role": "user",
+      "content": [
+       {
+        "type": "text",
+        "text": "first"
+       }
+      ],
+      "timestamp": 1798236226128
+     }
+    ]
+   },
+   {
+    "type": "turn_end",
+    "turnIndex": 0,
+    "message": {
+     "role": "assistant",
+     "api": "stub-api",
+     "provider": "stub",
+     "model": "stub",
+     "timestamp": 1798236226131,
+     "content": [
+      {
+       "type": "text",
+       "text": "one"
+      }
+     ],
+     "usage": {
+      "input": 1,
+      "output": 1,
+      "cacheRead": 0,
+      "cacheWrite": 0,
+      "totalTokens": 2,
+      "cost": {
+       "input": 0,
+       "output": 0,
+       "cacheRead": 0,
+       "cacheWrite": 0,
+       "total": 0
+      }
+     },
+     "stopReason": "stop",
+     "durationMs": 0,
+     "thinkingLevel": "off"
+    },
+    "toolResults": [],
+    "messageEntryId": "26be05c1",
+    "toolResultEntryIds": [],
+    "outcome": "completed",
+    "entries": [],
+    "continue": false,
+    "context": "(cut from the recording)"
+   },
+   {
+    "type": "agent_end",
+    "messages": [
+     {
+      "role": "user",
+      "content": [
+       {
+        "type": "text",
+        "text": "first"
+       }
+      ],
+      "timestamp": 1798236226128
+     },
+     {
+      "role": "assistant",
+      "api": "stub-api",
+      "provider": "stub",
+      "model": "stub",
+      "timestamp": 1798236226131,
+      "content": [
+       {
+        "type": "text",
+        "text": "one"
+       }
+      ],
+      "usage": {
+       "input": 1,
+       "output": 1,
+       "cacheRead": 0,
+       "cacheWrite": 0,
+       "totalTokens": 2,
+       "cost": {
+        "input": 0,
+        "output": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "total": 0
+       }
+      },
+      "stopReason": "stop",
+      "durationMs": 0,
+      "thinkingLevel": "off"
+     }
+    ]
+   },
+   {
+    "type": "agent_before_settle",
+    "outcome": "completed",
+    "entries": [],
+    "continue": false,
+    "context": "(cut from the recording)"
+   },
+   {
+    "type": "agent_settled",
+    "aborted": false
+   },
+   {
+    "type": "session_before_compact",
+    "preparation": "(cut from the recording)",
+    "branchEntries": "(cut from the recording)",
+    "reason": "manual",
+    "willRetry": false,
+    "signal": "(cut from the recording)"
+   },
+   {
+    "type": "session_compact",
+    "compactionEntry": {
+     "type": "compaction",
+     "id": "2b3f0b53",
+     "parentId": "26be05c1",
+     "timestamp": "2026-12-25T22:03:47.136Z",
+     "summary": "No prior history.\n\n---\n\n**Turn Context (split turn):**\n\nSUMMARY of the conversation",
+     "firstKeptEntryId": "26be05c1",
+     "tokensBefore": 2,
+     "details": {
+      "readFiles": [],
+      "modifiedFiles": []
+     },
+     "usage": {
+      "input": 1,
+      "output": 1,
+      "cacheRead": 0,
+      "cacheWrite": 0,
+      "totalTokens": 2,
+      "cost": {
+       "input": 0,
+       "output": 0,
+       "cacheRead": 0,
+       "cacheWrite": 0,
+       "total": 0
+      }
+     },
+     "fromHook": false,
+     "systemMessage": "(cut from the recording)"
+    },
+    "fromExtension": false,
+    "reason": "manual",
+    "willRetry": false
+   },
+   {
+    "messageType": "user",
+    "prompt": "second",
+    "type": "before_agent_start",
+    "systemPromptOptions": "(cut from the recording)",
+    "systemPrompt": "(cut from the recording)"
+   },
+   {
+    "type": "agent_start"
+   },
+   {
+    "type": "context",
+    "messages": [
+     {
+      "role": "compactionSummary",
+      "summary": "No prior history.\n\n---\n\n**Turn Context (split turn):**\n\nSUMMARY of the conversation",
+      "tokensBefore": 2,
+      "timestamp": 1798236227136
+     },
+     {
+      "role": "assistant",
+      "api": "stub-api",
+      "provider": "stub",
+      "model": "stub",
+      "timestamp": 1798236226131,
+      "content": [
+       {
+        "type": "text",
+        "text": "one"
+       }
+      ],
+      "usage": {
+       "input": 1,
+       "output": 1,
+       "cacheRead": 0,
+       "cacheWrite": 0,
+       "totalTokens": 2,
+       "cost": {
+        "input": 0,
+        "output": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "total": 0
+       }
+      },
+      "stopReason": "stop",
+      "durationMs": 0,
+      "thinkingLevel": "off"
+     },
+     {
+      "role": "user",
+      "content": [
+       {
+        "type": "text",
+        "text": "second"
+       }
+      ],
+      "timestamp": 1798236228336
+     }
+    ]
+   },
+   {
+    "type": "turn_end",
+    "turnIndex": 0,
+    "message": {
+     "role": "assistant",
+     "api": "stub-api",
+     "provider": "stub",
+     "model": "stub",
+     "timestamp": 1798236228338,
+     "content": [
+      {
+       "type": "text",
+       "text": "two"
+      }
+     ],
+     "usage": {
+      "input": 1,
+      "output": 1,
+      "cacheRead": 0,
+      "cacheWrite": 0,
+      "totalTokens": 2,
+      "cost": {
+       "input": 0,
+       "output": 0,
+       "cacheRead": 0,
+       "cacheWrite": 0,
+       "total": 0
+      }
+     },
+     "stopReason": "stop",
+     "durationMs": 0,
+     "thinkingLevel": "off"
+    },
+    "toolResults": [],
+    "messageEntryId": "3a46d2df",
+    "toolResultEntryIds": [],
+    "outcome": "completed",
+    "entries": [],
+    "continue": false,
+    "context": "(cut from the recording)"
+   },
+   {
+    "type": "agent_end",
+    "messages": [
+     {
+      "role": "user",
+      "content": [
+       {
+        "type": "text",
+        "text": "second"
+       }
+      ],
+      "timestamp": 1798236228336
+     },
+     {
+      "role": "assistant",
+      "api": "stub-api",
+      "provider": "stub",
+      "model": "stub",
+      "timestamp": 1798236228338,
+      "content": [
+       {
+        "type": "text",
+        "text": "two"
+       }
+      ],
+      "usage": {
+       "input": 1,
+       "output": 1,
+       "cacheRead": 0,
+       "cacheWrite": 0,
+       "totalTokens": 2,
+       "cost": {
+        "input": 0,
+        "output": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "total": 0
+       }
+      },
+      "stopReason": "stop",
+      "durationMs": 0,
+      "thinkingLevel": "off"
+     }
+    ]
+   },
+   {
+    "type": "agent_before_settle",
+    "outcome": "completed",
+    "entries": [],
+    "continue": false,
+    "context": "(cut from the recording)"
+   },
+   {
+    "type": "agent_settled",
+    "aborted": false
+   }
+  ],
+  "between two turns": [
+   {
+    "messageType": "user",
+    "prompt": "first",
+    "type": "before_agent_start",
+    "systemPromptOptions": "(cut from the recording)",
+    "systemPrompt": "(cut from the recording)"
+   },
+   {
+    "type": "agent_start"
+   },
+   {
+    "type": "context",
+    "messages": [
+     {
+      "role": "user",
+      "content": [
+       {
+        "type": "text",
+        "text": "first"
+       }
+      ],
+      "timestamp": 1798236229791
+     }
+    ]
+   },
+   {
+    "type": "tool_call",
+    "toolName": "bash",
+    "toolCallId": "call1",
+    "input": {
+     "command": "true"
+    }
+   },
+   {
+    "type": "turn_end",
+    "turnIndex": 0,
+    "message": {
+     "role": "assistant",
+     "api": "stub-api",
+     "provider": "stub",
+     "model": "stub",
+     "timestamp": 1798236229794,
+     "content": [
+      {
+       "type": "toolCall",
+       "id": "call1",
+       "name": "bash",
+       "arguments": {
+        "command": "true"
+       }
+      }
+     ],
+     "usage": {
+      "input": 95000,
+      "output": 1,
+      "cacheRead": 0,
+      "cacheWrite": 0,
+      "totalTokens": 95001,
+      "cost": {
+       "input": 0,
+       "output": 0,
+       "cacheRead": 0,
+       "cacheWrite": 0,
+       "total": 0
+      }
+     },
+     "stopReason": "toolUse",
+     "durationMs": 0,
+     "thinkingLevel": "off"
+    },
+    "toolResults": [
+     {
+      "role": "toolResult",
+      "toolCallId": "call1",
+      "toolName": "bash",
+      "content": [
+       {
+        "type": "text",
+        "text": "(no output)"
+       }
+      ],
+      "isError": false,
+      "durationMs": 5,
+      "timestamp": 1798236229801
+     }
+    ],
+    "messageEntryId": "16d57600",
+    "toolResultEntryIds": [
+     "ae9ea0d8"
+    ],
+    "outcome": "completed",
+    "entries": [],
+    "continue": false,
+    "context": "(cut from the recording)"
+   },
+   {
+    "type": "session_before_compact",
+    "preparation": "(cut from the recording)",
+    "branchEntries": "(cut from the recording)",
+    "reason": "threshold",
+    "willRetry": false,
+    "signal": "(cut from the recording)"
+   },
+   {
+    "type": "session_compact",
+    "compactionEntry": {
+     "type": "compaction",
+     "id": "17017402",
+     "parentId": "ae9ea0d8",
+     "timestamp": "2026-12-25T22:03:49.804Z",
+     "summary": "No prior history.\n\n---\n\n**Turn Context (split turn):**\n\nSUMMARY of the conversation",
+     "firstKeptEntryId": "16d57600",
+     "tokensBefore": 95004,
+     "details": {
+      "readFiles": [],
+      "modifiedFiles": []
+     },
+     "usage": {
+      "input": 1,
+      "output": 1,
+      "cacheRead": 0,
+      "cacheWrite": 0,
+      "totalTokens": 2,
+      "cost": {
+       "input": 0,
+       "output": 0,
+       "cacheRead": 0,
+       "cacheWrite": 0,
+       "total": 0
+      }
+     },
+     "fromHook": false,
+     "systemMessage": "(cut from the recording)"
+    },
+    "fromExtension": false,
+    "reason": "threshold",
+    "willRetry": false
+   },
+   {
+    "type": "context",
+    "messages": [
+     {
+      "role": "compactionSummary",
+      "summary": "No prior history.\n\n---\n\n**Turn Context (split turn):**\n\nSUMMARY of the conversation",
+      "tokensBefore": 95004,
+      "timestamp": 1798236229804
+     },
+     {
+      "role": "assistant",
+      "api": "stub-api",
+      "provider": "stub",
+      "model": "stub",
+      "timestamp": 1798236229794,
+      "content": [
+       {
+        "type": "toolCall",
+        "id": "call1",
+        "name": "bash",
+        "arguments": {
+         "command": "true"
+        }
+       }
+      ],
+      "usage": {
+       "input": 95000,
+       "output": 1,
+       "cacheRead": 0,
+       "cacheWrite": 0,
+       "totalTokens": 95001,
+       "cost": {
+        "input": 0,
+        "output": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "total": 0
+       }
+      },
+      "stopReason": "toolUse",
+      "durationMs": 0,
+      "thinkingLevel": "off"
+     },
+     {
+      "role": "toolResult",
+      "toolCallId": "call1",
+      "toolName": "bash",
+      "content": [
+       {
+        "type": "text",
+        "text": "(no output)"
+       }
+      ],
+      "isError": false,
+      "durationMs": 5,
+      "timestamp": 1798236229801
+     }
+    ]
+   },
+   {
+    "type": "tool_call",
+    "toolName": "bash",
+    "toolCallId": "call2",
+    "input": {
+     "command": "true"
+    }
+   },
+   {
+    "type": "turn_end",
+    "turnIndex": 1,
+    "message": {
+     "role": "assistant",
+     "api": "stub-api",
+     "provider": "stub",
+     "model": "stub",
+     "timestamp": 1798236229805,
+     "content": [
+      {
+       "type": "toolCall",
+       "id": "call2",
+       "name": "bash",
+       "arguments": {
+        "command": "true"
+       }
+      }
+     ],
+     "usage": {
+      "input": 1,
+      "output": 1,
+      "cacheRead": 0,
+      "cacheWrite": 0,
+      "totalTokens": 2,
+      "cost": {
+       "input": 0,
+       "output": 0,
+       "cacheRead": 0,
+       "cacheWrite": 0,
+       "total": 0
+      }
+     },
+     "stopReason": "toolUse",
+     "durationMs": 0,
+     "thinkingLevel": "off"
+    },
+    "toolResults": [
+     {
+      "role": "toolResult",
+      "toolCallId": "call2",
+      "toolName": "bash",
+      "content": [
+       {
+        "type": "text",
+        "text": "(no output)"
+       }
+      ],
+      "isError": false,
+      "durationMs": 3,
+      "timestamp": 1798236229808
+     }
+    ],
+    "messageEntryId": "c0584835",
+    "toolResultEntryIds": [
+     "b8c78fd0"
+    ],
+    "outcome": "completed",
+    "entries": [],
+    "continue": false,
+    "context": "(cut from the recording)"
+   },
+   {
+    "type": "context",
+    "messages": [
+     {
+      "role": "compactionSummary",
+      "summary": "No prior history.\n\n---\n\n**Turn Context (split turn):**\n\nSUMMARY of the conversation",
+      "tokensBefore": 95004,
+      "timestamp": 1798236229804
+     },
+     {
+      "role": "assistant",
+      "api": "stub-api",
+      "provider": "stub",
+      "model": "stub",
+      "timestamp": 1798236229794,
+      "content": [
+       {
+        "type": "toolCall",
+        "id": "call1",
+        "name": "bash",
+        "arguments": {
+         "command": "true"
+        }
+       }
+      ],
+      "usage": {
+       "input": 95000,
+       "output": 1,
+       "cacheRead": 0,
+       "cacheWrite": 0,
+       "totalTokens": 95001,
+       "cost": {
+        "input": 0,
+        "output": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "total": 0
+       }
+      },
+      "stopReason": "toolUse",
+      "durationMs": 0,
+      "thinkingLevel": "off"
+     },
+     {
+      "role": "toolResult",
+      "toolCallId": "call1",
+      "toolName": "bash",
+      "content": [
+       {
+        "type": "text",
+        "text": "(no output)"
+       }
+      ],
+      "isError": false,
+      "durationMs": 5,
+      "timestamp": 1798236229801
+     },
+     {
+      "role": "assistant",
+      "api": "stub-api",
+      "provider": "stub",
+      "model": "stub",
+      "timestamp": 1798236229805,
+      "content": [
+       {
+        "type": "toolCall",
+        "id": "call2",
+        "name": "bash",
+        "arguments": {
+         "command": "true"
+        }
+       }
+      ],
+      "usage": {
+       "input": 1,
+       "output": 1,
+       "cacheRead": 0,
+       "cacheWrite": 0,
+       "totalTokens": 2,
+       "cost": {
+        "input": 0,
+        "output": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "total": 0
+       }
+      },
+      "stopReason": "toolUse",
+      "durationMs": 0,
+      "thinkingLevel": "off"
+     },
+     {
+      "role": "toolResult",
+      "toolCallId": "call2",
+      "toolName": "bash",
+      "content": [
+       {
+        "type": "text",
+        "text": "(no output)"
+       }
+      ],
+      "isError": false,
+      "durationMs": 3,
+      "timestamp": 1798236229808
+     }
+    ]
+   },
+   {
+    "type": "turn_end",
+    "turnIndex": 2,
+    "message": {
+     "role": "assistant",
+     "api": "stub-api",
+     "provider": "stub",
+     "model": "stub",
+     "timestamp": 1798236229809,
+     "content": [
+      {
+       "type": "text",
+       "text": "two"
+      }
+     ],
+     "usage": {
+      "input": 1,
+      "output": 1,
+      "cacheRead": 0,
+      "cacheWrite": 0,
+      "totalTokens": 2,
+      "cost": {
+       "input": 0,
+       "output": 0,
+       "cacheRead": 0,
+       "cacheWrite": 0,
+       "total": 0
+      }
+     },
+     "stopReason": "stop",
+     "durationMs": 0,
+     "thinkingLevel": "off"
+    },
+    "toolResults": [],
+    "messageEntryId": "6d0de83f",
+    "toolResultEntryIds": [],
+    "outcome": "completed",
+    "entries": [],
+    "continue": false,
+    "context": "(cut from the recording)"
+   },
+   {
+    "type": "agent_end",
+    "messages": [
+     {
+      "role": "user",
+      "content": [
+       {
+        "type": "text",
+        "text": "first"
+       }
+      ],
+      "timestamp": 1798236229791
+     },
+     {
+      "role": "assistant",
+      "api": "stub-api",
+      "provider": "stub",
+      "model": "stub",
+      "timestamp": 1798236229794,
+      "content": [
+       {
+        "type": "toolCall",
+        "id": "call1",
+        "name": "bash",
+        "arguments": {
+         "command": "true"
+        }
+       }
+      ],
+      "usage": {
+       "input": 95000,
+       "output": 1,
+       "cacheRead": 0,
+       "cacheWrite": 0,
+       "totalTokens": 95001,
+       "cost": {
+        "input": 0,
+        "output": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "total": 0
+       }
+      },
+      "stopReason": "toolUse",
+      "durationMs": 0,
+      "thinkingLevel": "off"
+     },
+     {
+      "role": "toolResult",
+      "toolCallId": "call1",
+      "toolName": "bash",
+      "content": [
+       {
+        "type": "text",
+        "text": "(no output)"
+       }
+      ],
+      "isError": false,
+      "durationMs": 5,
+      "timestamp": 1798236229801
+     },
+     {
+      "role": "assistant",
+      "api": "stub-api",
+      "provider": "stub",
+      "model": "stub",
+      "timestamp": 1798236229805,
+      "content": [
+       {
+        "type": "toolCall",
+        "id": "call2",
+        "name": "bash",
+        "arguments": {
+         "command": "true"
+        }
+       }
+      ],
+      "usage": {
+       "input": 1,
+       "output": 1,
+       "cacheRead": 0,
+       "cacheWrite": 0,
+       "totalTokens": 2,
+       "cost": {
+        "input": 0,
+        "output": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "total": 0
+       }
+      },
+      "stopReason": "toolUse",
+      "durationMs": 0,
+      "thinkingLevel": "off"
+     },
+     {
+      "role": "toolResult",
+      "toolCallId": "call2",
+      "toolName": "bash",
+      "content": [
+       {
+        "type": "text",
+        "text": "(no output)"
+       }
+      ],
+      "isError": false,
+      "durationMs": 3,
+      "timestamp": 1798236229808
+     },
+     {
+      "role": "assistant",
+      "api": "stub-api",
+      "provider": "stub",
+      "model": "stub",
+      "timestamp": 1798236229809,
+      "content": [
+       {
+        "type": "text",
+        "text": "two"
+       }
+      ],
+      "usage": {
+       "input": 1,
+       "output": 1,
+       "cacheRead": 0,
+       "cacheWrite": 0,
+       "totalTokens": 2,
+       "cost": {
+        "input": 0,
+        "output": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "total": 0
+       }
+      },
+      "stopReason": "stop",
+      "durationMs": 0,
+      "thinkingLevel": "off"
+     }
+    ]
+   },
+   {
+    "type": "agent_before_settle",
+    "outcome": "completed",
+    "entries": [],
+    "continue": false,
+    "context": "(cut from the recording)"
+   },
+   {
+    "type": "agent_settled",
+    "aborted": false
+   },
+   {
+    "messageType": "user",
+    "prompt": "second",
+    "type": "before_agent_start",
+    "systemPromptOptions": "(cut from the recording)",
+    "systemPrompt": "(cut from the recording)"
+   },
+   {
+    "type": "agent_start"
+   },
+   {
+    "type": "context",
+    "messages": [
+     {
+      "role": "compactionSummary",
+      "summary": "No prior history.\n\n---\n\n**Turn Context (split turn):**\n\nSUMMARY of the conversation",
+      "tokensBefore": 95004,
+      "timestamp": 1798236229804
+     },
+     {
+      "role": "assistant",
+      "api": "stub-api",
+      "provider": "stub",
+      "model": "stub",
+      "timestamp": 1798236229794,
+      "content": [
+       {
+        "type": "toolCall",
+        "id": "call1",
+        "name": "bash",
+        "arguments": {
+         "command": "true"
+        }
+       }
+      ],
+      "usage": {
+       "input": 95000,
+       "output": 1,
+       "cacheRead": 0,
+       "cacheWrite": 0,
+       "totalTokens": 95001,
+       "cost": {
+        "input": 0,
+        "output": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "total": 0
+       }
+      },
+      "stopReason": "toolUse",
+      "durationMs": 0,
+      "thinkingLevel": "off"
+     },
+     {
+      "role": "toolResult",
+      "toolCallId": "call1",
+      "toolName": "bash",
+      "content": [
+       {
+        "type": "text",
+        "text": "(no output)"
+       }
+      ],
+      "isError": false,
+      "durationMs": 5,
+      "timestamp": 1798236229801
+     },
+     {
+      "role": "assistant",
+      "api": "stub-api",
+      "provider": "stub",
+      "model": "stub",
+      "timestamp": 1798236229805,
+      "content": [
+       {
+        "type": "toolCall",
+        "id": "call2",
+        "name": "bash",
+        "arguments": {
+         "command": "true"
+        }
+       }
+      ],
+      "usage": {
+       "input": 1,
+       "output": 1,
+       "cacheRead": 0,
+       "cacheWrite": 0,
+       "totalTokens": 2,
+       "cost": {
+        "input": 0,
+        "output": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "total": 0
+       }
+      },
+      "stopReason": "toolUse",
+      "durationMs": 0,
+      "thinkingLevel": "off"
+     },
+     {
+      "role": "toolResult",
+      "toolCallId": "call2",
+      "toolName": "bash",
+      "content": [
+       {
+        "type": "text",
+        "text": "(no output)"
+       }
+      ],
+      "isError": false,
+      "durationMs": 3,
+      "timestamp": 1798236229808
+     },
+     {
+      "role": "assistant",
+      "api": "stub-api",
+      "provider": "stub",
+      "model": "stub",
+      "timestamp": 1798236229809,
+      "content": [
+       {
+        "type": "text",
+        "text": "two"
+       }
+      ],
+      "usage": {
+       "input": 1,
+       "output": 1,
+       "cacheRead": 0,
+       "cacheWrite": 0,
+       "totalTokens": 2,
+       "cost": {
+        "input": 0,
+        "output": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "total": 0
+       }
+      },
+      "stopReason": "stop",
+      "durationMs": 0,
+      "thinkingLevel": "off"
+     },
+     {
+      "role": "user",
+      "content": [
+       {
+        "type": "text",
+        "text": "second"
+       }
+      ],
+      "timestamp": 1798236230803
+     }
+    ]
+   },
+   {
+    "type": "turn_end",
+    "turnIndex": 0,
+    "message": {
+     "role": "assistant",
+     "api": "stub-api",
+     "provider": "stub",
+     "model": "stub",
+     "timestamp": 1798236230804,
+     "content": [
+      {
+       "type": "text",
+       "text": "three"
+      }
+     ],
+     "usage": {
+      "input": 1,
+      "output": 1,
+      "cacheRead": 0,
+      "cacheWrite": 0,
+      "totalTokens": 2,
+      "cost": {
+       "input": 0,
+       "output": 0,
+       "cacheRead": 0,
+       "cacheWrite": 0,
+       "total": 0
+      }
+     },
+     "stopReason": "stop",
+     "durationMs": 0,
+     "thinkingLevel": "off"
+    },
+    "toolResults": [],
+    "messageEntryId": "06144118",
+    "toolResultEntryIds": [],
+    "outcome": "completed",
+    "entries": [],
+    "continue": false,
+    "context": "(cut from the recording)"
+   },
+   {
+    "type": "agent_end",
+    "messages": [
+     {
+      "role": "user",
+      "content": [
+       {
+        "type": "text",
+        "text": "second"
+       }
+      ],
+      "timestamp": 1798236230803
+     },
+     {
+      "role": "assistant",
+      "api": "stub-api",
+      "provider": "stub",
+      "model": "stub",
+      "timestamp": 1798236230804,
+      "content": [
+       {
+        "type": "text",
+        "text": "three"
+       }
+      ],
+      "usage": {
+       "input": 1,
+       "output": 1,
+       "cacheRead": 0,
+       "cacheWrite": 0,
+       "totalTokens": 2,
+       "cost": {
+        "input": 0,
+        "output": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "total": 0
+       }
+      },
+      "stopReason": "stop",
+      "durationMs": 0,
+      "thinkingLevel": "off"
+     }
+    ]
+   },
+   {
+    "type": "agent_before_settle",
+    "outcome": "completed",
+    "entries": [],
+    "continue": false,
+    "context": "(cut from the recording)"
+   },
+   {
+    "type": "agent_settled",
+    "aborted": false
+   }
+  ],
+  "at the end of a run": [
+   {
+    "messageType": "user",
+    "prompt": "first",
+    "type": "before_agent_start",
+    "systemPromptOptions": "(cut from the recording)",
+    "systemPrompt": "(cut from the recording)"
+   },
+   {
+    "type": "agent_start"
+   },
+   {
+    "type": "context",
+    "messages": [
+     {
+      "role": "user",
+      "content": [
+       {
+        "type": "text",
+        "text": "first"
+       }
+      ],
+      "timestamp": 1798236232249
+     }
+    ]
+   },
+   {
+    "type": "turn_end",
+    "turnIndex": 0,
+    "message": {
+     "role": "assistant",
+     "api": "stub-api",
+     "provider": "stub",
+     "model": "stub",
+     "timestamp": 1798236232253,
+     "content": [
+      {
+       "type": "text",
+       "text": "one"
+      }
+     ],
+     "usage": {
+      "input": 95000,
+      "output": 1,
+      "cacheRead": 0,
+      "cacheWrite": 0,
+      "totalTokens": 95001,
+      "cost": {
+       "input": 0,
+       "output": 0,
+       "cacheRead": 0,
+       "cacheWrite": 0,
+       "total": 0
+      }
+     },
+     "stopReason": "stop",
+     "durationMs": 0,
+     "thinkingLevel": "off"
+    },
+    "toolResults": [],
+    "messageEntryId": "75737da9",
+    "toolResultEntryIds": [],
+    "outcome": "completed",
+    "entries": [],
+    "continue": false,
+    "context": "(cut from the recording)"
+   },
+   {
+    "type": "agent_end",
+    "messages": [
+     {
+      "role": "user",
+      "content": [
+       {
+        "type": "text",
+        "text": "first"
+       }
+      ],
+      "timestamp": 1798236232249
+     },
+     {
+      "role": "assistant",
+      "api": "stub-api",
+      "provider": "stub",
+      "model": "stub",
+      "timestamp": 1798236232253,
+      "content": [
+       {
+        "type": "text",
+        "text": "one"
+       }
+      ],
+      "usage": {
+       "input": 95000,
+       "output": 1,
+       "cacheRead": 0,
+       "cacheWrite": 0,
+       "totalTokens": 95001,
+       "cost": {
+        "input": 0,
+        "output": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "total": 0
+       }
+      },
+      "stopReason": "stop",
+      "durationMs": 0,
+      "thinkingLevel": "off"
+     }
+    ]
+   },
+   {
+    "type": "session_before_compact",
+    "preparation": "(cut from the recording)",
+    "branchEntries": "(cut from the recording)",
+    "reason": "threshold",
+    "willRetry": false,
+    "signal": "(cut from the recording)"
+   },
+   {
+    "type": "session_compact",
+    "compactionEntry": {
+     "type": "compaction",
+     "id": "dd8a50e9",
+     "parentId": "75737da9",
+     "timestamp": "2026-12-25T22:03:52.256Z",
+     "summary": "No prior history.\n\n---\n\n**Turn Context (split turn):**\n\nSUMMARY of the conversation",
+     "firstKeptEntryId": "75737da9",
+     "tokensBefore": 95001,
+     "details": {
+      "readFiles": [],
+      "modifiedFiles": []
+     },
+     "usage": {
+      "input": 1,
+      "output": 1,
+      "cacheRead": 0,
+      "cacheWrite": 0,
+      "totalTokens": 2,
+      "cost": {
+       "input": 0,
+       "output": 0,
+       "cacheRead": 0,
+       "cacheWrite": 0,
+       "total": 0
+      }
+     },
+     "fromHook": false,
+     "systemMessage": "(cut from the recording)"
+    },
+    "fromExtension": false,
+    "reason": "threshold",
+    "willRetry": false
+   },
+   {
+    "type": "agent_before_settle",
+    "outcome": "completed",
+    "entries": [],
+    "continue": false,
+    "context": "(cut from the recording)"
+   },
+   {
+    "type": "agent_settled",
+    "aborted": false
+   },
+   {
+    "messageType": "user",
+    "prompt": "second",
+    "type": "before_agent_start",
+    "systemPromptOptions": "(cut from the recording)",
+    "systemPrompt": "(cut from the recording)"
+   },
+   {
+    "type": "agent_start"
+   },
+   {
+    "type": "context",
+    "messages": [
+     {
+      "role": "compactionSummary",
+      "summary": "No prior history.\n\n---\n\n**Turn Context (split turn):**\n\nSUMMARY of the conversation",
+      "tokensBefore": 95001,
+      "timestamp": 1798236232256
+     },
+     {
+      "role": "assistant",
+      "api": "stub-api",
+      "provider": "stub",
+      "model": "stub",
+      "timestamp": 1798236232253,
+      "content": [
+       {
+        "type": "text",
+        "text": "one"
+       }
+      ],
+      "usage": {
+       "input": 95000,
+       "output": 1,
+       "cacheRead": 0,
+       "cacheWrite": 0,
+       "totalTokens": 95001,
+       "cost": {
+        "input": 0,
+        "output": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "total": 0
+       }
+      },
+      "stopReason": "stop",
+      "durationMs": 0,
+      "thinkingLevel": "off"
+     },
+     {
+      "role": "user",
+      "content": [
+       {
+        "type": "text",
+        "text": "second"
+       }
+      ],
+      "timestamp": 1798236233265
+     }
+    ]
+   },
+   {
+    "type": "turn_end",
+    "turnIndex": 0,
+    "message": {
+     "role": "assistant",
+     "api": "stub-api",
+     "provider": "stub",
+     "model": "stub",
+     "timestamp": 1798236233267,
+     "content": [
+      {
+       "type": "text",
+       "text": "two"
+      }
+     ],
+     "usage": {
+      "input": 1,
+      "output": 1,
+      "cacheRead": 0,
+      "cacheWrite": 0,
+      "totalTokens": 2,
+      "cost": {
+       "input": 0,
+       "output": 0,
+       "cacheRead": 0,
+       "cacheWrite": 0,
+       "total": 0
+      }
+     },
+     "stopReason": "stop",
+     "durationMs": 0,
+     "thinkingLevel": "off"
+    },
+    "toolResults": [],
+    "messageEntryId": "f29004eb",
+    "toolResultEntryIds": [],
+    "outcome": "completed",
+    "entries": [],
+    "continue": false,
+    "context": "(cut from the recording)"
+   },
+   {
+    "type": "agent_end",
+    "messages": [
+     {
+      "role": "user",
+      "content": [
+       {
+        "type": "text",
+        "text": "second"
+       }
+      ],
+      "timestamp": 1798236233265
+     },
+     {
+      "role": "assistant",
+      "api": "stub-api",
+      "provider": "stub",
+      "model": "stub",
+      "timestamp": 1798236233267,
+      "content": [
+       {
+        "type": "text",
+        "text": "two"
+       }
+      ],
+      "usage": {
+       "input": 1,
+       "output": 1,
+       "cacheRead": 0,
+       "cacheWrite": 0,
+       "totalTokens": 2,
+       "cost": {
+        "input": 0,
+        "output": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "total": 0
+       }
+      },
+      "stopReason": "stop",
+      "durationMs": 0,
+      "thinkingLevel": "off"
+     }
+    ]
+   },
+   {
+    "type": "agent_before_settle",
+    "outcome": "completed",
+    "entries": [],
+    "continue": false,
+    "context": "(cut from the recording)"
+   },
+   {
+    "type": "agent_settled",
+    "aborted": false
+   }
+  ],
+  "after a context overflow": [
+   {
+    "messageType": "user",
+    "prompt": "first",
+    "type": "before_agent_start",
+    "systemPromptOptions": "(cut from the recording)",
+    "systemPrompt": "(cut from the recording)"
+   },
+   {
+    "type": "agent_start"
+   },
+   {
+    "type": "context",
+    "messages": [
+     {
+      "role": "user",
+      "content": [
+       {
+        "type": "text",
+        "text": "first"
+       }
+      ],
+      "timestamp": 1798236234717
+     }
+    ]
+   },
+   {
+    "type": "tool_call",
+    "toolName": "bash",
+    "toolCallId": "call1",
+    "input": {
+     "command": "true"
+    }
+   },
+   {
+    "type": "turn_end",
+    "turnIndex": 0,
+    "message": {
+     "role": "assistant",
+     "api": "stub-api",
+     "provider": "stub",
+     "model": "stub",
+     "timestamp": 1798236234720,
+     "content": [
+      {
+       "type": "toolCall",
+       "id": "call1",
+       "name": "bash",
+       "arguments": {
+        "command": "true"
+       }
+      }
+     ],
+     "usage": {
+      "input": 1,
+      "output": 1,
+      "cacheRead": 0,
+      "cacheWrite": 0,
+      "totalTokens": 2,
+      "cost": {
+       "input": 0,
+       "output": 0,
+       "cacheRead": 0,
+       "cacheWrite": 0,
+       "total": 0
+      }
+     },
+     "stopReason": "toolUse",
+     "durationMs": 0,
+     "thinkingLevel": "off"
+    },
+    "toolResults": [
+     {
+      "role": "toolResult",
+      "toolCallId": "call1",
+      "toolName": "bash",
+      "content": [
+       {
+        "type": "text",
+        "text": "(no output)"
+       }
+      ],
+      "isError": false,
+      "durationMs": 7,
+      "timestamp": 1798236234730
+     }
+    ],
+    "messageEntryId": "9e3704f2",
+    "toolResultEntryIds": [
+     "50625887"
+    ],
+    "outcome": "completed",
+    "entries": [],
+    "continue": false,
+    "context": "(cut from the recording)"
+   },
+   {
+    "type": "context",
+    "messages": [
+     {
+      "role": "user",
+      "content": [
+       {
+        "type": "text",
+        "text": "first"
+       }
+      ],
+      "timestamp": 1798236234717
+     },
+     {
+      "role": "assistant",
+      "api": "stub-api",
+      "provider": "stub",
+      "model": "stub",
+      "timestamp": 1798236234720,
+      "content": [
+       {
+        "type": "toolCall",
+        "id": "call1",
+        "name": "bash",
+        "arguments": {
+         "command": "true"
+        }
+       }
+      ],
+      "usage": {
+       "input": 1,
+       "output": 1,
+       "cacheRead": 0,
+       "cacheWrite": 0,
+       "totalTokens": 2,
+       "cost": {
+        "input": 0,
+        "output": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "total": 0
+       }
+      },
+      "stopReason": "toolUse",
+      "durationMs": 0,
+      "thinkingLevel": "off"
+     },
+     {
+      "role": "toolResult",
+      "toolCallId": "call1",
+      "toolName": "bash",
+      "content": [
+       {
+        "type": "text",
+        "text": "(no output)"
+       }
+      ],
+      "isError": false,
+      "durationMs": 7,
+      "timestamp": 1798236234730
+     }
+    ]
+   },
+   {
+    "type": "turn_end",
+    "turnIndex": 1,
+    "message": {
+     "role": "assistant",
+     "api": "stub-api",
+     "provider": "stub",
+     "model": "stub",
+     "timestamp": 1798236234732,
+     "content": [],
+     "usage": {
+      "input": 1,
+      "output": 1,
+      "cacheRead": 0,
+      "cacheWrite": 0,
+      "totalTokens": 2,
+      "cost": {
+       "input": 0,
+       "output": 0,
+       "cacheRead": 0,
+       "cacheWrite": 0,
+       "total": 0
+      }
+     },
+     "stopReason": "error",
+     "errorMessage": "prompt is too long: 200000 tokens > 100000 maximum",
+     "durationMs": 0,
+     "thinkingLevel": "off"
+    },
+    "toolResults": [],
+    "messageEntryId": "be769259",
+    "toolResultEntryIds": [],
+    "outcome": "error",
+    "entries": [],
+    "continue": false,
+    "context": "(cut from the recording)"
+   },
+   {
+    "type": "agent_end",
+    "messages": [
+     {
+      "role": "user",
+      "content": [
+       {
+        "type": "text",
+        "text": "first"
+       }
+      ],
+      "timestamp": 1798236234717
+     },
+     {
+      "role": "assistant",
+      "api": "stub-api",
+      "provider": "stub",
+      "model": "stub",
+      "timestamp": 1798236234720,
+      "content": [
+       {
+        "type": "toolCall",
+        "id": "call1",
+        "name": "bash",
+        "arguments": {
+         "command": "true"
+        }
+       }
+      ],
+      "usage": {
+       "input": 1,
+       "output": 1,
+       "cacheRead": 0,
+       "cacheWrite": 0,
+       "totalTokens": 2,
+       "cost": {
+        "input": 0,
+        "output": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "total": 0
+       }
+      },
+      "stopReason": "toolUse",
+      "durationMs": 0,
+      "thinkingLevel": "off"
+     },
+     {
+      "role": "toolResult",
+      "toolCallId": "call1",
+      "toolName": "bash",
+      "content": [
+       {
+        "type": "text",
+        "text": "(no output)"
+       }
+      ],
+      "isError": false,
+      "durationMs": 7,
+      "timestamp": 1798236234730
+     },
+     {
+      "role": "assistant",
+      "api": "stub-api",
+      "provider": "stub",
+      "model": "stub",
+      "timestamp": 1798236234732,
+      "content": [],
+      "usage": {
+       "input": 1,
+       "output": 1,
+       "cacheRead": 0,
+       "cacheWrite": 0,
+       "totalTokens": 2,
+       "cost": {
+        "input": 0,
+        "output": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "total": 0
+       }
+      },
+      "stopReason": "error",
+      "errorMessage": "prompt is too long: 200000 tokens > 100000 maximum",
+      "durationMs": 0,
+      "thinkingLevel": "off"
+     }
+    ]
+   },
+   {
+    "type": "session_before_compact",
+    "preparation": "(cut from the recording)",
+    "branchEntries": "(cut from the recording)",
+    "reason": "overflow",
+    "willRetry": true,
+    "signal": "(cut from the recording)"
+   },
+   {
+    "type": "session_compact",
+    "compactionEntry": {
+     "type": "compaction",
+     "id": "303610ae",
+     "parentId": "3844b35e",
+     "timestamp": "2026-12-25T22:03:54.736Z",
+     "summary": "No prior history.\n\n---\n\n**Turn Context (split turn):**\n\nSUMMARY of the conversation",
+     "firstKeptEntryId": "9e3704f2",
+     "tokensBefore": 1370,
+     "details": {
+      "readFiles": [],
+      "modifiedFiles": []
+     },
+     "usage": {
+      "input": 1,
+      "output": 1,
+      "cacheRead": 0,
+      "cacheWrite": 0,
+      "totalTokens": 2,
+      "cost": {
+       "input": 0,
+       "output": 0,
+       "cacheRead": 0,
+       "cacheWrite": 0,
+       "total": 0
+      }
+     },
+     "fromHook": false,
+     "systemMessage": "(cut from the recording)"
+    },
+    "fromExtension": false,
+    "reason": "overflow",
+    "willRetry": true
+   },
+   {
+    "type": "agent_start"
+   },
+   {
+    "type": "context",
+    "messages": [
+     {
+      "role": "compactionSummary",
+      "summary": "No prior history.\n\n---\n\n**Turn Context (split turn):**\n\nSUMMARY of the conversation",
+      "tokensBefore": 1370,
+      "timestamp": 1798236234736
+     },
+     {
+      "role": "assistant",
+      "api": "stub-api",
+      "provider": "stub",
+      "model": "stub",
+      "timestamp": 1798236234720,
+      "content": [
+       {
+        "type": "toolCall",
+        "id": "call1",
+        "name": "bash",
+        "arguments": {
+         "command": "true"
+        }
+       }
+      ],
+      "usage": {
+       "input": 1,
+       "output": 1,
+       "cacheRead": 0,
+       "cacheWrite": 0,
+       "totalTokens": 2,
+       "cost": {
+        "input": 0,
+        "output": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "total": 0
+       }
+      },
+      "stopReason": "toolUse",
+      "durationMs": 0,
+      "thinkingLevel": "off"
+     },
+     {
+      "role": "toolResult",
+      "toolCallId": "call1",
+      "toolName": "bash",
+      "content": [
+       {
+        "type": "text",
+        "text": "(no output)"
+       }
+      ],
+      "isError": false,
+      "durationMs": 7,
+      "timestamp": 1798236234730
+     }
+    ]
+   },
+   {
+    "type": "turn_end",
+    "turnIndex": 0,
+    "message": {
+     "role": "assistant",
+     "api": "stub-api",
+     "provider": "stub",
+     "model": "stub",
+     "timestamp": 1798236234737,
+     "content": [
+      {
+       "type": "text",
+       "text": "two"
+      }
+     ],
+     "usage": {
+      "input": 1,
+      "output": 1,
+      "cacheRead": 0,
+      "cacheWrite": 0,
+      "totalTokens": 2,
+      "cost": {
+       "input": 0,
+       "output": 0,
+       "cacheRead": 0,
+       "cacheWrite": 0,
+       "total": 0
+      }
+     },
+     "stopReason": "stop",
+     "durationMs": 0,
+     "thinkingLevel": "off"
+    },
+    "toolResults": [],
+    "messageEntryId": "4fd64599",
+    "toolResultEntryIds": [],
+    "outcome": "completed",
+    "entries": [],
+    "continue": false,
+    "context": "(cut from the recording)"
+   },
+   {
+    "type": "agent_end",
+    "messages": [
+     {
+      "role": "assistant",
+      "api": "stub-api",
+      "provider": "stub",
+      "model": "stub",
+      "timestamp": 1798236234737,
+      "content": [
+       {
+        "type": "text",
+        "text": "two"
+       }
+      ],
+      "usage": {
+       "input": 1,
+       "output": 1,
+       "cacheRead": 0,
+       "cacheWrite": 0,
+       "totalTokens": 2,
+       "cost": {
+        "input": 0,
+        "output": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "total": 0
+       }
+      },
+      "stopReason": "stop",
+      "durationMs": 0,
+      "thinkingLevel": "off"
+     }
+    ]
+   },
+   {
+    "type": "agent_before_settle",
+    "outcome": "completed",
+    "entries": [],
+    "continue": false,
+    "context": "(cut from the recording)"
+   },
+   {
+    "type": "agent_settled",
+    "aborted": false
+   },
+   {
+    "messageType": "user",
+    "prompt": "second",
+    "type": "before_agent_start",
+    "systemPromptOptions": "(cut from the recording)",
+    "systemPrompt": "(cut from the recording)"
+   },
+   {
+    "type": "agent_start"
+   },
+   {
+    "type": "context",
+    "messages": [
+     {
+      "role": "compactionSummary",
+      "summary": "No prior history.\n\n---\n\n**Turn Context (split turn):**\n\nSUMMARY of the conversation",
+      "tokensBefore": 1370,
+      "timestamp": 1798236234736
+     },
+     {
+      "role": "assistant",
+      "api": "stub-api",
+      "provider": "stub",
+      "model": "stub",
+      "timestamp": 1798236234720,
+      "content": [
+       {
+        "type": "toolCall",
+        "id": "call1",
+        "name": "bash",
+        "arguments": {
+         "command": "true"
+        }
+       }
+      ],
+      "usage": {
+       "input": 1,
+       "output": 1,
+       "cacheRead": 0,
+       "cacheWrite": 0,
+       "totalTokens": 2,
+       "cost": {
+        "input": 0,
+        "output": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "total": 0
+       }
+      },
+      "stopReason": "toolUse",
+      "durationMs": 0,
+      "thinkingLevel": "off"
+     },
+     {
+      "role": "toolResult",
+      "toolCallId": "call1",
+      "toolName": "bash",
+      "content": [
+       {
+        "type": "text",
+        "text": "(no output)"
+       }
+      ],
+      "isError": false,
+      "durationMs": 7,
+      "timestamp": 1798236234730
+     },
+     {
+      "role": "assistant",
+      "api": "stub-api",
+      "provider": "stub",
+      "model": "stub",
+      "timestamp": 1798236234737,
+      "content": [
+       {
+        "type": "text",
+        "text": "two"
+       }
+      ],
+      "usage": {
+       "input": 1,
+       "output": 1,
+       "cacheRead": 0,
+       "cacheWrite": 0,
+       "totalTokens": 2,
+       "cost": {
+        "input": 0,
+        "output": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "total": 0
+       }
+      },
+      "stopReason": "stop",
+      "durationMs": 0,
+      "thinkingLevel": "off"
+     },
+     {
+      "role": "user",
+      "content": [
+       {
+        "type": "text",
+        "text": "second"
+       }
+      ],
+      "timestamp": 1798236235731
+     }
+    ]
+   },
+   {
+    "type": "turn_end",
+    "turnIndex": 0,
+    "message": {
+     "role": "assistant",
+     "api": "stub-api",
+     "provider": "stub",
+     "model": "stub",
+     "timestamp": 1798236235733,
+     "content": [
+      {
+       "type": "text",
+       "text": "three"
+      }
+     ],
+     "usage": {
+      "input": 1,
+      "output": 1,
+      "cacheRead": 0,
+      "cacheWrite": 0,
+      "totalTokens": 2,
+      "cost": {
+       "input": 0,
+       "output": 0,
+       "cacheRead": 0,
+       "cacheWrite": 0,
+       "total": 0
+      }
+     },
+     "stopReason": "stop",
+     "durationMs": 0,
+     "thinkingLevel": "off"
+    },
+    "toolResults": [],
+    "messageEntryId": "fc411347",
+    "toolResultEntryIds": [],
+    "outcome": "completed",
+    "entries": [],
+    "continue": false,
+    "context": "(cut from the recording)"
+   },
+   {
+    "type": "agent_end",
+    "messages": [
+     {
+      "role": "user",
+      "content": [
+       {
+        "type": "text",
+        "text": "second"
+       }
+      ],
+      "timestamp": 1798236235731
+     },
+     {
+      "role": "assistant",
+      "api": "stub-api",
+      "provider": "stub",
+      "model": "stub",
+      "timestamp": 1798236235733,
+      "content": [
+       {
+        "type": "text",
+        "text": "three"
+       }
+      ],
+      "usage": {
+       "input": 1,
+       "output": 1,
+       "cacheRead": 0,
+       "cacheWrite": 0,
+       "totalTokens": 2,
+       "cost": {
+        "input": 0,
+        "output": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "total": 0
+       }
+      },
+      "stopReason": "stop",
+      "durationMs": 0,
+      "thinkingLevel": "off"
+     }
+    ]
+   },
+   {
+    "type": "agent_before_settle",
+    "outcome": "completed",
+    "entries": [],
+    "continue": false,
+    "context": "(cut from the recording)"
+   },
+   {
+    "type": "agent_settled",
+    "aborted": false
+   }
+  ]
+ },
+ "sessions": [
+  {
+   "type": "session_start",
+   "reason": "startup"
+  },
+  {
+   "type": "session_shutdown",
+   "reason": "new"
+  },
+  {
+   "type": "session_start",
+   "reason": "new"
+  },
+  {
+   "type": "session_shutdown",
+   "reason": "reload"
+  },
+  {
+   "type": "session_start",
+   "reason": "reload"
+  },
+  {
+   "type": "session_shutdown",
+   "reason": "quit"
+  }
+ ]
+}
