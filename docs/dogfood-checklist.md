@@ -65,6 +65,7 @@ Run `/loopwright-fix` once on a real bug in the scratch repo, with a description
 - [ ] Going back from Build, Review or Done records your answer first, then runs `resume` and `reopen` in one call
 - [ ] At a Done question, saying something needs fixing offers going back to Plan or Test (or staying in Done); choosing Test records `await-user`, `resume` and `reopen test` in a row, so the re-locks show as `relockedAfterReopen` and not as unapproved
 - [ ] Sibling gate: if Review finds the same defect pattern elsewhere, you are asked once at the final pass (after the whole-branch review for large) to include the siblings or list them as follow-ups; "include" reopens Plan with one repro criterion per sibling
+- [ ] Siblings and minor findings together: when the last review of a fix leaves both, one prompt asks both questions (only one of the lists: only its question). Include the siblings and pick a minor finding: one go-back to Plan covers both, the picked finding is an ordinary work item (large: under a reopened slice), and no "minor fixes" line appears. End the session right after answering: the new one goes back to Plan without asking again
 - [ ] The PR draft states the root cause in one line, names the repro test(s) with "failed before, passes after", and lists the follow-ups
 
 ### Park path

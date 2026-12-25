@@ -43,6 +43,16 @@ describe('minor fixes line', () => {
     expect(nowOf(added)).toContain('**Now: Test, slice 5 of 5');
   });
 
+  it('stays when a scope change follows a failed review of the fixes', () => {
+    const s = picked();
+    s.lw('stage', 'build');
+    reviewRound(s, 'fail', 2, 'whole');
+    write(s.repo, ['add', 'scope-change'], 'the fix needs another approach\n');
+    const back = s.lw('reopen', 'plan', 'the fix needs another approach');
+
+    expect(sliceLine(back, 'minor fixes')).toBe('🧩 **minor fixes:** Build ✅ → Review ❌ → ↩️ Plan ▶️');
+  });
+
   it('is no longer named by the Now line at Done', () => {
     const s = picked();
     s.lw('stage', 'build');
