@@ -1,5 +1,14 @@
 // The starting context `lw.mjs context <role>` prints: what a role needs from its task, instead of the whole task file.
-import { CODEX_REVIEW_WAIT, CODEX_REVIEW_WAIT_NOTE, ICON_PREFIX, LW_COMMAND, settingValue } from './lib.mjs';
+import {
+  CODEX_REVIEW_WAIT,
+  CODEX_REVIEW_WAIT_NOTE,
+  GOAL_INTAKE_WAIT,
+  ICON_PREFIX,
+  LW_COMMAND,
+  openWait,
+  setAsideWaits,
+  settingValue,
+} from './lib.mjs';
 import {
   FINISHED_ITEM,
   ID_SECTIONS,
@@ -38,10 +47,6 @@ const NEXT = {
 /** A report outlives a session that ended before the main thread dealt with it; Review has no step for these. */
 const REPORT_SAVED =
   "The implementer's report is saved, but Build may not have dealt with it yet: go on at step 3 of the Build skill (root cause, deviations no recorded decision settles, blocked checks), then continue /loopwright-review.";
-
-/** Waits the skills leave open so the stop gate lets the turn end: a question asked during one is not this task's. */
-const FRESH_SESSION_WAIT = 'switching to a fresh session';
-export const GOAL_INTAKE_WAIT = 'handing a new goal to a new worktree';
 
 /** The waits of the fix-round cap: a plain `resume` loses the answer, because a new session then goes on with Build. */
 const CAP_WAITS = ['the fix-round cap is reached', 'the hand fix, then /loopwright-review again'];
@@ -100,9 +105,7 @@ function opening(role, task, state, slice, next, fileGone) {
     `Stage: ${state.stage}${slice ? `, scope ${slice}` : ''}`,
   ];
   if (role !== 'main') return lines;
-  const intake = state.awaitingUser === GOAL_INTAKE_WAIT;
-  const { awaitingUser, question } = intake ? (state.setAside ?? {}) : state;
-  const wait = awaitingUser === FRESH_SESSION_WAIT ? undefined : awaitingUser;
+  const { awaitingUser: wait, question, during } = openWait(state);
   if (fileGone) lines.push(missingFile(task, wait));
   if (wait === CODEX_REVIEW_WAIT)
     lines.push(
@@ -120,8 +123,14 @@ function opening(role, task, state, slice, next, fileGone) {
     lines.push(
       `The user approved an edit of ${approved.join(', ')}: finish it, then lock the file again (lw.mjs lock <path>, or unlock <path> for a deleted test).`,
     );
+  // A goal intake is never resumed: the `resume` after the answer above ends it too.
+  const interruptions = during.filter((reason) => reason !== GOAL_INTAKE_WAIT);
+  if (interruptions.length)
+    lines.push(
+      `Interrupted by: ${interruptions.join(', then ')}. Still doing that in this conversation? Finish it: its own lw.mjs resume brings back the wait before it. Otherwise first run lw.mjs resume ${interruptions.length === 1 ? 'once' : `${interruptions.length} times`} to end it, then go on with the wait above.`,
+    );
   // Compaction can also come in the middle of the intake, which must not turn to this task.
-  if (intake)
+  if ([...setAsideWaits(state), state].some((w) => w.awaitingUser === GOAL_INTAKE_WAIT))
     lines.push(
       'Still handing a new goal to a new worktree in this conversation? Finish that and leave this task alone.',
     );

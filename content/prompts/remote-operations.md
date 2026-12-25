@@ -11,9 +11,9 @@ For the main thread, when the user asks for something that writes to the remote:
 
 ## Asking
 
-1. With an active task, look for `awaitingUser` in `node "{{LW_HOME}}/hooks/lw.mjs" status`. None → run `node "{{LW_HOME}}/hooks/lw.mjs" await-user "remote operation"`, so the stop gate lets the question wait. Present (an open question, or a wait such as a background Codex review) → the stop gate already lets the turn end: run neither `await-user` nor `resume`, so that wait stays. With no active task, run neither.
+1. With an active task, run `node "{{LW_HOME}}/hooks/lw.mjs" await-user --aside "remote operation"`: the stop gate lets the question wait, and a wait already there (an open question, or a background Codex review) is kept. With no active task, run neither this nor `resume`.
 2. Ask in plain words following `{{LW_HOME}}/prompts/user-messages.md`.
-3. After the answer, run `node "{{LW_HOME}}/hooks/lw.mjs" resume` only if step 1 ran `await-user`. If another question was still open, ask it again.
+3. After the answer, run `node "{{LW_HOME}}/hooks/lw.mjs" resume` if step 1 ran `await-user`. When `resume` prints an `awaitingUser`, the interrupted question is open again: do the operation first, then ask it again with the options `context main` prints (a running Codex review has no question).
 
 ## Push
 

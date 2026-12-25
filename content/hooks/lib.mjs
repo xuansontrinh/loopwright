@@ -97,6 +97,22 @@ export const CODEX_REVIEW_WAIT = 'codex review running';
 export const CODEX_REVIEW_WAIT_NOTE =
   'A background Codex review (lw.mjs codex-review) is running: no user answer is pending. Resume when its completion notice arrives (run lw.mjs resume).';
 
+/** Waits the skills leave open so the stop gate lets the turn end: a question asked during one is not this task's. */
+const FRESH_SESSION_WAIT = 'switching to a fresh session';
+export const GOAL_INTAKE_WAIT = 'handing a new goal to a new worktree';
+
+/** The waits that interruptions set aside, oldest first. An older version saved one object, empty when nothing was open. */
+export const setAsideWaits = (state) => [state.setAside ?? []].flat().filter((w) => w.awaitingUser);
+
+/** The wait this task really has, also during an interruption, and the reasons of the interruptions after it (`during`). */
+export function openWait(state) {
+  const waits = [...setAsideWaits(state), state].filter((w) => w.awaitingUser);
+  const at = waits.findIndex((w) => ![FRESH_SESSION_WAIT, GOAL_INTAKE_WAIT].includes(w.awaitingUser));
+  if (at === -1) return { during: [] };
+  const { awaitingUser, question } = waits[at];
+  return { awaitingUser, question, during: waits.slice(at + 1).map((w) => w.awaitingUser) };
+}
+
 export const MAX_BUFFER = 1024 * 1024 * 1024;
 
 const versionOf = (slug) => (/\d+(?:\.\d+)*/.exec(slug)?.[0] ?? '0').split('.').map(Number);

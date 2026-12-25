@@ -211,6 +211,8 @@ Start a new session this way rather than typing `/model` inside the old one: `/m
 - Each `AGENTS.md` or docs change, the commit message and PR draft, and the commit question at Done: commit with that message, or not.
 - Before a push, a PR or any other operation on your remote that you asked for: it names exactly what it will do (for a push every commit, the remote and the branch, and which commits have not passed a review) and does it only after your yes. This also works after a task is closed.
 
+When you park work, explore code, insist on an override, ask for a remote operation or bring a new goal while one of these questions is open, the question is kept and asked again afterwards, also when the session ends in between.
+
 It never answers a gate itself, never treats silence as approval, commits only what you approve, and pushes or changes anything else on your remote only when you ask and approve it. You have the final say over its rules: ask for something a rule refuses, such as one commit that skips git hooks, an edit of one locked test in Build or Review, or a force push, and you get one warning with what could go wrong and a safer way. If you still say yes, the agent does it, for that one case only, and with an active task records it in the task file. It never suggests this itself. Refusals that keep the task records correct, such as an unknown command option, stay.
 
 ## Plain words in messages to you
@@ -226,7 +228,7 @@ The task file (`.loopwright/tasks/<date>-<HH-MM>-<title>.md`) opens with a progr
 | ✅ | Stage finished, or work item done |
 | ▶️ | Stage running |
 | ❌ | Review failed; on a work item, decision or criterion: replaced by a newer one |
-| ⏸️ | Paused, waiting for you, with the reason on the first line |
+| ⏸️ | Paused, waiting for you, with the reason on the first line (during an interruption, the reason of the original question) |
 | ↩️ | Went back to an earlier step (before the step) |
 | 🧩 | Slice line in the trail (large task), or the "minor fixes" line |
 | ⬜ | Work item not done yet |

@@ -5,9 +5,10 @@ For the main thread, when the user insists on something a loopwright rule refuse
 ## Asking
 
 1. Put one warning in the question that asks for the yes: what could go wrong, and a safer way. The request is not yet that yes.
-2. With an active task, run `node "{{LW_HOME}}/hooks/lw.mjs" await-user "override"` before the question and `node "{{LW_HOME}}/hooks/lw.mjs" resume` after the answer, so the stop gate lets the question wait.
+2. With an active task, run `node "{{LW_HOME}}/hooks/lw.mjs" await-user --aside "override"` before the question and `node "{{LW_HOME}}/hooks/lw.mjs" resume` after the answer: the stop gate lets the question wait, and a wait already there is kept.
 3. After a yes, do it: do not refuse, do not work around it, and do not ask again. The yes covers that one case only; the next time, the rule holds again.
 4. With an active task, record it with `node "{{LW_HOME}}/hooks/lw.mjs" add decision --tag asked --from User <<'LW_TEXT'`, what the user overruled on the next line, the why on a `reason:` line after it, then `LW_TEXT`, written and labeled as `{{LW_HOME}}/prompts/decision-labels.md` says. Done names it in the PR draft.
+5. When `resume` prints an `awaitingUser`, the interrupted question is open again: ask it again with the options `context main` prints (a running Codex review has no question).
 
 ## Rules
 
@@ -18,7 +19,7 @@ For the main thread, when the user insists on something a loopwright rule refuse
 ## Where a rule has its own steps
 
 - A commit that skips git hooks: `lw.mjs commit --skip-hooks`, in the commit steps of `loopwright-review` and `loopwright-done`.
-- An edit of a locked test in Build or Review: `lw.mjs approve-edit`, under "Rules" in `loopwright-build`.
+- An edit of a locked test in Build or Review: `lw.mjs approve-edit`, under "Rules" in `loopwright-build`, which settles another open question first.
 - A fix without a repro test: the no-repro question in `loopwright-test`.
 - A commit on a blocked branch: `{{LW_HOME}}/prompts/blocked-branch.md`.
 - A push or another operation on the remote: `{{LW_HOME}}/prompts/remote-operations.md`.

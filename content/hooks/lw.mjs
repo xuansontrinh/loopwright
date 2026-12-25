@@ -21,6 +21,7 @@ import { isatty } from 'node:tty';
 import { fileURLToPath } from 'node:url';
 import {
   CODEX_REVIEW_WAIT,
+  GOAL_INTAKE_WAIT,
   ICON_PREFIX,
   PROFILES,
   TASK_FILE_ICONS,
@@ -34,6 +35,7 @@ import {
   loopwrightPath,
   mainLoopwrightPath,
   mainWorktreeRoot,
+  openWait,
   codexCommand,
   codexSync,
   listCodexModels,
@@ -43,6 +45,7 @@ import {
   realpathLoose,
   repoRelative,
   savedFile,
+  setAsideWaits,
   settingValue,
   sha256File,
   statePath,
@@ -92,7 +95,7 @@ import {
   WHOLE_BRANCH,
 } from './task-file.mjs';
 import { finishedPieces, folderOf, howPassed, readTaskText, rewriteTask } from './task-folder.mjs';
-import { GOAL_INTAKE_WAIT, findingsOf, findingsText, savedTitle, startingContext } from './context.mjs';
+import { findingsOf, findingsText, savedTitle, startingContext } from './context.mjs';
 
 const STAGES = ['plan', 'test', 'build', 'review', 'done'];
 const BRIEF_STAGES = { tester: 'test', implementer: 'build', reviewer: 'review' };
@@ -750,8 +753,9 @@ function markDismissed(file, line) {
 /** The progress block lines: a Now line, then the step trail. Facts come from what the tool recorded in the history. */
 function progressLines(state, text) {
   const { finished: done, failed, running, paused, back } = TASK_FILE_ICONS.progress;
+  const { awaitingUser: wait = state.awaitingUser } = openWait(state);
   // A background Codex review waits on a completion notice, not on the user.
-  const userWait = state.awaitingUser && state.awaitingUser !== CODEX_REVIEW_WAIT;
+  const userWait = wait && wait !== CODEX_REVIEW_WAIT;
   const head = text.split(/^## /m)[0];
   const history = taskHistory(state);
   const finished = history.at(-1)?.event === 'done';
@@ -832,7 +836,7 @@ function progressLines(state, text) {
     state.stage === 'build' && items
       ? `${doneItems} of ${items} work items done${slices.length && live !== WHOLE_BRANCH ? ' in this slice' : ''}`
       : null,
-    userWait ? `waiting for you (${state.awaitingUser})` : state.awaitingUser || null,
+    userWait ? `waiting for you (${wait})` : wait || null,
     prev ? `${sliceName(prev)} ${howPassed(text, prev)}` : null,
   ].filter(Boolean);
   const now = finished
@@ -1198,6 +1202,13 @@ function lockFlags(history = []) {
   return { lockedAfterBuild, relockedAfterReopen, forcedRestartAfterBuild, accepted, lastLockEvent };
 }
 
+/** Ends the open wait and every one set aside, so a stale question never comes back. */
+function clearWaits(state) {
+  delete state.awaitingUser;
+  delete state.question;
+  delete state.setAside;
+}
+
 /** An approved edit of a locked test ends when the task moves to another stage. */
 function moveStage(state, name) {
   if (name !== state.stage) for (const l of state.lockedTests ?? []) delete l.approved;
@@ -1513,7 +1524,7 @@ try {
       const { dir, id, state } = requireState();
       moveStage(state, name);
       state.stopBlocks = 0;
-      delete state.awaitingUser;
+      clearWaits(state);
       if (name === 'build') delete state.newEntries;
       note(state, 'stage', name, { slice: sliceFor(dir, state, name) });
       writeState(dir, id, state);
@@ -1542,7 +1553,7 @@ try {
       const back = named ?? (pick === WHOLE_BRANCH ? undefined : pick);
       moveStage(state, target);
       state.stopBlocks = 0;
-      delete state.awaitingUser;
+      clearWaits(state);
       delete state.reviewed;
       note(state, 'reopen', target, { slice: back });
       state.history.at(-1).reason = reason;
@@ -1787,7 +1798,7 @@ try {
           `loopwright: reviewed snapshot not recorded (${err instanceof Error ? err.message : String(err)})\n`,
         );
       }
-      delete state.awaitingUser;
+      clearWaits(state);
       note(state, 'verdict', `${result} round ${round}`, { slice: sliceFor(dir, state, 'review') });
       writeState(dir, id, state);
       refreshTaskFile(join(dir, state.task), state, state.verdict.pass);
@@ -1843,15 +1854,21 @@ try {
       break;
     }
     case 'await-user': {
+      const aside = rest.includes('--aside');
+      if (aside) rest.splice(rest.indexOf('--aside'), 1);
       refuseUnused(cmd, rest.slice(1));
       const reason = (rest[0] ?? '').trim();
-      if (!reason) fail('loopwright: usage: await-user "<reason>"');
+      if (!reason) fail('loopwright: usage: await-user [--aside] "<reason>"');
       const { dir, id, state } = requireState();
-      // The intake asks questions of its own, and may start again before this task's question is answered.
-      if (reason === GOAL_INTAKE_WAIT && state.awaitingUser !== GOAL_INTAKE_WAIT)
-        state.setAside = { awaitingUser: state.awaitingUser, question: state.question };
+      const { awaitingUser: open, question } = state;
+      const waits = setAsideWaits(state);
+      if (aside || reason === GOAL_INTAKE_WAIT) {
+        // An intake may start again before this task's question is answered.
+        if (open && !(open === GOAL_INTAKE_WAIT && reason === open)) waits.push({ awaitingUser: open, question });
+      } else if (open === GOAL_INTAKE_WAIT) waits.pop(); // The task goes on, so its new wait replaces the one set aside.
+      clearWaits(state);
+      if (waits.length) state.setAside = waits;
       state.awaitingUser = reason;
-      delete state.question;
       note(state, 'await-user', reason);
       writeState(dir, id, state);
       refreshTaskFile(join(dir, state.task), state);
@@ -1862,9 +1879,17 @@ try {
       refuseUnused(cmd, rest);
       const { dir, id, state } = requireState();
       note(state, 'resume', state.awaitingUser ?? '');
-      delete state.awaitingUser;
-      delete state.question;
-      delete state.setAside;
+      const waits = setAsideWaits(state);
+      // A goal intake never resumes itself: this is the answer to the wait it set aside.
+      if (state.awaitingUser === GOAL_INTAKE_WAIT) waits.pop();
+      const back = waits.pop();
+      clearWaits(state);
+      if (back) {
+        Object.assign(state, back);
+        if (waits.length) state.setAside = waits;
+        // The answer to the wait that is back still has to count as the user's choice (`lockFlags`, `approve-edit`).
+        note(state, 'await-user', back.awaitingUser);
+      }
       writeState(dir, id, state);
       refreshTaskFile(join(dir, state.task), state);
       outState(state);

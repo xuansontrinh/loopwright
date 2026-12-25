@@ -14,7 +14,7 @@ When the user insists on something a loopwright rule refuses, at any point, foll
 
 1. Run every loopwright command from the worktree root: `cd -P "./$(git rev-parse --show-cdup)"`.
 2. `node "{{LW_HOME}}/hooks/lw.mjs" dir` → `<lw>`. `null` inside a git repo → no task has started here yet; `lw.mjs explore` creates `.loopwright/`, so continue. Not a git repo → tell the user loopwright must run inside a git repo, stop.
-3. `node "{{LW_HOME}}/hooks/lw.mjs" status`. A task in `build` or `review` is active → run `node "{{LW_HOME}}/hooks/lw.mjs" await-user "exploring the codebase"` before the first question and `node "{{LW_HOME}}/hooks/lw.mjs" resume` after the last, so the stop gate does not push you past the gates. "no active task" is normal. Remember whether the stage is `test`, `build` or `review` (see Finish).
+3. `node "{{LW_HOME}}/hooks/lw.mjs" status`. A task in `build` or `review` is active, or one in any stage with an `awaitingUser` (a question still open, or a running Codex review) → run `node "{{LW_HOME}}/hooks/lw.mjs" await-user --aside "exploring the codebase"` before the first question (not again when `awaitingUser` is already that) and `node "{{LW_HOME}}/hooks/lw.mjs" resume` after the last: the stop gate does not push you past the gates, and what the task was waiting for is kept. "no active task" is normal. Remember whether the stage is `test`, `build` or `review` (see Finish).
 4. `node "{{LW_HOME}}/hooks/lw.mjs" explore "<scope>"` (no scope → `.`) → `{dir, resume, commit, head, dirty, present}`; `dirty` lists the changed and untracked paths now (`[]` when clean); `dir` is relative to `<lw>`. An unknown path is an error: tell the user. Call it `<run>`.
 5. `resume` true and `commit` differs from `head` → tell the user and ask one question, recommending to continue (the header then names both commits) or start over (`explore "<scope>" --new`).
 6. Continue at the first stage whose file is missing from `present`. After any interruption or context compaction, start again from this Setup: the files on disk are the truth, not the conversation.
@@ -34,6 +34,8 @@ Spawn each scout on Claude Code with `effort` = the output of `node "{{LW_HOME}}
 ## Finish
 
 Tell the user the walkthrough path and the check counts. Offer, never do by default, to copy it into the repo at a path the user names (e.g. `docs/architecture.md`); the copy rewrites nothing else and commits nothing. If Setup found a task in `test`, `build` or `review`, do not offer the copy: it would join that task's diff. Say to copy it once the task is closed, or from another worktree, and give the source path.
+
+When `resume` prints an `awaitingUser`, the interrupted question is open again: ask it again with the options `context main` prints (a running Codex review has no question).
 
 ## The walkthrough
 
