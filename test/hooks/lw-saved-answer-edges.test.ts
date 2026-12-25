@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { TOLD_TO_WAIT, opening } from './answered-question-fixtures.js';
-import { ask, context, expectParts, questionParts } from './context-fixtures.js';
+import { REASON } from './approved-edit-fixtures.js';
+import { ask, context, contextTask, expectParts, questionParts } from './context-fixtures.js';
 import { lw } from './lw-save-helpers.js';
 import { precompact } from './precompact-helpers.js';
 import {
   GOAL_INTAKE_WAIT,
   OPEN_WAIT,
+  OVERRIDE_WAIT,
   PARK_QUESTION,
   expectOpenQuestion,
   interrupt,
@@ -67,6 +69,18 @@ describe('a wait with a saved answer', () => {
   });
 });
 
+describe('the yes to an override, recorded as a decision', () => {
+  it('still lets the edit of a locked test directly after `resume` be approved', () => {
+    const { repo } = contextTask('test');
+    lw(repo, ['lock', 'a.txt']);
+    lw(repo, ['stage', 'build']);
+    interrupt(repo, OVERRIDE_WAIT);
+    lw(repo, ['add', 'decision', '--tag', 'asked'], 'Edit the locked test.\n');
+    lw(repo, ['resume']);
+    expect(lw(repo, ['approve-edit', 'a.txt', '--reason', REASON])).toContain(REASON);
+  });
+});
+
 describe('saved answers', () => {
   it.each([
     ['a go-back', ['reopen', 'plan', 'the approach is wrong']],
@@ -76,6 +90,18 @@ describe('saved answers', () => {
     lw(repo, ['resume']);
     lw(repo, command);
     expect(lw(repo, ['saved', 'answers'])).toBe('no saved answers\n');
+  });
+
+  it.each([
+    ['the running stage is started again', ['stage', 'review']],
+    ['another question replaces its wait', ['await-user', 'minor findings']],
+  ])('lose the yes to a remote operation, and only that, when %s', (_name, command) => {
+    const repo = answeredTask();
+    lw(repo, ['resume']);
+    interrupt(repo, 'remote operation');
+    lw(repo, ['save', 'answer'], 'yes: push 1a2b3c4\n');
+    lw(repo, command);
+    expect(lw(repo, ['saved', 'answers'])).toBe(`Answer to "${OPEN_WAIT}":\n${ANSWER}\n`);
   });
 
   it('stay when a work item is marked as done', () => {

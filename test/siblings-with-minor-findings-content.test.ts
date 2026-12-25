@@ -65,3 +65,12 @@ describe('siblings included together with picked minor findings', () => {
     expect(step).toMatch(/\bsiblings\b|\bscope[- ]change\b/i);
   });
 });
+
+describe('siblings left out next to answered minor findings', () => {
+  it('has both answers saved in one call before the wait ends', () => {
+    const [step] = lines(outcome, /siblings not included|not include the siblings/i, 'add minor-answer');
+    expect(step, 'the step for siblings that are not included').toBeDefined();
+    expect(step!.split(/\bresume\b/)[0]).toMatch(/\bone call\b.*add minor-answer.*&&.*(add followup|save answer)/);
+    expect(lines(outcome, /\btwo questions\b/i, /\bboth answers while the task still waits\b/i)).not.toEqual([]);
+  });
+});

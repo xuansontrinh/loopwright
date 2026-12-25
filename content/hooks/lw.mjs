@@ -23,7 +23,9 @@ import {
   CODEX_REVIEW_WAIT,
   GOAL_INTAKE_WAIT,
   ICON_PREFIX,
+  OVERRIDE_WAIT,
   PROFILES,
+  REMOTE_WAIT,
   TASK_FILE_ICONS,
   contentEntries,
   fingerprint,
@@ -725,6 +727,14 @@ function saveAnswer({ dir, state }, text) {
 
 /** A saved answer is only for a session that ends before the step it answers has run. */
 const dropAnswers = (dir, state) => rmSync(savedFile(dir, state.task, 'answers'), { force: true });
+
+/** The yes to a remote operation ends with its wait, however that ends, so the operation is never carried out twice. */
+function dropRemoteYes(dir, state) {
+  const { answers = [] } = readSaved(dir, state.task, 'answers') ?? {};
+  const kept = answers.filter((a) => a.wait !== REMOTE_WAIT);
+  if (!kept.length) dropAnswers(dir, state);
+  else if (kept.length < answers.length) writeSaved(dir, state.task, 'answers', { answers: kept });
+}
 
 /** Each reviewer pass of a round saves on its own, so a later pass must not drop the findings of an earlier one. */
 function saveText({ dir, state }, kind, value) {
@@ -1490,7 +1500,8 @@ try {
       if (Object.values(REPLACEABLE).includes(type)) rememberNew(file, id);
       if (type === 'finding') markDismissed(file, input[0]);
       const state = activeState(file);
-      if (state && isChoice(type, readTaskText(file))) markAnswered(loopwrightPath(cwd), state);
+      const overruled = type === 'decision' && state?.awaitingUser === OVERRIDE_WAIT;
+      if (state && (overruled || isChoice(type, readTaskText(file)))) markAnswered(loopwrightPath(cwd), state);
       out({ id });
       break;
     }
@@ -1565,6 +1576,7 @@ try {
       note(state, 'stage', name, { slice: sliceFor(dir, state, name) });
       writeState(dir, id, state);
       if (moves) dropAnswers(dir, state);
+      else dropRemoteYes(dir, state);
       const header = headerResult([setHeader(join(dir, state.task), 'stage', name)]);
       refreshTaskFile(join(dir, state.task), state);
       out({ stage: name, header });
@@ -1912,6 +1924,7 @@ try {
       state.awaitingUser = reason;
       note(state, 'await-user', reason);
       writeState(dir, id, state);
+      if (!waits.some((w) => w.awaitingUser === REMOTE_WAIT)) dropRemoteYes(dir, state);
       refreshTaskFile(join(dir, state.task), state);
       outState(state);
       break;
@@ -1919,10 +1932,11 @@ try {
     case 'resume': {
       refuseUnused(cmd, rest);
       const { dir, id, state } = requireState();
-      note(state, 'resume', state.awaitingUser ?? '');
+      const ended = state.awaitingUser;
+      note(state, 'resume', ended ?? '');
       const waits = setAsideWaits(state);
       // A goal intake never resumes itself: this is the answer to the wait it set aside.
-      if (state.awaitingUser === GOAL_INTAKE_WAIT) waits.pop();
+      if (ended === GOAL_INTAKE_WAIT) waits.pop();
       const back = waits.pop();
       clearWaits(state);
       if (back) {
@@ -1932,6 +1946,7 @@ try {
         note(state, 'await-user', back.awaitingUser);
       }
       writeState(dir, id, state);
+      if (ended === REMOTE_WAIT) dropRemoteYes(dir, state);
       refreshTaskFile(join(dir, state.task), state);
       outState(state);
       break;

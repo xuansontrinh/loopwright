@@ -44,6 +44,7 @@ First step, before any question or message: if `node "{{LW_HOME}}/hooks/lw.mjs" 
   It prints `{worktree, branch, base, stub, installMissing}`. Planning happens in the new session, from the stub, not here.
 - `installMissing` true → the new worktree lacks the repo-mode install: say so and print `npx loopwright update` (run in that folder) before the start command.
 - Start command, by tool: Claude `cd <path> && claude "/loopwright-flow"`; Codex `cd <path> && codex '$loopwright-flow'`; Junie `cd <path>`, then start Junie and run `/loopwright-flow`. This session does not change directory; the user starts the new session.
+- A question of this worktree's task was open before the intake → once the start command is printed, ask it again with the options `lw.mjs context main` prints (a running Codex review has no question, and a question with a saved answer is not asked again).
 
 ## Run
 
@@ -74,7 +75,7 @@ On a large task, after every stage, stop and ask whether to continue here or in 
 2. Save the handoff note: `node "{{LW_HOME}}/hooks/lw.mjs" save note <<'LW_TEXT'`, the note, then `LW_TEXT`. It holds only what the task file, the code and git do not show: work in progress, failed attempts, environment quirks. At most 1,500 characters; it replaces the last one.
 3. Move the task to the stage that comes next: `node "{{LW_HOME}}/hooks/lw.mjs" stage <test|build|review|done>`. After Plan, Build for a small feature and Test for every other task; Build after Test (Review, when Review sent the tests there after a pull), Review after Build, Build after a failed Review; after a passing one, as "After a pass" in `loopwright-review` says. If it prints `"header": false`, run `set stage <stage>`.
 4. Run `node "{{LW_HOME}}/hooks/lw.mjs" await-user "fresh session offer"` and ask one question, continue here or in a fresh session, with the reason in one sentence, stated as a tradeoff: later turns re-read the whole conversation, so a fresh session saves tokens when much of the task remains, but it rewrites the cache, which can cost more than it saves when little remains; nothing is lost either way.
-   - Continue here → run `node "{{LW_HOME}}/hooks/lw.mjs" resume` and go on.
+   - Continue here → run `node "{{LW_HOME}}/hooks/lw.mjs" resume` and go on. This answer is not saved: step 3 already moved the task on, so a new session that finds the offer without an answer skips it and goes on with the next stage.
    - Fresh session → run `node "{{LW_HOME}}/hooks/lw.mjs" resume && node "{{LW_HOME}}/hooks/lw.mjs" await-user "switching to a fresh session"` as one call, so the stop gate lets the turn end; the next stage call clears that wait. Tell the user what to type, by tool: Claude Code "`/clear`, then `/loopwright-flow`" (`/compact` also works and keeps a summary). On Claude Code also say, in plain words following the rules file, that the remaining stages cost less on a cheaper model: instead of `/clear`, leave this session and run `claude --model sonnet "/loopwright-flow"` in the same folder; subagents keep their configured models, and a role whose model is `inherit` follows the session model, so it would run on the cheaper model too; Codex and Junie: start a new session and run the flow. End the turn. If the user's next message arrives in the same session, run `resume` and continue with the next stage.
 
 ## Gates: stop and wait for the user

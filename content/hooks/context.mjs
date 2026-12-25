@@ -5,7 +5,10 @@ import {
   GOAL_INTAKE_WAIT,
   ICON_PREFIX,
   LW_COMMAND,
+  OVERRIDE_WAIT,
+  REMOTE_WAIT,
   openWait,
+  promptFile,
   setAsideWaits,
   settingValue,
 } from './lib.mjs';
@@ -56,6 +59,13 @@ const REPORT_SAVED =
 
 /** The waits of the fix-round cap: a plain `resume` loses the answer, because a new session then goes on with Build. */
 export const CAP_WAITS = ['the fix-round cap is reached', 'the hand fix, then /loopwright-review again'];
+
+/** Interruptions whose yes the next session still acts on, before `resume` ends them. */
+const YES_GIVEN = {
+  [OVERRIDE_WAIT]: `The user's yes to an override is recorded as a decision: act on it first, unless that is done, as ${promptFile('user-overrides')} says after a yes.`,
+  [REMOTE_WAIT]: `The user's yes to a remote operation is saved, see "Saved answers" below: act on it first, as "A saved yes in a new session" in ${promptFile('remote-operations')} says. Its resume comes last, because it drops the yes.`,
+};
+const yesGiven = (wait) => wait.answered && YES_GIVEN[wait.awaitingUser];
 
 const SETTING_LINE = new RegExp(`^${ICON_PREFIX}(?:${SETTING_KEYS.join('|')}):`);
 /** The sub-lines of a decision that only a lookup prints. */
@@ -129,7 +139,8 @@ function opening(role, task, state, slice, next, fileGone, answers) {
     `Stage: ${state.stage}${slice ? `, scope ${slice}` : ''}`,
   ];
   if (role !== 'main') return lines;
-  const { awaitingUser: wait, question, answered, during } = openWait(state);
+  const open = openWait(state);
+  const { awaitingUser: wait, question, answered, during } = open;
   if (fileGone) lines.push(missingFile(task, wait));
   if (wait === CODEX_REVIEW_WAIT)
     lines.push(
@@ -140,18 +151,26 @@ function opening(role, task, state, slice, next, fileGone, answers) {
       ? 'follow Setup of the Review skill, which says what ends this wait, and run no lw.mjs resume before that'
       : 'run lw.mjs resume';
     lines.push(`Waiting on the user: ${wait} — do not proceed until they answer; then ${then}.`);
-  } else if (!fileGone) lines.push(...nextLines(state, next, !!wait, answers));
+  } else if (!fileGone) {
+    const others = answers?.answers.some((a) => a.wait !== REMOTE_WAIT);
+    lines.push(...nextLines(state, next, !!wait && !yesGiven(open), others));
+  }
   const approved = (state.lockedTests ?? []).filter((l) => l.approved).map((l) => l.path);
   if (approved.length && !fileGone)
     lines.push(
       `The user approved an edit of ${approved.join(', ')}: finish it, then lock the file again (lw.mjs lock <path>, or unlock <path> for a deleted test).`,
     );
   // A goal intake is never resumed: the `resume` after the answer above ends it too.
-  const interruptions = during.filter((reason) => reason !== GOAL_INTAKE_WAIT);
-  if (interruptions.length)
+  const interruptions = (yesGiven(open) ? [open, ...during] : during).filter(
+    (w) => w.awaitingUser !== GOAL_INTAKE_WAIT,
+  );
+  const yesAt = interruptions.findLastIndex(yesGiven);
+  const unfinished = interruptions.slice(yesAt + 1).map((w) => w.awaitingUser);
+  if (unfinished.length)
     lines.push(
-      `Interrupted by: ${interruptions.join(', then ')}. Still doing that in this conversation? Finish it: its own lw.mjs resume brings back the wait before it. Otherwise first run lw.mjs resume ${interruptions.length === 1 ? 'once' : `${interruptions.length} times`} to end it, then go on with the wait above.`,
+      `Interrupted by: ${unfinished.join(', then ')}. Still doing that in this conversation? Finish it: its own lw.mjs resume brings back the wait before it. Otherwise first run lw.mjs resume ${unfinished.length === 1 ? 'once' : `${unfinished.length} times`} to end it, then go on with the ${yesAt === -1 ? 'wait above' : 'yes below'}.`,
     );
+  if (yesAt !== -1 && !fileGone) lines.push(yesGiven(interruptions[yesAt]));
   // Compaction can also come in the middle of the intake, which must not turn to this task.
   if ([...setAsideWaits(state), state].some((w) => w.awaitingUser === GOAL_INTAKE_WAIT))
     lines.push(

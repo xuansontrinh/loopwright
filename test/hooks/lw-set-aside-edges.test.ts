@@ -63,6 +63,16 @@ describe('a new session during an interruption', () => {
     expect(context(repo, 'main')).not.toContain('Interrupted by');
   });
 
+  it('is told to end a newer interruption before it acts on the yes to an older one', () => {
+    const repo = waitingTask('review');
+    interrupt(repo, OVERRIDE_WAIT, OVERRIDE_QUESTION);
+    lw(repo, ['add', 'decision', '--tag', 'asked'], 'Skip the check this once.\n');
+    interrupt(repo);
+    expect(context(repo, 'main')).toMatch(
+      /Interrupted by: parking follow-up work\..* first run lw\.mjs resume once to end it, then go on with the yes below\.\nThe user's yes to an override is recorded/,
+    );
+  });
+
   it('gets the interruption in the compaction note next to the original question', () => {
     const repo = waitingTask('review');
     interrupt(repo);

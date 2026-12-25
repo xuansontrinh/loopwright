@@ -31,7 +31,7 @@ try {
   const { awaitingUser: wait = state.awaitingUser, answered, during } = openWait(state);
   if (wait === CODEX_REVIEW_WAIT) lines.push(CODEX_REVIEW_WAIT_NOTE);
   else if (wait && !answered) lines.push(`Waiting on the user: ${wait}`);
-  if (during.length) lines.push(`Interrupted by: ${during.join(', then ')}`);
+  if (during.length) lines.push(`Interrupted by: ${during.map((w) => w.awaitingUser).join(', then ')}`);
   lines.push(
     'Keep in the summary, word for word where it is a quote:',
     '- the task file path and the stage;',

@@ -41,6 +41,7 @@ First step, before any question or message: if `node "{{LW_HOME}}/hooks/lw.mjs" 
   Add `--kind fix` for a fix. It prints `{worktree, branch, base, stub, installMissing}`. Planning happens in the new session, from the stub, not here.
 - `installMissing` true → the new worktree lacks the repo-mode install: say so and print `npx loopwright update` (run in that folder) before the start command.
 - Start command, by tool: Claude `cd <path> && claude "/loopwright-flow"`; Codex `cd <path> && codex '$loopwright-flow'`; Junie `cd <path>`, then start Junie and run `/loopwright-flow`. This session does not change directory; the user starts the new session.
+- A question of this worktree's task was open before the intake → once the start command is printed, ask it again with the options `lw.mjs context main` prints (a running Codex review has no question, and a question with a saved answer is not asked again).
 
 ## Parked stubs
 
@@ -131,7 +132,7 @@ On "confirm and continue in a fresh session", after the `plan: confirmed` step a
   - `AC<n> [regression] <nearby behavior that must not change>`, with the same two sub-lines: optional.
 - The proposal states that Test always runs for fixes, whatever the tier. Tier is still about size.
 - If the scout reports the same defect pattern elsewhere (siblings), ask one question, recommendation first: include them in this fix (one `[repro]` criterion each), or list them under `## Follow-ups`.
-- Back in Plan with included siblings: one `[repro]` criterion per sibling. The reason also names picked minor findings → they are ordinary work of this plan (`node "{{LW_HOME}}/hooks/lw.mjs" log answer` prints them): one work item per picked finding outside locked tests, with `node "{{LW_HOME}}/hooks/lw.mjs" add work-item --from Reviewer --round <round that found it>`, on a large task under one of the reopened slices (`--slice S<n>`, never `whole`), also when no slice covers its file, because whole-branch work is not built while a slice is open. One inside a locked test gets no work item: the reason takes it to the tester.
+- Back in Plan with included siblings: one `[repro]` criterion per sibling. The reason also names picked minor findings → they are ordinary work of this plan (`node "{{LW_HOME}}/hooks/lw.mjs" log answer` prints them): one work item per picked finding outside locked tests, with `node "{{LW_HOME}}/hooks/lw.mjs" add work-item --from Reviewer --round <round that found it>`, on a large task under one of the reopened slices, or under the new slice for the siblings when the go-back reopened none (`--slice S<n>`, never `whole`), also when no slice covers its file, because whole-branch work is not built while a slice is open. One inside a locked test gets no work item: the reason takes it to the tester.
 
 ## Task file
 
