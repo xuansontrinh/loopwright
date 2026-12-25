@@ -26,7 +26,7 @@ Use one term for each idea, in every skill, agent file, prompt, doc and message 
 - **undecided finding**: a review concern the reviewer cannot settle alone, so you decide whether to fix it or dismiss it.
   Not: open finding, open findings
 - **minor finding**: a review concern that does not start a fix round, such as an unlikely case, cleanup or a weak test; you see them all once, as a list, and pick which to fix.
-- **minor fixes**: the fixing and reviewing of the minor findings you picked after the last review passed; the progress list shows it on a line of its own.
+- **minor fixes**: the fixing and reviewing of the minor findings you picked after the last review passed; the progress list shows it on a line of its own. Findings picked together with included siblings are ordinary work of the new plan instead.
 - **deviation**: something the implementer did differently from the plan or could not do as planned; you accept it, ask for a fix, or go back.
 - **worktree**: a separate working folder of the same repository, on its own branch, so two tasks do not mix.
 - **base commit**: the saved point in git history where the task began; the review compares the work against it.
@@ -38,6 +38,7 @@ Use one term for each idea, in every skill, agent file, prompt, doc and message 
   Not: context reinjection
 - **starting context**: what a role needs from its task, printed by the state tool (`lw.mjs context`) instead of the whole task file.
 - **handoff note**: a short saved note, replaced each time, with what cannot be found elsewhere: work in progress, failed attempts, environment quirks.
+- **saved answer**: your answer to a question, kept on disk until the task has acted on it, so a session that ends in between does not lose it.
 - **fresh session**: a new conversation that picks the task up from disk, so the old conversation is not re-read.
   Not: fresh context, fresh-context
 - **go back**: return to an earlier stage after Build began, by `reopen`, only on your choice.

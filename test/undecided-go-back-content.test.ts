@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { expectSavedBeforeResume } from './answer-order.js';
 import { lines, readSkill } from './helpers.js';
 import { itemsOf, sectionOf } from './skill-text.js';
 
@@ -9,14 +10,9 @@ describe('review skill step for an undecided finding answered with a go-back', (
     (i) => /undecided finding/i.test(i) && /" reopen <plan\|test>/.test(i),
   )!;
 
-  it('records the answer with its target between `resume` and `reopen`', () => {
+  it('records the answer with its target, then runs `resume` and `reopen` as one call', () => {
     expect(step).toMatch(/`<location>: back to <?Plan\|Test>? — <[^>]*reason>`/);
-    const [resume, record, reopen] = [/\bresume`/, /\badd finding\b/, /" reopen <plan\|test>/].map((r) =>
-      step.search(r),
-    );
-    expect(record).toBeGreaterThan(resume!);
-    expect(resume).toBeGreaterThan(-1);
-    expect(reopen).toBeGreaterThan(record!);
+    expectSavedBeforeResume(step, /\badd finding\b/, 'reopen <plan|test>');
   });
 });
 

@@ -11,6 +11,7 @@ import {
   exitIfHooksOff,
   failOpen,
   loopwrightDir,
+  openWait,
   readState,
   readStdinJson,
   worktreeId,
@@ -27,8 +28,10 @@ try {
   if (!state) allow();
 
   const lines = [`loopwright task in progress: ${state.task} (stage: ${state.stage}).`];
-  if (state.awaitingUser === CODEX_REVIEW_WAIT) lines.push(CODEX_REVIEW_WAIT_NOTE);
-  else if (state.awaitingUser) lines.push(`Waiting on the user: ${state.awaitingUser}`);
+  const { awaitingUser: wait = state.awaitingUser, answered, during } = openWait(state);
+  if (wait === CODEX_REVIEW_WAIT) lines.push(CODEX_REVIEW_WAIT_NOTE);
+  else if (wait && !answered) lines.push(`Waiting on the user: ${wait}`);
+  if (during.length) lines.push(`Interrupted by: ${during.map((w) => w.awaitingUser).join(', then ')}`);
   lines.push(
     'Keep in the summary, word for word where it is a quote:',
     '- the task file path and the stage;',

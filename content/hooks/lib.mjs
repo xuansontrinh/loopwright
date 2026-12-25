@@ -87,7 +87,8 @@ export const ICON_PREFIX = '(?:[^\\x00-\\x7F]\\S*[ \\t]+)?';
 export const settingValue = (text, key) => new RegExp(`^${ICON_PREFIX}${key}:[ \\t]*(\\S+)`, 'm').exec(text)?.[1];
 
 /** Hooks sit in `<loopwright home>/hooks`, the prompts beside them. */
-export const USER_MESSAGES_RULES = fileURLToPath(new URL('../prompts/user-messages.md', import.meta.url));
+export const promptFile = (name) => fileURLToPath(new URL(`../prompts/${name}.md`, import.meta.url));
+export const USER_MESSAGES_RULES = promptFile('user-messages');
 
 export const LW_PATH = fileURLToPath(new URL('./lw.mjs', import.meta.url));
 export const LW_COMMAND = `node "${LW_PATH}"`;
@@ -96,6 +97,28 @@ export const LW_COMMAND = `node "${LW_PATH}"`;
 export const CODEX_REVIEW_WAIT = 'codex review running';
 export const CODEX_REVIEW_WAIT_NOTE =
   'A background Codex review (lw.mjs codex-review) is running: no user answer is pending. Resume when its completion notice arrives (run lw.mjs resume).';
+
+export const GOAL_INTAKE_WAIT = 'handing a new goal to a new worktree';
+/** Waits a new session does not go on waiting in: an intake asks about another goal, and the new session settles the offer. */
+const PASSING_WAITS = ['fresh session offer', 'switching to a fresh session', GOAL_INTAKE_WAIT];
+
+export const OVERRIDE_WAIT = 'override';
+export const REMOTE_WAIT = 'remote operation';
+
+/** The waits that interruptions set aside, oldest first. An older version saved one object, empty when nothing was open. */
+export const setAsideWaits = (state) => [state.setAside ?? []].flat().filter((w) => w.awaitingUser);
+
+/**
+ * The wait this task really has, also during an interruption, and the waits of the interruptions after it (`during`).
+ * `answered`: the user's answer is saved, only `resume` has not run yet.
+ */
+export function openWait(state) {
+  const waits = [...setAsideWaits(state), state].filter((w) => w.awaitingUser);
+  const at = waits.findIndex((w) => !PASSING_WAITS.includes(w.awaitingUser));
+  if (at === -1) return { during: [] };
+  const { awaitingUser, question, answered } = waits[at];
+  return { awaitingUser, question, answered, during: waits.slice(at + 1) };
+}
 
 export const MAX_BUFFER = 1024 * 1024 * 1024;
 

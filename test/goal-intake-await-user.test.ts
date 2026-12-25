@@ -16,7 +16,7 @@ describe('goal intake while this worktree has a task in build or review', () => 
   for (const name of ['flow', 'plan', 'fix']) {
     it(`loopwright-${name} sets the wait first, before any question, message or bullet`, () => {
       const body = intake(name);
-      const wait = body.indexOf(`${LW} await-user "handing a new goal to a new worktree"`);
+      const wait = body.indexOf(`${LW} await-user --aside "handing a new goal to a new worktree"`);
       expect(wait).toBeGreaterThan(-1);
       expect(body).toMatch(/First step, before any question or message/);
       expect(body).toMatch(/task in `build` or `review`/);

@@ -1,5 +1,17 @@
 // The starting context `lw.mjs context <role>` prints: what a role needs from its task, instead of the whole task file.
-import { CODEX_REVIEW_WAIT, CODEX_REVIEW_WAIT_NOTE, ICON_PREFIX, LW_COMMAND, settingValue } from './lib.mjs';
+import {
+  CODEX_REVIEW_WAIT,
+  CODEX_REVIEW_WAIT_NOTE,
+  GOAL_INTAKE_WAIT,
+  ICON_PREFIX,
+  LW_COMMAND,
+  OVERRIDE_WAIT,
+  REMOTE_WAIT,
+  openWait,
+  promptFile,
+  setAsideWaits,
+  settingValue,
+} from './lib.mjs';
 import {
   FINISHED_ITEM,
   ID_SECTIONS,
@@ -18,9 +30,20 @@ import {
   withoutLabel,
 } from './task-file.mjs';
 
-const RESUMED = 'lw.mjs resume (it already ran after the answer)';
 const answeredGoBack = (target) =>
-  `Continue /loopwright-review with the go-back to ${target} the user chose for an undecided finding (reopen ${target.toLowerCase()}), without a new review or a second ${RESUMED} before it.`;
+  `Continue /loopwright-review with the go-back to ${target} the user chose for an undecided finding (reopen ${target.toLowerCase()}), without a new review before it`;
+
+/** The next steps the user chose, which run directly after `resume`. */
+const CHOSEN = {
+  picked:
+    'Continue /loopwright-review with the picked minor findings still to be sent on, without a new review before their go-back or Build',
+  goBack:
+    'Continue /loopwright-review with the go-back to Plan the user chose (reopen plan), without a new review before it',
+  goBackPlan: answeredGoBack('Plan'),
+  goBackTest: answeredGoBack('Test'),
+  doneGoBack:
+    'Continue /loopwright-done with the go-back the user chose (reopen plan or test), before anything else in Done',
+};
 
 const NEXT = {
   plan: 'Continue /loopwright-plan: finish the assumption ledger and confirm the tier.',
@@ -28,23 +51,21 @@ const NEXT = {
   build: 'Continue /loopwright-build; locked tests must not be edited.',
   review: 'Continue /loopwright-review.',
   done: 'Run /loopwright-done.',
-  picked: `Continue /loopwright-review with the picked minor findings still to be sent on, without a new review or a second ${RESUMED} before their go-back or Build.`,
-  goBack: `Continue /loopwright-review with the go-back to Plan the user chose (reopen plan), without a new review or a second ${RESUMED} before it.`,
-  goBackPlan: answeredGoBack('Plan'),
-  goBackTest: answeredGoBack('Test'),
-  doneGoBack: `Continue /loopwright-done with the go-back the user chose (reopen plan or test), before anything else in Done and without a second ${RESUMED}.`,
 };
 
 /** A report outlives a session that ended before the main thread dealt with it; Review has no step for these. */
 const REPORT_SAVED =
-  "The implementer's report is saved, but Build may not have dealt with it yet: go on at step 3 of the Build skill (root cause, deviations no recorded decision settles, blocked checks), then continue /loopwright-review.";
-
-/** Waits the skills leave open so the stop gate lets the turn end: a question asked during one is not this task's. */
-const FRESH_SESSION_WAIT = 'switching to a fresh session';
-export const GOAL_INTAKE_WAIT = 'handing a new goal to a new worktree';
+  "The implementer's report is saved, but Build may not have dealt with it yet: go on at step 3 of the Build skill (root cause, deviations no recorded decision or work item settles, blocked checks), then continue /loopwright-review.";
 
 /** The waits of the fix-round cap: a plain `resume` loses the answer, because a new session then goes on with Build. */
-const CAP_WAITS = ['the fix-round cap is reached', 'the hand fix, then /loopwright-review again'];
+export const CAP_WAITS = ['the fix-round cap is reached', 'the hand fix, then /loopwright-review again'];
+
+/** Interruptions whose yes the next session still acts on, before `resume` ends them. */
+const YES_GIVEN = {
+  [OVERRIDE_WAIT]: `The user's yes to an override is recorded as a decision: act on it first, unless that is done, as ${promptFile('user-overrides')} says after a yes.`,
+  [REMOTE_WAIT]: `The user's yes to a remote operation is saved, see "Saved answers" below: act on it first, as "A saved yes in a new session" in ${promptFile('remote-operations')} says. Its resume comes last, because it drops the yes.`,
+};
+const yesGiven = (wait) => wait.answered && YES_GIVEN[wait.awaitingUser];
 
 const SETTING_LINE = new RegExp(`^${ICON_PREFIX}(?:${SETTING_KEYS.join('|')}):`);
 /** The sub-lines of a decision that only a lookup prints. */
@@ -66,6 +87,9 @@ export function findingsText(results) {
     .map((f) => `Dismissed by the user, do not fix or raise again: ${f.location} — ${f.expectation}`);
   return [keptFindings(results), ...new Set(dismissed)].join('\n');
 }
+
+export const answersText = ({ answers }) =>
+  answers.map(({ wait, text }) => `Answer${wait ? ` to "${wait}"` : ''}:\n${text}`).join('\n\n');
 
 export const savedTitle = (kind, { slice, round }) =>
   `Saved ${kind} (${slice ? `${slice}, ` : ''}review round ${round})`;
@@ -94,38 +118,65 @@ function decisionsFor(text, scope) {
 const missingFile = (task, waiting) =>
   `Stop: the task file .loopwright/${task} is missing. Do nothing else on this task: ${waiting ? '' : 'run lw.mjs await-user "the missing task file" and '}ask the user to restore the file. Once it is back, run ${waiting ? '' : 'lw.mjs resume and '}lw.mjs context main again.`;
 
-function opening(role, task, state, slice, next, fileGone) {
+/** What the session goes on with. `waits`: the user's answer is recorded, but `resume` has not run yet. */
+function nextLines(state, next, waits, answers) {
+  const lines = [];
+  if (CHOSEN[next])
+    lines.push(
+      `${CHOSEN[next]}${waits ? '. The task still waits: run lw.mjs resume and that command as one call.' : ' and without a second lw.mjs resume (it already ran after the answer).'}`,
+    );
+  else lines.push(state.stage === 'build' && next === 'review' ? REPORT_SAVED : (NEXT[next] ?? NEXT.plan));
+  if (answers)
+    lines.push(
+      `The user's answer is saved, see "Saved answers" below: ${waits && !CHOSEN[next] ? 'run lw.mjs resume, then ' : ''}act on it as the skill's Setup says and ask only about what it leaves open.`,
+    );
+  return lines;
+}
+
+function opening(role, task, state, slice, next, fileGone, answers) {
   const lines = [
     role === 'main' ? `loopwright: active task ${task}` : `loopwright: starting context for the ${role}, task ${task}`,
     `Stage: ${state.stage}${slice ? `, scope ${slice}` : ''}`,
   ];
   if (role !== 'main') return lines;
-  const intake = state.awaitingUser === GOAL_INTAKE_WAIT;
-  const { awaitingUser, question } = intake ? (state.setAside ?? {}) : state;
-  const wait = awaitingUser === FRESH_SESSION_WAIT ? undefined : awaitingUser;
+  const open = openWait(state);
+  const { awaitingUser: wait, question, answered, during } = open;
   if (fileGone) lines.push(missingFile(task, wait));
   if (wait === CODEX_REVIEW_WAIT)
     lines.push(
       `${CODEX_REVIEW_WAIT_NOTE} Then read the result from the task output; if the notice was lost, check whether the codex-review result is in the background task output, then run lw.mjs resume.`,
     );
-  else if (wait) {
+  else if (wait && !answered) {
     const then = CAP_WAITS.includes(wait)
       ? 'follow Setup of the Review skill, which says what ends this wait, and run no lw.mjs resume before that'
       : 'run lw.mjs resume';
     lines.push(`Waiting on the user: ${wait} — do not proceed until they answer; then ${then}.`);
-  } else if (!fileGone)
-    lines.push(state.stage === 'build' && next === 'review' ? REPORT_SAVED : (NEXT[next] ?? NEXT.plan));
+  } else if (!fileGone) {
+    const others = answers?.answers.some((a) => a.wait !== REMOTE_WAIT);
+    lines.push(...nextLines(state, next, !!wait && !yesGiven(open), others));
+  }
   const approved = (state.lockedTests ?? []).filter((l) => l.approved).map((l) => l.path);
   if (approved.length && !fileGone)
     lines.push(
       `The user approved an edit of ${approved.join(', ')}: finish it, then lock the file again (lw.mjs lock <path>, or unlock <path> for a deleted test).`,
     );
+  // A goal intake is never resumed: the `resume` after the answer above ends it too.
+  const interruptions = (yesGiven(open) ? [open, ...during] : during).filter(
+    (w) => w.awaitingUser !== GOAL_INTAKE_WAIT,
+  );
+  const yesAt = interruptions.findLastIndex(yesGiven);
+  const unfinished = interruptions.slice(yesAt + 1).map((w) => w.awaitingUser);
+  if (unfinished.length)
+    lines.push(
+      `Interrupted by: ${unfinished.join(', then ')}. Still doing that in this conversation? Finish it: its own lw.mjs resume brings back the wait before it. Otherwise first run lw.mjs resume ${unfinished.length === 1 ? 'once' : `${unfinished.length} times`} to end it, then go on with the ${yesAt === -1 ? 'wait above' : 'yes below'}.`,
+    );
+  if (yesAt !== -1 && !fileGone) lines.push(yesGiven(interruptions[yesAt]));
   // Compaction can also come in the middle of the intake, which must not turn to this task.
-  if (intake)
+  if ([...setAsideWaits(state), state].some((w) => w.awaitingUser === GOAL_INTAKE_WAIT))
     lines.push(
       'Still handing a new goal to a new worktree in this conversation? Finish that and leave this task alone.',
     );
-  if (wait && question)
+  if (wait && question && !answered)
     lines.push(
       'The question asked, with its options:',
       ...question.flatMap((q) => [q.question, ...(q.options ?? []).map((o) => `- ${o.label}: ${o.description}`)]),
@@ -158,6 +209,7 @@ export function startingContext({ role, pass, task, text, state, slice, next, we
   const items = all('W');
   const decisions = decisionsFor(text, scope);
 
+  const answers = main && saved('answers');
   const texts = [];
   const note = (main || role === 'implementer') && saved('note');
   if (note) texts.push(...part(savedTitle('note', note), note.text));
@@ -202,12 +254,13 @@ export function startingContext({ role, pass, task, text, state, slice, next, we
 
   const fix = settingValue(header(text), 'kind') === 'fix';
   return [
-    opening(role, task, state, slice, next, !text).join('\n'),
+    opening(role, task, state, slice, next, !text, answers).join('\n'),
     ...(text || main ? [] : ['The task file is missing.']),
     ...repeatedSections(text).map(
       (name) =>
         `Warning: the task file holds the "## ${name}" section more than once; only the first one is read, so move what the others hold into it.`,
     ),
+    ...(answers ? part('Saved answers', answersText(answers)) : []),
     ...(main ? part('Open questions', sectionBody(text, 'Open questions')) : []),
     ...part(
       'Settings',

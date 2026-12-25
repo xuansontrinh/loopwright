@@ -52,7 +52,7 @@ describe('park skill', () => {
     expect(body).toMatch(/new worktree/i);
   });
 
-  it('pauses with await-user and resume only when the active task is in build or review', () => {
+  it('pauses with await-user and resume when the active task is in build or review', () => {
     const body = readSkill('park');
     expect(body).toContain('await-user');
     expect(body).toContain('resume');

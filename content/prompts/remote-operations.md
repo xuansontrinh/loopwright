@@ -11,9 +11,20 @@ For the main thread, when the user asks for something that writes to the remote:
 
 ## Asking
 
-1. With an active task, look for `awaitingUser` in `node "{{LW_HOME}}/hooks/lw.mjs" status`. None → run `node "{{LW_HOME}}/hooks/lw.mjs" await-user "remote operation"`, so the stop gate lets the question wait. Present (an open question, or a wait such as a background Codex review) → the stop gate already lets the turn end: run neither `await-user` nor `resume`, so that wait stays. With no active task, run neither.
+1. With an active task, run `node "{{LW_HOME}}/hooks/lw.mjs" await-user --aside "remote operation"`: the stop gate lets the question wait, and a wait already there (an open question, or a background Codex review) is kept. With no active task, run neither this nor `resume`.
 2. Ask in plain words following `{{LW_HOME}}/prompts/user-messages.md`.
-3. After the answer, run `node "{{LW_HOME}}/hooks/lw.mjs" resume` only if step 1 ran `await-user`. If another question was still open, ask it again.
+3. After a yes, if step 1 ran `await-user`, save it while the task still waits, with exactly what it covers (a push: the commit id, the remote and the branch; a PR: its title, description, target branch, and source branch with its commit id; anything else: the command, what it acts on and any text it posts): `node "{{LW_HOME}}/hooks/lw.mjs" save answer <<'LW_TEXT'`, the yes on the next lines, then `LW_TEXT`. Then do the operation.
+4. Once it is done, or after a no, run `node "{{LW_HOME}}/hooks/lw.mjs" resume` if step 1 ran `await-user`. It also drops the saved yes, so the operation is never carried out twice. When `resume` prints an `awaitingUser`, the interrupted question is open again: ask it again with the options `context main` prints (a running Codex review has no question).
+5. Whenever you have to ask again about an operation that got a yes (the branch changed, or the command failed), run `resume` first, which drops the old yes, and start again at step 1.
+
+## A saved yes in a new session
+
+A new session whose starting context names a saved yes does not ask for it again. It first checks that the branch has not changed since then and that the operation has not run yet:
+
+- Branch: for a push or a PR, `git rev-parse HEAD` is still the commit the yes names.
+- Operation: for a push, `git ls-remote <remote> refs/heads/<branch>` does not print that commit; for a PR, `gh pr list --head <branch> --state all` lists none with its title; for anything else, look at what it acts on.
+
+Both hold → do the operation, then step 4 of "Asking". It already ran → only step 4. The branch changed, or you cannot tell whether the operation already ran → ask first, as step 5 of "Asking" says.
 
 ## Push
 

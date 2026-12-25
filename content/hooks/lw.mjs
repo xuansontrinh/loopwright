@@ -21,8 +21,11 @@ import { isatty } from 'node:tty';
 import { fileURLToPath } from 'node:url';
 import {
   CODEX_REVIEW_WAIT,
+  GOAL_INTAKE_WAIT,
   ICON_PREFIX,
+  OVERRIDE_WAIT,
   PROFILES,
+  REMOTE_WAIT,
   TASK_FILE_ICONS,
   contentEntries,
   fingerprint,
@@ -34,6 +37,7 @@ import {
   loopwrightPath,
   mainLoopwrightPath,
   mainWorktreeRoot,
+  openWait,
   codexCommand,
   codexSync,
   listCodexModels,
@@ -43,6 +47,7 @@ import {
   realpathLoose,
   repoRelative,
   savedFile,
+  setAsideWaits,
   settingValue,
   sha256File,
   statePath,
@@ -92,12 +97,14 @@ import {
   WHOLE_BRANCH,
 } from './task-file.mjs';
 import { finishedPieces, folderOf, howPassed, readTaskText, rewriteTask } from './task-folder.mjs';
-import { GOAL_INTAKE_WAIT, findingsOf, findingsText, savedTitle, startingContext } from './context.mjs';
+import { CAP_WAITS, answersText, findingsOf, findingsText, savedTitle, startingContext } from './context.mjs';
 
 const STAGES = ['plan', 'test', 'build', 'review', 'done'];
 const BRIEF_STAGES = { tester: 'test', implementer: 'build', reviewer: 'review' };
 const REVIEW_PASSES = ['blind', 'change', 'second'];
-const SAVED_KINDS = ['report', 'findings', 'note'];
+const SAVED_KINDS = ['report', 'findings', 'note', 'answers'];
+/** The words `save` takes, in the order of `SAVED_KINDS`: it adds one answer at a time. */
+const SAVE_WORDS = ['report', 'findings', 'note', 'answer'];
 const APPROVAL_STAGES = ['build', 'review'];
 const NOTE_LIMIT = 1500;
 const VERDICT_SCHEMA = fileURLToPath(new URL('../schemas/verdict.json', import.meta.url));
@@ -672,6 +679,11 @@ function nextStage(dir, state, text) {
   return state.stage;
 }
 
+/** Whether an entry of `type` just added to `text` is the user's choice of a next step that `nextStage` names. */
+const isChoice = (type, text) =>
+  ['scope-change', 'minor-answer'].includes(type) ||
+  (type === 'finding' && !!answeredGoBack(sectionsText(text, ['Review log']).split('\n')));
+
 /** The last review result or go-back, whichever came later: a go-back ends the fix round that a failed review began. */
 const lastOutcome = (state) => taskHistory(state).findLast((e) => e.event === 'verdict' || e.event === 'reopen');
 
@@ -692,6 +704,37 @@ function savedMark(dir, state) {
 
 const writeSaved = (dir, task, kind, saved) =>
   writeFileAtomic(savedFile(dir, task, kind), JSON.stringify(saved, null, 2) + '\n');
+
+/** The wait an answer given now belongs to: a goal intake is never answered itself, but the question it set aside is. */
+const askedWait = (state) => (state.awaitingUser === GOAL_INTAKE_WAIT ? setAsideWaits(state).at(-1) : state);
+
+/**
+ * Marks the open wait as answered, so a new session acts on the answer instead of waiting for it. The mark is no history
+ * event: one between `await-user` and `resume` would make a go-back count as not chosen by the user.
+ */
+function markAnswered(dir, state) {
+  const wait = askedWait(state);
+  if (!wait?.awaitingUser || CAP_WAITS.includes(wait.awaitingUser)) return;
+  wait.answered = true;
+  writeState(dir, worktreeId(cwd), state);
+}
+
+function saveAnswer({ dir, state }, text) {
+  const { answers = [] } = readSaved(dir, state.task, 'answers') ?? {};
+  writeSaved(dir, state.task, 'answers', { answers: [...answers, { wait: askedWait(state)?.awaitingUser, text }] });
+  markAnswered(dir, state);
+}
+
+/** A saved answer is only for a session that ends before the step it answers has run. */
+const dropAnswers = (dir, state) => rmSync(savedFile(dir, state.task, 'answers'), { force: true });
+
+/** The yes to a remote operation ends with its wait, however that ends, so the operation is never carried out twice. */
+function dropRemoteYes(dir, state) {
+  const { answers = [] } = readSaved(dir, state.task, 'answers') ?? {};
+  const kept = answers.filter((a) => a.wait !== REMOTE_WAIT);
+  if (!kept.length) dropAnswers(dir, state);
+  else if (kept.length < answers.length) writeSaved(dir, state.task, 'answers', { answers: kept });
+}
 
 /** Each reviewer pass of a round saves on its own, so a later pass must not drop the findings of an earlier one. */
 function saveText({ dir, state }, kind, value) {
@@ -750,8 +793,9 @@ function markDismissed(file, line) {
 /** The progress block lines: a Now line, then the step trail. Facts come from what the tool recorded in the history. */
 function progressLines(state, text) {
   const { finished: done, failed, running, paused, back } = TASK_FILE_ICONS.progress;
+  const { awaitingUser: wait = state.awaitingUser } = openWait(state);
   // A background Codex review waits on a completion notice, not on the user.
-  const userWait = state.awaitingUser && state.awaitingUser !== CODEX_REVIEW_WAIT;
+  const userWait = wait && wait !== CODEX_REVIEW_WAIT;
   const head = text.split(/^## /m)[0];
   const history = taskHistory(state);
   const finished = history.at(-1)?.event === 'done';
@@ -832,7 +876,7 @@ function progressLines(state, text) {
     state.stage === 'build' && items
       ? `${doneItems} of ${items} work items done${slices.length && live !== WHOLE_BRANCH ? ' in this slice' : ''}`
       : null,
-    userWait ? `waiting for you (${state.awaitingUser})` : state.awaitingUser || null,
+    userWait ? `waiting for you (${wait})` : wait || null,
     prev ? `${sliceName(prev)} ${howPassed(text, prev)}` : null,
   ].filter(Boolean);
   const now = finished
@@ -1198,6 +1242,14 @@ function lockFlags(history = []) {
   return { lockedAfterBuild, relockedAfterReopen, forcedRestartAfterBuild, accepted, lastLockEvent };
 }
 
+/** Ends the open wait and every one set aside, so a stale question never comes back. */
+function clearWaits(state) {
+  delete state.awaitingUser;
+  delete state.question;
+  delete state.answered;
+  delete state.setAside;
+}
+
 /** An approved edit of a locked test ends when the task moves to another stage. */
 function moveStage(state, name) {
   if (name !== state.stage) for (const l of state.lockedTests ?? []) delete l.approved;
@@ -1447,6 +1499,9 @@ try {
       });
       if (Object.values(REPLACEABLE).includes(type)) rememberNew(file, id);
       if (type === 'finding') markDismissed(file, input[0]);
+      const state = activeState(file);
+      const overruled = type === 'decision' && state?.awaitingUser === OVERRIDE_WAIT;
+      if (state && (overruled || isChoice(type, readTaskText(file)))) markAnswered(loopwrightPath(cwd), state);
       out({ id });
       break;
     }
@@ -1461,6 +1516,8 @@ try {
         return marked;
       };
       editTask(file, change, to === 'passed');
+      const state = to === 'passed' && activeState(file);
+      if (state) dropAnswers(loopwrightPath(cwd), state); // The answer about the slice commit has no use after this.
       break;
     }
     case 'edit': {
@@ -1511,12 +1568,15 @@ try {
       refuseUnused(cmd, rest.slice(1));
       if (!STAGES.includes(name)) fail(`loopwright: invalid stage '${name ?? ''}' (one of ${STAGES.join(', ')})`);
       const { dir, id, state } = requireState();
+      const moves = name !== state.stage;
       moveStage(state, name);
       state.stopBlocks = 0;
-      delete state.awaitingUser;
+      clearWaits(state);
       if (name === 'build') delete state.newEntries;
       note(state, 'stage', name, { slice: sliceFor(dir, state, name) });
       writeState(dir, id, state);
+      if (moves) dropAnswers(dir, state);
+      else dropRemoteYes(dir, state);
       const header = headerResult([setHeader(join(dir, state.task), 'stage', name)]);
       refreshTaskFile(join(dir, state.task), state);
       out({ stage: name, header });
@@ -1542,11 +1602,12 @@ try {
       const back = named ?? (pick === WHOLE_BRANCH ? undefined : pick);
       moveStage(state, target);
       state.stopBlocks = 0;
-      delete state.awaitingUser;
+      clearWaits(state);
       delete state.reviewed;
       note(state, 'reopen', target, { slice: back });
       state.history.at(-1).reason = reason;
       writeState(dir, id, state);
+      dropAnswers(dir, state);
       // Both lines are attempted even if the first misses, so a partial header is still fixed.
       const set = [setHeader(file, 'stage', target)];
       if (target === 'plan') {
@@ -1751,6 +1812,7 @@ try {
       const commit = head.slice(0, 7);
       note(state, 'commit', commit, skipHooks ? { skippedHooks: true } : undefined);
       writeState(dir, id, state);
+      dropAnswers(dir, state);
       process.stdout.write(`committed ${commit}\n`);
       if (rewritten) process.stdout.write(`hooks rewrote files after the review:\n${rewritten}\n`);
       break;
@@ -1787,9 +1849,10 @@ try {
           `loopwright: reviewed snapshot not recorded (${err instanceof Error ? err.message : String(err)})\n`,
         );
       }
-      delete state.awaitingUser;
+      clearWaits(state);
       note(state, 'verdict', `${result} round ${round}`, { slice: sliceFor(dir, state, 'review') });
       writeState(dir, id, state);
+      dropAnswers(dir, state);
       refreshTaskFile(join(dir, state.task), state, state.verdict.pass);
       out(state.verdict);
       break;
@@ -1843,17 +1906,25 @@ try {
       break;
     }
     case 'await-user': {
+      const aside = rest.includes('--aside');
+      if (aside) rest.splice(rest.indexOf('--aside'), 1);
       refuseUnused(cmd, rest.slice(1));
       const reason = (rest[0] ?? '').trim();
-      if (!reason) fail('loopwright: usage: await-user "<reason>"');
+      if (!reason) fail('loopwright: usage: await-user [--aside] "<reason>"');
       const { dir, id, state } = requireState();
-      // The intake asks questions of its own, and may start again before this task's question is answered.
-      if (reason === GOAL_INTAKE_WAIT && state.awaitingUser !== GOAL_INTAKE_WAIT)
-        state.setAside = { awaitingUser: state.awaitingUser, question: state.question };
+      const { awaitingUser: open, question, answered } = state;
+      const waits = setAsideWaits(state);
+      if (aside || reason === GOAL_INTAKE_WAIT) {
+        // An intake may start again before this task's question is answered.
+        if (open && !(open === GOAL_INTAKE_WAIT && reason === open))
+          waits.push({ awaitingUser: open, question, answered });
+      } else if (open === GOAL_INTAKE_WAIT) waits.pop(); // The task goes on, so its new wait replaces the one set aside.
+      clearWaits(state);
+      if (waits.length) state.setAside = waits;
       state.awaitingUser = reason;
-      delete state.question;
       note(state, 'await-user', reason);
       writeState(dir, id, state);
+      if (!waits.some((w) => w.awaitingUser === REMOTE_WAIT)) dropRemoteYes(dir, state);
       refreshTaskFile(join(dir, state.task), state);
       outState(state);
       break;
@@ -1861,11 +1932,21 @@ try {
     case 'resume': {
       refuseUnused(cmd, rest);
       const { dir, id, state } = requireState();
-      note(state, 'resume', state.awaitingUser ?? '');
-      delete state.awaitingUser;
-      delete state.question;
-      delete state.setAside;
+      const ended = state.awaitingUser;
+      note(state, 'resume', ended ?? '');
+      const waits = setAsideWaits(state);
+      // A goal intake never resumes itself: this is the answer to the wait it set aside.
+      if (ended === GOAL_INTAKE_WAIT) waits.pop();
+      const back = waits.pop();
+      clearWaits(state);
+      if (back) {
+        Object.assign(state, back);
+        if (waits.length) state.setAside = waits;
+        // The answer to the wait that is back still has to count as the user's choice (`lockFlags`, `approve-edit`).
+        note(state, 'await-user', back.awaitingUser);
+      }
       writeState(dir, id, state);
+      if (ended === REMOTE_WAIT) dropRemoteYes(dir, state);
       refreshTaskFile(join(dir, state.task), state);
       outState(state);
       break;
@@ -2197,9 +2278,11 @@ try {
     }
     case 'save':
     case 'saved': {
-      const [kind, ...more] = rest;
+      const [word, ...more] = rest;
       refuseUnused(cmd, more);
-      if (!SAVED_KINDS.includes(kind)) fail(`loopwright: usage: ${cmd} <${SAVED_KINDS.join('|')}>`);
+      const words = cmd === 'save' ? SAVE_WORDS : SAVED_KINDS;
+      if (!words.includes(word)) fail(`loopwright: usage: ${cmd} <${words.join('|')}>`);
+      const kind = SAVED_KINDS[words.indexOf(word)];
       const active = requireState();
       if (cmd === 'saved') {
         const saved = readSaved(active.dir, active.state.task, kind);
@@ -2207,17 +2290,22 @@ try {
           process.stdout.write(`no saved ${kind}\n`);
           break;
         }
+        if (kind === 'answers') {
+          process.stdout.write(`${answersText(saved)}\n`);
+          break;
+        }
         const body = kind === 'findings' ? findingsText(saved.results) : saved.text;
         process.stdout.write(`${savedTitle(kind, saved)}\n\n${body}\n`);
         break;
       }
       const text = readInput().replace(/\n+$/, '');
-      if (!text.trim()) fail(`loopwright: save ${kind} takes its text on stdin`);
+      if (!text.trim()) fail(`loopwright: save ${word} takes its text on stdin`);
       const length = [...text].length;
       if (kind === 'note' && length > NOTE_LIMIT)
         fail(`loopwright: save note: ${length} characters, over the limit of ${NOTE_LIMIT}`);
-      saveText(active, kind, kind === 'findings' ? parseVerdict(text) : text);
-      process.stdout.write(`saved ${kind}\n`);
+      if (kind === 'answers') saveAnswer(active, text);
+      else saveText(active, kind, kind === 'findings' ? parseVerdict(text) : text);
+      process.stdout.write(`saved ${word}\n`);
       break;
     }
     case 'effort': {

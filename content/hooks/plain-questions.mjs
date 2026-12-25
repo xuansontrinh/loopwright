@@ -62,7 +62,11 @@ try {
   if (found.length === 0 || blocks >= CAP) {
     if (blocks || state.awaitingUser) {
       delete state.questionBlocks;
-      if (state.awaitingUser) state.question = questions;
+      if (state.awaitingUser) {
+        state.question = questions;
+        // One wait can hold several questions, and a saved answer settles only the ones before this.
+        delete state.answered;
+      }
       writeState(dir, id, state);
     }
     allow();

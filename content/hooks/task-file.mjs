@@ -317,15 +317,17 @@ export const sliceEntries = (t) => [...sectionsText(t, ID_SECTIONS.S).matchAll(S
 export const sliceMarks = (entries) => new Map(entries.map((m) => [m[1], m[2]]));
 
 /**
- * Undefined when the user picked no minor finding. Else `closing` is the pass round after the answer, which reviewed
- * their fixes, if any.
+ * Undefined when the user picked no minor finding, or included siblings in the same answer: then the picks are ordinary
+ * work of the new plan. Else `closing` is the pass round after the answer, which reviewed their fixes, if any.
  */
 export function pickedMinors(t) {
   const log = sectionsText(t, ['Review log']).split('\n');
   const answer = log.findIndex((l) => l.startsWith(MINOR_ANSWER));
   // The picked findings are the answer's sub-lines.
   if (answer === -1 || !log[answer + 1]?.startsWith('  ')) return undefined;
-  const rounds = scopeRounds(log.slice(answer + 1), sliceEntries(t).length ? 'whole' : undefined);
+  const after = log.slice(answer + 1);
+  if (after.find((l) => l.startsWith('- '))?.startsWith(SCOPE_CHANGE)) return undefined;
+  const rounds = scopeRounds(after, sliceEntries(t).length ? 'whole' : undefined);
   return { closing: rounds.find((r) => r.text.startsWith('pass')) };
 }
 
