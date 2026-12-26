@@ -1,6 +1,6 @@
 import { writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { readJson } from '../helpers.js';
 import { contextTask } from './context-fixtures.js';
 import { contentCopy, expectNoTrouble, occurrences, startingContext, startPi, type PiSession } from './fake-pi.js';
@@ -69,4 +69,14 @@ it('edit looks no further than a file that stands where the typed path has a fol
 it("a helper's role stays out of the environment of the commands it runs", async () => {
   await startPi(buildTask(), { entry: 'tester' });
   expect(process.env['LOOPWRIGHT_ROLE']).toBeUndefined();
+});
+
+it('a reload that no longer finds loopwright takes back what it reported to bash commands', async () => {
+  vi.stubEnv('LOOPWRIGHT_PI', undefined);
+  const copy = contentCopy();
+  const pi = await startPi(buildTask(), { copies: [copy] });
+  expect(process.env['LOOPWRIGHT_PI']).toBeTruthy();
+  writeFileSync(join(copy, 'pi/index.js'), 'export default () => {};\n');
+  await pi.replaceSession('reload');
+  expect(process.env['LOOPWRIGHT_PI']).toBeUndefined();
 });

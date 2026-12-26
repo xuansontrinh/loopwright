@@ -14,7 +14,7 @@ When the user insists on something a loopwright rule refuses, at any point, foll
 
 1. Run every loopwright command from the worktree root: `cd -P "./$(git rev-parse --show-cdup)"`.
 2. `node "{{LW_HOME}}/hooks/lw.mjs" dir` → `<lw>`. `null` inside a git repo → no task has started here yet; `lw.mjs start` creates `.loopwright/` with the first task, so continue. Not a git repo → tell the user loopwright must run inside a git repo, stop.
-3. Hooks check: `grep -l "loopwright/hooks/" .claude/settings.json .codex/config.toml .junie/config.json ~/.claude/settings.json ~/.codex/config.toml ~/.junie/config.json 2>/dev/null`. No match → warn the user once: "loopwright hooks are not installed, so nothing stops the implementer from editing the locked tests, nothing keeps the agent from stopping with work unfinished (stop gate), and a shortened conversation loses track of the task (context restore); run `npx loopwright init` to install them." Continue unless the user objects. In Codex, hooks also need approval via `/hooks`.
+3. Hooks check: in a pi session, read `{{LW_HOME}}/prompts/pi-sessions.md` (the pi rules, for every step that depends on the tool) and do its check instead. Otherwise `grep -l "loopwright/hooks/" .claude/settings.json .codex/config.toml .junie/config.json ~/.claude/settings.json ~/.codex/config.toml ~/.junie/config.json 2>/dev/null`. No match → warn the user once: "loopwright hooks are not installed, so nothing stops the implementer from editing the locked tests, nothing keeps the agent from stopping with work unfinished (stop gate), and a shortened conversation loses track of the task (context restore); run `npx loopwright init` to install them." Continue unless the user objects. In Codex, hooks also need approval via `/hooks`.
 4. Junie: if a `loopwright-<role>` subagent fails because its configured model is not available to the user, spawn it again without `model` and `reasoningLevel` (Junie's default); this is not an error to report.
 
 ## Resume
@@ -43,12 +43,12 @@ First step, before any question or message: if `node "{{LW_HOME}}/hooks/lw.mjs" 
   ```
   It prints `{worktree, branch, base, stub, installMissing}`. Planning happens in the new session, from the stub, not here.
 - `installMissing` true → the new worktree lacks the repo-mode install: say so and print `npx loopwright update` (run in that folder) before the start command.
-- Start command, by tool: Claude `cd <path> && claude "/loopwright-flow"`; Codex `cd <path> && codex '$loopwright-flow'`; Junie `cd <path>`, then start Junie and run `/loopwright-flow`. This session does not change directory; the user starts the new session.
+- Start command, by tool: Claude `cd <path> && claude "/loopwright-flow"`; Codex `cd <path> && codex '$loopwright-flow'`; Junie `cd <path>`, then start Junie and run `/loopwright-flow`; pi: see the pi rules. This session does not change directory; the user starts the new session.
 - A question of this worktree's task was open before the intake → once the start command is printed, ask it again with the options `lw.mjs context main` prints (a running Codex review has no question, and a question with a saved answer is not asked again).
 
 ## Run
 
-Follow each stage skill in turn (Claude Code `/loopwright-<stage>`, Codex `$loopwright-<stage>`):
+Follow each stage skill in turn (Claude Code `/loopwright-<stage>`, Codex `$loopwright-<stage>`, pi `/skill:loopwright-<stage>`):
 - small feature: `loopwright-plan` → `loopwright-build` → `loopwright-review` → `loopwright-done`
 - standard (and any fix): `loopwright-plan` → `loopwright-test` → `loopwright-build` → `loopwright-review` → `loopwright-done`
 - large: `loopwright-plan` → for each slice in order: `loopwright-test` → `loopwright-build` → `loopwright-review` → then one whole-branch `loopwright-review` → `loopwright-done`
@@ -68,7 +68,7 @@ When a stage says to spawn the `loopwright-<role>` subagent, spawn the subagent 
 
 The next stage needs nothing from the conversation, because the task file and the state tool hold it. So this offer is made when every stage of a task ends: Plan, Test, Build and each Review (a failed one before its fix round, a slice's and the whole-branch one). The stage skills point here. The plan confirmation is this offer for Plan; a reopened large task, which gets none there, gets it here after the confirmation.
 
-On a small or standard task, do not stop: move the task on (step 3), say in one line that it is safe to switch to a fresh session now (`/clear`, then `/loopwright-flow`), and go on.
+On a small or standard task, do not stop: move the task on (step 3), say in one line that it is safe to switch to a fresh session now (`/clear`, then `/loopwright-flow`; in pi as the pi rules say), and go on.
 
 On a large task, after every stage, stop and ask whether to continue here or in a fresh session:
 1. Write up to five lines of things learned so far that Done may propose for `AGENTS.md`: `node "{{LW_HOME}}/hooks/lw.mjs" section "Notes for Done" --append`, the lines on stdin through a quoted heredoc. Add any decision made in this conversation that the task file does not hold, with `node "{{LW_HOME}}/hooks/lw.mjs" add decision`, written and labeled as `{{LW_HOME}}/prompts/decision-labels.md` says. One missing from the Decisions part of `context main` can be listed under its `Left out` part, as replaced or for another slice: `show <id>…` prints it, and it is never added again.
@@ -76,7 +76,7 @@ On a large task, after every stage, stop and ask whether to continue here or in 
 3. Move the task to the stage that comes next: `node "{{LW_HOME}}/hooks/lw.mjs" stage <test|build|review|done>`. After Plan, Build for a small feature and Test for every other task; Build after Test (Review, when Review sent the tests there after a pull), Review after Build, Build after a failed Review; after a passing one, as "After a pass" in `loopwright-review` says. If it prints `"header": false`, run `set stage <stage>`.
 4. Run `node "{{LW_HOME}}/hooks/lw.mjs" await-user "fresh session offer"` and ask one question, continue here or in a fresh session, with the reason in one sentence, stated as a tradeoff: later turns re-read the whole conversation, so a fresh session saves tokens when much of the task remains, but it rewrites the cache, which can cost more than it saves when little remains; nothing is lost either way.
    - Continue here → run `node "{{LW_HOME}}/hooks/lw.mjs" resume` and go on. This answer is not saved: step 3 already moved the task on, so a new session that finds the offer without an answer skips it and goes on with the next stage.
-   - Fresh session → run `node "{{LW_HOME}}/hooks/lw.mjs" resume && node "{{LW_HOME}}/hooks/lw.mjs" await-user "switching to a fresh session"` as one call, so the stop gate lets the turn end; the next stage call clears that wait. Tell the user what to type, by tool: Claude Code "`/clear`, then `/loopwright-flow`" (`/compact` also works and keeps a summary). On Claude Code also say, in plain words following the rules file, that the remaining stages cost less on a cheaper model: instead of `/clear`, leave this session and run `claude --model sonnet "/loopwright-flow"` in the same folder; subagents keep their configured models, and a role whose model is `inherit` follows the session model, so it would run on the cheaper model too; Codex and Junie: start a new session and run the flow. End the turn. If the user's next message arrives in the same session, run `resume` and continue with the next stage.
+   - Fresh session → run `node "{{LW_HOME}}/hooks/lw.mjs" resume && node "{{LW_HOME}}/hooks/lw.mjs" await-user "switching to a fresh session"` as one call, so the stop gate lets the turn end; the next stage call clears that wait. Tell the user what to type, by tool: Claude Code "`/clear`, then `/loopwright-flow`" (`/compact` also works and keeps a summary). On Claude Code also say, in plain words following the rules file, that the remaining stages cost less on a cheaper model: instead of `/clear`, leave this session and run `claude --model sonnet "/loopwright-flow"` in the same folder; subagents keep their configured models, and a role whose model is `inherit` follows the session model, so it would run on the cheaper model too; Codex and Junie: start a new session and run the flow; pi: see the pi rules. End the turn. If the user's next message arrives in the same session, run `resume` and continue with the next stage.
 
 ## Gates: stop and wait for the user
 
@@ -86,6 +86,7 @@ On a large task, after every stage, stop and ask whether to continue here or in 
 - the new-branch question, when a commit is refused on a blocked branch (create a working branch and commit there, commit on the blocked branch anyway after one warning, or skip the commit);
 - the commit-failed question, at a slice or at Done, when a commit fails (retry, skip, or commit it yourself);
 - the question before a push, a PR or any other operation on the remote that the user asked for, at any point and also after a task is closed: do it only after a yes (`{{LW_HOME}}/prompts/remote-operations.md`);
+- in a pi session, before the first helper: whether to go on when helpers would be unprotected, and the stop when no tool starts them;
 - tester `Uncovered`/`Needs` items and implementer `Deviations`;
 - a blocked check that cannot run on the host either, in Test, Build or Review (make it runnable, or go on without it);
 - a tester, implementer or reviewer that could not load its starting context: the user sees the reason and deals with the cause before it is started again;

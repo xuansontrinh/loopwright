@@ -35,8 +35,20 @@ export default function protect(pi, role) {
     const claim = { taken: false };
     pi.events.emit(CLAIM, claim);
     active = !claim.taken;
-    if (active) pi.events.on(CLAIM, (other) => void (other.taken = true));
+    if (!active) return;
+    pi.events.on(CLAIM, (other) => void (other.taken = true));
+
+    // The skills read the answer in bash, which inherits pi's environment. An extension that starts helpers answers at once:
+    // https://github.com/xuansontrinh/pi-extensions/blob/main/subagents/README.md (Require Pi extensions)
+    process.env.LOOPWRIGHT_PI = 'helpers-unconfirmed';
+    const respond = ({ agentExtensions }) => {
+      if (agentExtensions === true) process.env.LOOPWRIGHT_PI = 'helpers-protected';
+    };
+    pi.events.emit('subagents:capabilities', { respond });
   });
+
+  // A reload may no longer find loopwright, while pi's environment stays.
+  pi.on('session_shutdown', () => void delete process.env.LOOPWRIGHT_PI);
 
   /** Answers `event` with `answer`. A failure becomes a warning: pi would block an edit whose handler throws. */
   function connect(event, protection, answer) {

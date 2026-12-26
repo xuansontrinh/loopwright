@@ -194,6 +194,7 @@ Start a new session this way rather than typing `/model` inside the old one: `/m
 - The keep-or-stub question: when an answer, or something Plan proposes itself, goes beyond the goal, you choose whether to keep it in this task or save it as a stub to plan later.
 - Tester `Uncovered` or `Needs` items, and implementer `Deviations` (accept, have it fixed, or go back to Plan or Test; an accepted one and a go-back are recorded as decisions before the task goes on).
 - A blocked check that cannot run on the host either, in Test, Build or Review: make it runnable, or decide how to go on without it.
+- In a pi session, before the first helper agent: when nothing confirms that the helpers load loopwright's protections, you choose whether to go on with unprotected helpers. When the session has no tool that starts helpers, it stops and says how to install one.
 - A tester, implementer or reviewer that could not load its starting context: you see the reason and deal with the cause before it is started again.
 - A missing task file: a new session, or one after compaction, asks you to restore it instead of going on with the task.
 - Each undecided review finding, each blocking finding loopwright doubts is real (fix or dismiss), and the fix-round cap being reached (raise it, fix by hand, accept the findings left, or go back to Plan).

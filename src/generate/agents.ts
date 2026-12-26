@@ -1,3 +1,4 @@
+import { isPiModelName } from '../../content/hooks/lib.mjs';
 import { renderTemplate } from '../core/content.js';
 
 export interface AgentSource {
@@ -103,7 +104,7 @@ export function renderPiAgent(src: AgentSource, model: string, effort?: string, 
   const lines = ['---', `name: ${src.name}`, `description: ${src.description}`];
   const tools = (src.tools ?? '').split(',').flatMap((t) => PI_TOOLS[t.trim()] ?? []);
   if (tools.length) lines.push(`tools: ${[...new Set(tools)].join(', ')}`);
-  if (/[\d/]/.test(model)) lines.push(`model: ${model}`);
+  if (isPiModelName(model)) lines.push(`model: ${model}`);
   if (effort) lines.push(`thinkingLevel: ${effort}`);
   if (guarded) lines.push('extensions:', `  - ../extensions/loopwright/${src.role}.js`);
   lines.push('---', '', src.body, '');
