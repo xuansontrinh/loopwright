@@ -69,7 +69,7 @@ Each task's goal, decisions, criteria and review log live in `.loopwright/tasks/
 
 ### Commands
 
-Run a single stage, or the whole loop with `flow`. In Codex, use `$` instead of `/`.
+Run a single stage, or the whole loop with `flow`. In Codex, use `$` instead of `/`; in pi, write `/skill:loopwright-flow`, and the other skills the same way.
 
 | Command | Does |
 |---|---|
@@ -85,21 +85,26 @@ Run a single stage, or the whole loop with `flow`. In Codex, use `$` instead of 
 
 ## Support
 
-| Feature | Claude Code | Codex | Junie CLI |
-|---|---|---|---|
-| Skills install | Supported, tested | WIP: installed, not tested end-to-end | WIP: reads `.agents/skills` |
-| Subagents (scout, tester, implementer, reviewer) | Supported, tested | WIP: installed, not tested end-to-end | WIP: `.junie/agents` |
-| Hook enforcement (locked-test guard, stop gate, context restore, plus compaction instructions and the question check on Claude Code only) | Supported, tested | WIP: installed, not tested end-to-end | Experimental (`--experimental junie-hooks`, Early Access) |
-| Plain-words rules for messages to you | Supported | WIP: installed, not tested end-to-end | WIP: reads `.agents/skills` |
-| Structured questions | `AskUserQuestion` | Plain-text fallback (numbered options) | Plain-text fallback |
-| Codex as the reviewer instead of the Claude reviewer (falls back to Claude; see `crossAgentReview`) | Supported; untested on Windows, where a failure falls back to the Claude reviewer | Not applicable | Not supported |
-| Cross-agent review (as the reviewer) | Supported, tested | WIP: untested | Not supported |
-| Global install | Supported, tested | WIP: installed, not tested end-to-end | WIP: `~/.junie/agents` |
+| Feature | Claude Code | Codex | Junie CLI | pi |
+|---|---|---|---|---|
+| Skills install | Supported, tested | WIP: installed, not tested end-to-end | WIP: reads `.agents/skills` | WIP: reads `.agents/skills` |
+| Subagents (scout, tester, implementer, reviewer) | Supported, tested | WIP: installed, not tested end-to-end | WIP: `.junie/agents` | WIP: `.pi/agents`; needs an extension that starts them |
+| Hook enforcement (locked-test guard, stop gate, context restore, plus compaction instructions and the question check on Claude Code only) | Supported, tested | WIP: installed, not tested end-to-end | Experimental (`--experimental junie-hooks`, Early Access) | WIP: as a pi extension, `.pi/extensions/loopwright` |
+| Plain-words rules for messages to you | Supported | WIP: installed, not tested end-to-end | WIP: reads `.agents/skills` | WIP: reads `.agents/skills` |
+| Structured questions | `AskUserQuestion` | Plain-text fallback (numbered options) | Plain-text fallback | Plain-text fallback (numbered options) |
+| Codex as the reviewer instead of the Claude reviewer (falls back to Claude; see `crossAgentReview`) | Supported; untested on Windows, where a failure falls back to the Claude reviewer | Not applicable | Not supported | Not supported |
+| Cross-agent review (an extra review through `claude -p`; see `crossAgentReview`) | Supported, tested | WIP: untested | WIP: untested | WIP: untested |
+| Global install | Supported, tested | WIP: installed, not tested end-to-end | WIP: `~/.junie/agents` | WIP: `~/.pi/agent` |
 
-Codex and Junie CLI support is work in progress.
+Codex, Junie CLI and pi support is work in progress.
 
 - **Codex**: behavior was derived from Codex source and CLI help; no real Codex session has been run against loopwright yet. Expect rough edges.
 - **Junie CLI**: its hooks are Early Access. Subagents are installed with per-role models from `models.junie` (default: scout `opus`, tester and implementer `sonnet`, reviewer `gpt`, so the review comes from a different vendor than the code). If your Junie plan cannot use a model, the stage skills retry the subagent without a model (Junie's default).
+- **pi** (1.11.0 or later): the protections were checked in the real pi with a scripted model; no real model has run the workflow yet.
+  - Start it with `/skill:loopwright-flow add rate limiting to the login endpoint`.
+  - pi starts the helper agents through an extension, such as [`subagents`](https://github.com/xuansontrinh/pi-extensions). Without one, the workflow stops before the first helper.
+  - After a repo install, start pi in the repo's top folder and trust the project; otherwise [nothing is enforced](docs/enforcement.md#pi-protections-wip).
+  - The helpers run on GPT models by default. [Configuration](docs/configuration.md#helper-models-in-pi-wip) has a setup with Claude helpers to copy.
 
 ## Learn more
 
@@ -107,7 +112,7 @@ Codex and Junie CLI support is work in progress.
 - [Configuration](docs/configuration.md): models, fix rounds, cross-agent review, effort profiles (`lean`, `balanced`, `thorough`, `deep`; set with `--profile`), experimental features.
 - [Workflow in detail](docs/workflow.md): the full flow with charts: slices, the Plan and Review stages, and where it waits for you.
 - [Enforcement and its limits](docs/enforcement.md): what the hooks block, and what they cannot.
-- [Start a role from another tool](docs/headless-launch.md): the permission rules for running one role headless with `claude -p --agent`, launches on Codex (WIP), and how to see denied calls.
+- [Start a role from another tool](docs/headless-launch.md): the permission rules for running one role headless with `claude -p --agent`, launches on Codex and pi (WIP), and how to see denied calls.
 - [Dogfood checklist](docs/dogfood-checklist.md): a manual end-to-end test run.
 
 ## Contributing

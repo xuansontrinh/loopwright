@@ -84,6 +84,12 @@ export class InstallWriter {
     return { removed, kept };
   }
 
+  /** Whether an earlier run installed `abs` and it is still there. */
+  isInstalled(abs: string): boolean {
+    const key = this.opts.toKey(abs);
+    return existsSync(abs) && (this.opts.manifest?.files.some((f) => f.path === key) ?? false);
+  }
+
   /** Record a wired config file (absolute path); stored under the same key scheme as files. */
   recordConfig(entry: ConfigEntry): void {
     this.addConfig({ file: this.opts.toKey(entry.file), kind: entry.kind });

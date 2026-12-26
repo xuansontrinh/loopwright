@@ -149,6 +149,29 @@ export function pickCodexModel(listed, configured) {
   return listed.filter((m) => m.visibility !== 'hide' && m.slug.split('-').includes(family)).sort(newerFirst)[0];
 }
 
+/** Whether `models.pi` names one model, used as written, and not a family or `inherit`. */
+export const isPiModelName = (configured) => /[\d/]/.test(configured);
+
+/**
+ * The newest model of `family` that pi lists (`listed`, from `listPiModels`), of `provider` when several offer it. Only
+ * a name of the family and a version counts (gpt-6.3-astra, claude-opus-5-6), never a variant (gpt-6.3-astra-healthcare,
+ * claude-opus-4-5-20251101). Undefined when nothing matches.
+ */
+export function pickPiModel(listed, family, provider) {
+  return listed
+    .map((model) => {
+      const parts = model.id.split('/').at(-1).split('-');
+      const isVersion = (part) => /^\d{1,2}(\.\d+)*$/.test(part);
+      return {
+        ...model,
+        words: parts.filter((part) => !isVersion(part)),
+        slug: parts.filter(isVersion).join('.'),
+      };
+    })
+    .filter(({ words }) => words.length <= 2 && words.at(-1) === family)
+    .sort((a, b) => newerFirst(a, b) || (b.provider === provider) - (a.provider === provider))[0];
+}
+
 // Only git's own line ending is cut: whitespace at either end may belong to a path.
 export function git(cwd, args, env) {
   const options = { cwd, stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8', env: { ...process.env, ...env } };
@@ -731,39 +754,37 @@ export function repoRelative(cwd, p, platform = process.platform) {
   return platform === 'win32' ? rel.toLowerCase() : rel;
 }
 
-/** The codex file on PATH (with PATHEXT's extensions on Windows), or null. */
-function findCodex() {
+/** The file of the command `name` on PATH (with PATHEXT's extensions on Windows), or null. */
+function findCli(name) {
   const exts = process.platform === 'win32' ? (process.env.PATHEXT ?? '.EXE;.CMD').split(';') : [''];
   for (const dir of (process.env.PATH ?? '').split(delimiter))
-    for (const ext of exts) if (existsSync(join(dir, `codex${ext}`))) return join(dir, `codex${ext}`);
+    for (const ext of exts) if (existsSync(join(dir, `${name}${ext}`))) return join(dir, `${name}${ext}`);
   return null;
 }
 
 /**
- * [command, args, options] that start codex; throws with code ENOENT when it is not installed. An npm install exposes it
- * on Windows as codex.cmd, which Node starts only through a shell:
+ * [command, args, options] that start `name` (codex or pi); throws with code ENOENT when it is not installed. An npm
+ * install exposes it on Windows as a .cmd file, which Node starts only through a shell:
  * https://nodejs.org/api/child_process.html#spawning-bat-and-cmd-files-on-windows
  * cmd.exe expands %name% even inside double quotes, so such an argument is refused there instead of quoted.
  */
-export function codexCommand(args) {
-  if (process.platform !== 'win32') return ['codex', args, {}];
-  const file = findCodex();
-  if (!file) throw Object.assign(new Error('codex not found on PATH'), { code: 'ENOENT' });
+export function cliCommand(name, args) {
+  if (process.platform !== 'win32') return [name, args, {}];
+  const file = findCli(name);
+  if (!file) throw Object.assign(new Error(`${name} not found on PATH`), { code: 'ENOENT' });
   if (!/\.(cmd|bat)$/i.test(file)) return [file, args, {}];
   const percent = args.find((a) => a.includes('%'));
-  if (percent) throw new Error(`an argument for codex.cmd holds %, which cmd.exe would expand: ${percent}`);
+  if (percent) throw new Error(`an argument for ${name}.cmd holds %, which cmd.exe would expand: ${percent}`);
   return [`"${file}" ${args.map((a) => `"${a.replaceAll('"', '\\"')}"`).join(' ')}`, [], { shell: true }];
 }
 
 /** The entries with a string slug that `codex debug models` lists, as `{ models }`, or `{ why }` it failed. */
 export function listCodexModels(cwd) {
-  const r = codexSync(cwd, ['debug', 'models']);
-  if (r.error?.code === 'ENOENT') return { why: 'codex not found on PATH' };
-  if (r.error) return { why: `codex debug models failed: ${r.error.message}` };
-  if (r.status !== 0) return { why: `codex debug models failed (exit ${r.status ?? r.signal})` };
+  const { stdout, why } = cliOutput(cwd, 'codex', ['debug', 'models']);
+  if (why) return { why };
   let models;
   try {
-    models = JSON.parse(r.stdout ?? '').models;
+    models = JSON.parse(stdout ?? '').models;
   } catch {
     models = undefined;
   }
@@ -771,10 +792,32 @@ export function listCodexModels(cwd) {
   return { models: models.filter((m) => typeof m?.slug === 'string') };
 }
 
-/** A short codex call (`doctor`, `debug models`); `debug models` prints over 1 MB, past Node's default maxBuffer. */
-export function codexSync(cwd, args) {
+/** The models `pi --list-models` lists, as `{ models }` with the `provider` and `id` of each, or `{ why }` it failed. */
+export function listPiModels(cwd) {
+  const { stdout, why } = cliOutput(cwd, 'pi', ['--list-models']);
+  if (why) return { why };
+  // A table of text columns, or a sentence when there are no models:
+  // https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/cli.md (--list-models)
+  const [header, ...models] = [...stdout.matchAll(/^(\S+) +(\S+)/gm)].map(([, provider, id]) => ({ provider, id }));
+  if (header?.provider !== 'provider' || header.id !== 'model')
+    return { why: 'pi --list-models did not print a model list' };
+  return { models };
+}
+
+/** What a short call of `name` prints, as `{ stdout }`, or `{ why }` it failed. */
+function cliOutput(cwd, name, args) {
+  const r = cliSync(cwd, name, args);
+  const call = [name, ...args].join(' ');
+  if (r.error?.code === 'ENOENT') return { why: `${name} not found on PATH` };
+  if (r.error) return { why: `${call} failed: ${r.error.message}` };
+  if (r.status !== 0) return { why: `${call} failed (exit ${r.status ?? r.signal})` };
+  return { stdout: r.stdout };
+}
+
+/** A short call of codex or pi; `codex debug models` prints over 1 MB, past Node's default maxBuffer. */
+export function cliSync(cwd, name, args) {
   try {
-    const [command, argv, shell] = codexCommand(args);
+    const [command, argv, shell] = cliCommand(name, args);
     return spawnSync(command, argv, { ...shell, cwd, encoding: 'utf8', timeout: 30_000, maxBuffer: MAX_BUFFER });
   } catch (error) {
     return { error };

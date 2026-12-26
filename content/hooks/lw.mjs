@@ -38,10 +38,13 @@ import {
   mainLoopwrightPath,
   mainWorktreeRoot,
   openWait,
-  codexCommand,
-  codexSync,
+  cliCommand,
+  cliSync,
   listCodexModels,
+  listPiModels,
+  isPiModelName,
   pickCodexModel,
+  pickPiModel,
   readSaved,
   readState,
   realpathLoose,
@@ -237,7 +240,7 @@ const IS_WINDOWS = process.platform === 'win32';
 
 /** Why Codex cannot be the reviewer right now, or null when `codex doctor` shows credentials and the provider fine. */
 function codexNotReady() {
-  const r = codexSync(cwd, ['doctor', '--json']);
+  const r = cliSync(cwd, 'codex', ['doctor', '--json']);
   if (r.error?.code === 'ENOENT') return 'codex not found on PATH';
   if (r.error?.code === 'ETIMEDOUT') return 'codex doctor timed out after 30 seconds';
   if (r.error) return `codex doctor failed: ${r.error.message}`;
@@ -276,6 +279,18 @@ function codexSettings(configured, profileEffort) {
   const effort =
     !levels.length || levels.includes(at) ? wanted : CODEX_EFFORTS[levels.findLast((i) => i < at) ?? levels[0]];
   return { model: chosen.slug, effort };
+}
+
+/** The model a helper starts with in a pi session, or `why` it takes the main session's model. */
+function piHelperModel(role) {
+  const configured = configOrDefault('model').models?.pi?.[role] ?? defaultConfig().models.pi[role];
+  if (configured === 'inherit') return { why: `models.pi.${role} is inherit` };
+  if (isPiModelName(configured)) return { model: configured };
+  const { models, why } = listPiModels(cwd);
+  if (why) return { why };
+  // https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/environment-variables.md (Shell Tool Session Environment)
+  const newest = pickPiModel(models, configured, process.env.PI_PROVIDER);
+  return newest ? { model: `${newest.provider}/${newest.id}` } : { why: `pi lists no ${configured} model` };
 }
 
 /** Which CLI writes the review: Codex when `crossAgentReview` is codex and it is ready, else Claude with the reason. */
@@ -440,7 +455,7 @@ async function codexReview(prompt, active) {
       join(top, '.codex/config.toml'),
     ]);
     const before = reviewWatch(top, active, verdictFile);
-    const [command, argv, shell] = codexCommand([
+    const [command, argv, shell] = cliCommand('codex', [
       'exec',
       '--sandbox',
       'workspace-write',
@@ -2314,6 +2329,17 @@ try {
       process.stdout.write(effortFor(rest[0], fail, profile) + '\n');
       break;
     }
+    case 'model': {
+      const tool = flag(rest, '--tool');
+      const [role, ...more] = rest;
+      refuseUnused(cmd, [...more, ...(tool === undefined || tool === 'pi' ? [] : ['--tool', tool])]);
+      const roles = Object.keys(PROFILES.balanced);
+      if (!tool || !roles.includes(role)) fail(`loopwright: usage: model <${roles.join('|')}> --tool pi`);
+      const { model, why } = piHelperModel(role);
+      if (model) process.stdout.write(`${model}\n`);
+      else warn(`loopwright: no model for the ${role}, so it uses the main session's model: ${why}`);
+      break;
+    }
     case 'park': {
       // Captures work found mid-task as a proposed stub. Reads state only to find the active task; never writes it.
       const usage = 'loopwright: usage: park "<title>" [--blocks] [--kind feature|fix]';
@@ -2449,7 +2475,7 @@ try {
     }
     default: {
       const usage =
-        'loopwright: usage: lw.mjs <dir|start|set|add|mark|edit|section|stage|reopen|lock|unlock|approve-edit|check-locks|accept-locks|keep-base|fingerprint|codex-review|save|saved|context|show|log|commit|branch|verdict|review-diff|await-user|resume|park|explore|status|config|brief|tasks|adopt|worktree|carry|effort|done>';
+        'loopwright: usage: lw.mjs <dir|start|set|add|mark|edit|section|stage|reopen|lock|unlock|approve-edit|check-locks|accept-locks|keep-base|fingerprint|codex-review|save|saved|context|show|log|commit|branch|verdict|review-diff|await-user|resume|park|explore|status|config|brief|tasks|adopt|worktree|carry|effort|model|done>';
       if (cmd === '--help' || cmd === '-h') {
         refuseUnused(cmd, rest);
         process.stdout.write(usage + '\n');

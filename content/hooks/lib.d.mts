@@ -7,6 +7,8 @@ export function listCodexModels(
   cwd: string,
 ): { models: CodexModel[]; why?: undefined } | { why: string; models?: undefined };
 
+export function isPiModelName(configured: string): boolean;
+
 export function gitTopLevel(cwd: string): string;
 
 export function mainWorktreeRoot(cwd: string): string;

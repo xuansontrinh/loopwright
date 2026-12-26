@@ -1,6 +1,6 @@
 # Enforcement and its limits
 
-Five hooks (plain Node scripts, no dependencies) are wired by default on Claude Code, three elsewhere:
+Five hooks (plain Node scripts, no dependencies) are wired by default on Claude Code, three elsewhere (in pi as [an extension](#pi-protections-wip)):
 
 - **Locked-test guard** (PreToolUse): during Build, blocks edit tools on locked test files, except one whose [edit you approved](#going-back-after-build-began).
 - **Stop gate** (Stop): in Build or Review, blocks finishing unless a passing verdict matches the current working-tree fingerprint, a hash of the changed files' contents that also covers files inside submodules and nested git repos. It blocks at most 3 times per stage, then lets the stop through with a warning, so it cannot deadlock a session. It stands down while the agent is waiting for your decision. On Claude Code it also stands down in a session started with `--agent` as one of loopwright's four agents: `loopwright-implementer`, `loopwright-tester`, `loopwright-reviewer` or `loopwright-scout`. Such a session is usually a headless run that another session started in the same folder (see [Start a role from another tool](headless-launch.md)). None of these agents records the passing verdict, so the run returns its report without spending the main session's 3 blocks. A session started as any other agent is still gated. On every tool it also stands down in a session whose environment sets `LOOPWRIGHT_ROLE` to `scout`, `tester`, `implementer` or `reviewer`, as a launch that cannot use `--agent` does (see [Codex launches (WIP)](headless-launch.md#codex-launches-wip)). The locked-test guard applies in all of them.
@@ -12,11 +12,11 @@ Each verdict also records the reviewed code as a git object in the repo's object
 
 ## Plain words in messages to you
 
-Every skill tells the agent to read one shared rules file, `prompts/user-messages.md` in the installed loopwright directory, once per conversation and before its first message to you. After compaction, context restore and the compaction instructions point the agent back to it. This part works on Claude Code, Codex and Junie.
+Every skill tells the agent to read one shared rules file, `prompts/user-messages.md` in the installed loopwright directory, once per conversation and before its first message to you. After compaction, context restore and the compaction instructions point the agent back to it. This part works on Claude Code, Codex, Junie and pi.
 
 On Claude Code only, the question check adds a hook on `AskUserQuestion`. While a task is active it reads each question, header, and option label and description. It sends the question back to the agent, before you see it, when the text holds a task id that the active task file defines, such as `AC3`, `D2`, `A1`, `S2`, `R1` or `U1`, with no plain description before it; `S3` in a question about Amazon S3 passes unless the task has a slice S3. Glossary terms such as stop gate or fix round always pass.
 
-Text in brackets, parentheses or backticks is not checked, so the label may follow the plain description. The denial quotes the text and names the rules file, and the agent asks again. Claude Code labels every blocked hook call "hook error"; the question check, the locked-test guard and the stop gate block with Claude Code's JSON answer, so that line no longer carries the hook's command path. Codex and Junie show the reason from stderr as before. After 2 denials in a row the next attempt goes through, so a question is never stuck. The check allows silently when no task is active, under `LOOPWRIGHT_HOOKS=off`, on unreadable input, and for any other tool.
+Text in brackets, parentheses or backticks is not checked, so the label may follow the plain description. The denial quotes the text and names the rules file, and the agent asks again. Claude Code labels every blocked hook call "hook error"; the question check, the locked-test guard and the stop gate block with Claude Code's JSON answer, so that line no longer carries the hook's command path. Codex and Junie show the reason from stderr as before, and pi gives it to the agent as the answer to the blocked call. After 2 denials in a row the next attempt goes through, so a question is never stuck. The check allows silently when no task is active, under `LOOPWRIGHT_HOOKS=off`, on unreadable input, and for any other tool.
 
 Limits:
 
@@ -62,7 +62,7 @@ Goal, Bug report, Root cause, Evidence and Notes for Done hold free text, saved 
 
 `lw.mjs park` writes its follow-up line through the same writer, so it follows the same layout rule. While a task is active, it refuses a title that starts with a typed label, before it writes the stub, because the title becomes the follow-up's text.
 
-The other `lw.mjs` commands refuse input they would ignore in the same way, with a message naming it, exit 1 and nothing written: a word after the ones a command takes (`stage`, `branch`, `verdict`, `brief`, `effort`, `adopt`, `keep-base`, `codex-review`, `commit`, `approve-edit`), any argument to a command that takes none (`dir`, `resume`, `done`, `config`, `fingerprint`, `check-locks`, `tasks`, `carry`), anything but `--history` after `status`, an unknown `--flag` in `accept-locks`. `park` and `worktree` take the title, and `await-user` (next to its `--aside`) and `reopen` the reason, as one quoted word and refuse a second word; `worktree --stub` refuses `--kind`; `review-diff` refuses a `--` word other than `--stat` and `--base`; `brief` refuses `--tool` unless the role is `reviewer` and the value `claude`. The installer refuses extra words after its command, and `uninstall` refuses `--profile`, `--experimental`, `--no-hook` and `--no-symlink`. `commit --check`, `commit --prepare`, `park` and `worktree --stub` never read stdin, so an open stdin does not hold them.
+The other `lw.mjs` commands refuse input they would ignore in the same way, with a message naming it, exit 1 and nothing written: a word after the ones a command takes (`stage`, `branch`, `verdict`, `brief`, `effort`, `model`, `adopt`, `keep-base`, `codex-review`, `commit`, `approve-edit`), any argument to a command that takes none (`dir`, `resume`, `done`, `config`, `fingerprint`, `check-locks`, `tasks`, `carry`), anything but `--history` after `status`, an unknown `--flag` in `accept-locks`. `park` and `worktree` take the title, and `await-user` (next to its `--aside`) and `reopen` the reason, as one quoted word and refuse a second word; `worktree --stub` refuses `--kind`; `review-diff` refuses a `--` word other than `--stat` and `--base`; `brief` refuses `--tool` unless the role is `reviewer` and the value `claude`; `model` takes only `--tool pi`. The installer refuses extra words after its command, and `uninstall` refuses `--profile`, `--experimental`, `--no-hook` and `--no-symlink`. `commit --check`, `commit --prepare`, `park` and `worktree --stub` never read stdin, so an open stdin does not hold them.
 
 ## Task folder
 
@@ -158,3 +158,27 @@ Limits, stated plainly:
 ## Codex trust step (WIP)
 
 Codex requires you to trust the project and approve hooks. After `init`, open Codex in the repo and approve the loopwright hooks via `/hooks`. Until approved, hooks do not run. When `update` changes a hook command in a repo-mode install, you will probably have to approve the hooks again. This path is untested end-to-end.
+
+## pi protections (WIP)
+
+In pi, loopwright's protections are an extension that runs the same hook scripts: the locked-test guard on pi's `edit` and `write` tools, the stop gate, and context restore after a compaction. pi has neither the compaction instructions nor the question check.
+
+**Main session.** Where the protections load depends on the install:
+
+- Repo install: only when pi starts in the repo's top folder and you trust the project (`/trust`, or yes to pi's question at the start).
+- Global install: in every folder, with no trust needed.
+- Both: one copy is active, so nothing acts twice.
+
+If only a repo install is there and the protections do not load, what you see depends on the cause:
+
+- pi started in a subfolder of a trusted project: the skills load, so the workflow warns you once and names the possible causes. Start pi again in the top folder.
+- pi does not trust the project: it loads neither loopwright's skills nor its protections, so the workflow does not start and nothing can warn you. `/skill:loopwright-flow` reaches the model as plain text. You notice it when the agent starts on your goal without restating it and asking for the effort profile. Stop it, trust the project with `/trust` and start pi again.
+
+**Helper agents.** The agent files of the tester, implementer and reviewer name the protection under `extensions`, so the extension that starts helpers has to support that field. The `subagents` extension from [pi-extensions](https://github.com/xuansontrinh/pi-extensions) does. When nothing confirms it, you are asked before the first helper whether to go on with unprotected helpers. The scout has no edit tools and no protection. It has no web tools in pi either.
+
+After a repo install, `subagents` asks you to approve the helper agents unless pi has saved your trust in the project; without a terminal to ask in, it refuses them. Save it with `/trust`. loopwright does not bypass this approval. Helper agents of a global install need none.
+
+**Limits.** The [limits above](#going-back-after-build-began) apply in pi too. Also:
+
+- A protection that crashes lets the call through with a warning, although pi's own default is to block it.
+- The stop gate does not act on a run in pi that ends with an error or that you abort; that uses none of its 3 blocks.

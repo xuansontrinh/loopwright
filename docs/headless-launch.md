@@ -1,6 +1,6 @@
 # Start a loopwright role from another tool
 
-Another tool or script can start one loopwright role (`loopwright-scout`, `loopwright-tester`, `loopwright-implementer` or `loopwright-reviewer`) as a headless Claude Code session with `claude -p --agent`. A headless session cannot ask you to approve a command, so it denies every call that no rule allows. A role that is started without its rules cannot run the formatter, lock its tests or record a work item. The launches below were run for real on Claude Code 2.1.353; [Codex launches (WIP)](#codex-launches-wip) are at the end.
+Another tool or script can start one loopwright role (`loopwright-scout`, `loopwright-tester`, `loopwright-implementer` or `loopwright-reviewer`) as a headless Claude Code session with `claude -p --agent`. A headless session cannot ask you to approve a command, so it denies every call that no rule allows. A role that is started without its rules cannot run the formatter, lock its tests or record a work item. The launches below were run for real on Claude Code 2.1.353; [Codex launches (WIP)](#codex-launches-wip) and [pi launches (WIP)](#pi-launches-wip) are at the end.
 
 This page shows the rules each role needs, how to check them before a real launch, and how to see what was denied. The roles themselves are described in [Workflow in detail](workflow.md); what stops a role from editing locked tests is described in [Enforcement and its limits](enforcement.md).
 
@@ -302,4 +302,109 @@ A run with a denied command still exits 0, so read the events. A denied command 
 
 ```bash
 node -e 'for (const line of require("fs").readFileSync(0, "utf8").trim().split("\n")) { const { item } = JSON.parse(line); if (item?.type === "command_execution" && item.status === "failed" && item.aggregated_output.includes("Command denied by sandbox")) console.log(item.command) }' < "$OUT/run.jsonl"
+```
+
+## pi launches (WIP)
+
+`pi` has no option that starts a session as one of loopwright's agents, so a launch passes the role's instructions, tools, model and effort itself. `--tools` limits which tools a role has, but pi cannot limit a role to certain shell commands: a role with `bash` can run any command and write any file with it. So the caller checks the locked tests and the working tree [before](#prepare-a-pi-launch) and [after](#check-what-the-role-did-in-pi) each run.
+
+The launches were run on pi 1.12.0, with a global and with a repo install, and with a scripted model instead of a real one. The tester, implementer and reviewer launches load loopwright's protection for their role. In the implementer's run in Build it blocked an edit of a locked test, and the stop gate let that run and the reviewer's run in Review end with their reports. The locked-test guard does not see a shell command that writes a file, so only `check-locks` catches that.
+
+### Prepare a pi launch
+
+You need pi 1.11.0 or later with access to a model. Do steps 1 and 2 of [Launch a role](#launch-a-role), then name the installed pi files and the prompt:
+
+```bash
+AGENTS="$HOME/.pi/agent/agents"                  # global install
+GUARD="$HOME/.pi/agent/extensions/loopwright"
+# AGENTS="$ROOT/.pi/agents"                      # repo-mode install: use these two lines instead
+# GUARD="$ROOT/.pi/extensions/loopwright"
+PROMPT="Task file: $ROOT/.loopwright/$(node "$LW" status | node -pe 'JSON.parse(require("fs").readFileSync(0, "utf8")).task')"
+```
+
+Directly before each launch, check that the locked tests are unchanged and record the working tree:
+
+```bash
+node "$LW" check-locks || exit 1
+BEFORE=$(git status --porcelain && node "$LW" fingerprint) || exit 1
+```
+
+### pi launch per role
+
+`-ne`, `-ns` and `-np` leave out your other extensions, skills and prompt templates, and `-e` then loads the one protection the role needs, also when pi does not trust the project. pi stops before the model runs when that file is missing. `lw.mjs model` prints the model [`models.pi`](configuration.md) names for the role; when it prints none, pi uses your default model. The role's last message goes to `$OUT/report.txt`.
+
+The scout only reads, so it has no edit tools and needs no protection:
+
+```bash
+MODEL=$(node "$LW" model scout --tool pi) || exit 1
+sed '1,/^---$/d' "$AGENTS/loopwright-scout.md" > "$OUT/role.md" || exit 1
+pi -p --no-session -ne -ns -np \
+  --tools read,grep,find,bash \
+  ${MODEL:+--model "$MODEL"} --thinking "$(node "$LW" effort scout)" \
+  --append-system-prompt "$OUT/role.md" \
+  "$PROMPT" < /dev/null > "$OUT/report.txt" && PI_EXIT=0 || PI_EXIT=$?
+```
+
+The tester writes and locks the tests:
+
+```bash
+MODEL=$(node "$LW" model tester --tool pi) || exit 1
+sed '1,/^---$/d' "$AGENTS/loopwright-tester.md" > "$OUT/role.md" || exit 1
+pi -p --no-session -ne -ns -np -e "$GUARD/tester.js" \
+  --tools read,grep,find,edit,write,bash \
+  ${MODEL:+--model "$MODEL"} --thinking "$(node "$LW" effort tester)" \
+  --append-system-prompt "$OUT/role.md" \
+  "$PROMPT" < /dev/null > "$OUT/report.txt" && PI_EXIT=0 || PI_EXIT=$?
+```
+
+The implementer edits the code and saves its report, which `node "$LW" saved report` prints afterwards:
+
+```bash
+MODEL=$(node "$LW" model implementer --tool pi) || exit 1
+sed '1,/^---$/d' "$AGENTS/loopwright-implementer.md" > "$OUT/role.md" || exit 1
+pi -p --no-session -ne -ns -np -e "$GUARD/implementer.js" \
+  --tools read,grep,find,edit,write,bash \
+  ${MODEL:+--model "$MODEL"} --thinking "$(node "$LW" effort implementer)" \
+  --append-system-prompt "$OUT/role.md" \
+  "$PROMPT" < /dev/null > "$OUT/report.txt" && PI_EXIT=0 || PI_EXIT=$?
+```
+
+The reviewer returns its verdict as JSON. Its prompt replaces the one above, because it opens with what the reviewer may not read and holds no task file path:
+
+```bash
+PROMPT="Do not open the task file, its task folder or the files under .loopwright/saved/: your starting context holds what you may see of them. The caller saves your result, so do not save it yourself."
+MODEL=$(node "$LW" model reviewer --tool pi) || exit 1
+sed '1,/^---$/d' "$AGENTS/loopwright-reviewer.md" > "$OUT/role.md" || exit 1
+pi -p --no-session -ne -ns -np -e "$GUARD/reviewer.js" \
+  --tools read,grep,find,bash \
+  ${MODEL:+--model "$MODEL"} --thinking "$(node "$LW" effort reviewer)" \
+  --append-system-prompt "$OUT/role.md" \
+  "$PROMPT" < /dev/null > "$OUT/report.txt" && PI_EXIT=0 || PI_EXIT=$?
+```
+
+### Check what the role did in pi
+
+After every run, check the locked tests. The script stops when one changed or is gone:
+
+```bash
+node "$LW" check-locks || exit 1
+```
+
+The scout and the reviewer must change nothing, so after their runs also compare the working tree with what you recorded before the launch:
+
+```bash
+AFTER=$(git status --porcelain && node "$LW" fingerprint) || exit 1
+[ "$BEFORE" = "$AFTER" ] || { echo "the role changed the working tree" >&2; exit 1; }
+```
+
+Last, stop the script when pi itself failed. The launch keeps its exit status in `PI_EXIT`, so the checks above also run after a failed run:
+
+```bash
+[ "$PI_EXIT" = 0 ] || exit "$PI_EXIT"
+```
+
+After a reviewer run that passed every check above, save its verdict. A result that is no verdict is refused:
+
+```bash
+node "$LW" save findings < "$OUT/report.txt" || exit 1
 ```

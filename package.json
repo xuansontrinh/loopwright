@@ -2,7 +2,7 @@
   "name": "loopwright",
   "author": "Xuan Son Trinh",
   "version": "0.1.17",
-  "description": "Agent workflow installer for Claude Code, Codex and Junie",
+  "description": "Agent workflow installer for Claude Code, Codex, Junie and pi",
   "type": "module",
   "bin": {
     "loopwright": "./dist/cli.js"
@@ -17,6 +17,7 @@
     "pretest": "npm run build",
     "test": "vitest run",
     "dev": "npm run build && node dist/cli.js",
+    "check:pi": "npm run build && node scripts/check-pi.mjs",
     "prepublishOnly": "npm run build",
     "format": "prettier --write .",
     "format:check": "prettier --check ."

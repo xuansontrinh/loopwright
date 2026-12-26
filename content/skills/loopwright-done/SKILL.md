@@ -14,6 +14,8 @@ When the user asks for a push, a PR or anything else that writes to the remote, 
 
 When the user insists on something a loopwright rule refuses, at any point, follow `{{LW_HOME}}/prompts/user-overrides.md`.
 
+In a pi session, read `{{LW_HOME}}/prompts/pi-sessions.md` first, unless you already did: the pi rules, for every step that depends on the tool.
+
 1. Run every loopwright command from the worktree root: `cd -P "./$(git rev-parse --show-cdup)"`.
 2. `node "{{LW_HOME}}/hooks/lw.mjs" brief` → `dir` (`<lw>`), `task`, `verdict`, `config.docsDir` (the main checkout's config; default `docs/agents`). `dir` `null` inside a git repo → no task has started here yet; `lw.mjs start` creates `.loopwright/` with the first task, so continue and `task: null` reports "no active task". Not a git repo → tell the user loopwright must run inside a git repo, stop.
 3. `task: null` → "no active task": stop. Then run `node "{{LW_HOME}}/hooks/lw.mjs" context main`, the starting context (goal, settings, decisions, what was left out), instead of reading the whole task file, and `node "{{LW_HOME}}/hooks/lw.mjs" fingerprint`.
@@ -30,7 +32,7 @@ From the task's decisions and overrides (`show D<n>…` prints their reasons), i
 - An entry that needs more than ~3 lines goes to `docs/agents/<topic>.md` (the configured `docsDir`), plus one line in AGENTS.md: "Read `docs/agents/<topic>.md` when <situation>."
 - Prune: AGENTS.md or docs entries this task showed to be stale or wrong → propose an edit or removal.
 - No AGENTS.md → propose creating one with the first entry.
-Notes from `## Notes for Done` are candidates, not approved entries: each goes through the user like the rest. Propose each change individually, with the exact text, and wait for approval (Claude: `AskUserQuestion`; Codex: numbered text). Apply only approved changes. Nothing worth adding → say so.
+Notes from `## Notes for Done` are candidates, not approved entries: each goes through the user like the rest. Propose each change individually, with the exact text, and wait for approval (Claude: `AskUserQuestion`; Codex and pi: numbered text). Apply only approved changes. Nothing worth adding → say so.
 
 If `CLAUDE.md` exists and has no line `@AGENTS.md`, propose adding that import line instead of copying content into CLAUDE.md. Never duplicate AGENTS.md content elsewhere.
 

@@ -22,6 +22,12 @@
       "implementer": "sonnet",
       "reviewer": "gpt"
     },
+    "pi": {
+      "scout": "sol",
+      "tester": "sol",
+      "implementer": "sol",
+      "reviewer": "astra"
+    },
     "crossAgentReviewer": {
       "claude": "opus",
       "codex": "astra"

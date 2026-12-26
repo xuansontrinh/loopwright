@@ -62,6 +62,7 @@ describe('readConfig', () => {
         claude: { ...c.models.claude, effort: undefined },
         codex: { ...c.models.codex, effort: undefined },
         junie: { ...c.models.junie, effort: undefined },
+        pi: { ...c.models.pi, effort: undefined },
         crossAgentReviewer: { ...c.models.crossAgentReviewer, effort: undefined },
       },
     }).toEqual(
@@ -73,6 +74,7 @@ describe('readConfig', () => {
             claude: { ...DEFAULT_CONFIG.models.claude, effort: undefined },
             codex: { ...DEFAULT_CONFIG.models.codex, effort: undefined },
             junie: { ...DEFAULT_CONFIG.models.junie, effort: undefined },
+            pi: { ...DEFAULT_CONFIG.models.pi, effort: undefined },
             crossAgentReviewer: { ...DEFAULT_CONFIG.models.crossAgentReviewer, effort: undefined },
           },
         }),

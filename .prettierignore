@@ -4,6 +4,7 @@ research/
 .claude/
 .codex/
 .junie/
+.pi/
 .agents/
 node_modules/
 AGENTS.md

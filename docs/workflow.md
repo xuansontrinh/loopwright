@@ -1,6 +1,6 @@
 # Workflow in detail
 
-The full flow behind `/loopwright-flow`. The [README](../README.md#how-it-works) has the short version. Each stage's `SKILL.md` in `content/skills/` is the authority; this page describes it.
+The full flow behind `/loopwright-flow`. The [README](../README.md#how-it-works) has the short version. Each stage's `SKILL.md` in `content/skills/` is the authority; this page describes it. In pi (WIP), write `/skill:loopwright-flow` for `/loopwright-flow`, and the other skills the same way.
 
 Legend: rounded boxes are steps, diamonds are decisions, hexagons are points where loopwright stops and waits for you. "Main thread" means your session; subagents run in their own isolated context.
 
@@ -54,6 +54,7 @@ When you give `/loopwright-flow`, `/loopwright-plan` or `/loopwright-fix` a new 
 ```bash
 cd ../my-repo-add-export && claude "/loopwright-flow"      # Claude Code
 cd ../my-repo-add-export && codex '$loopwright-flow'       # Codex
+cd ../my-repo-add-export && pi '/skill:loopwright-flow'    # pi
 cd ../my-repo-add-export                                   # Junie: start Junie, then run /loopwright-flow
 ```
 
@@ -176,7 +177,7 @@ Every turn re-reads the whole conversation, so a long task gets more expensive w
 - **Small and standard tasks**: after every stage one line says it is safe to switch now, and the work goes on without a stop.
 - **Plan confirmation** is the offer for Plan on standard and large tasks and on fixes of those tiers: confirm and continue here, confirm and continue in a fresh session, or keep editing. Small tasks and a plan reopened after Build began keep the two-answer confirmation; a reopened large task is asked right after it.
 
-Before it asks, loopwright writes up to five lines of what it learned under `## Notes for Done` in the task file, which Done reads later, adds any decision the task file is missing, saves a short handoff note and moves the task to the next stage. At plan confirmation only the handoff note of a large task is saved before the question; the rest follows your answer. If you choose a fresh session, type `/clear`, then `/loopwright-flow` on Claude Code (`/compact` also works and keeps a summary), or start a new session and run the flow on Codex and Junie. If you keep typing in the same session instead, the flow carries on and nothing is lost.
+Before it asks, loopwright writes up to five lines of what it learned under `## Notes for Done` in the task file, which Done reads later, adds any decision the task file is missing, saves a short handoff note and moves the task to the next stage. At plan confirmation only the handoff note of a large task is saved before the question; the rest follows your answer. If you choose a fresh session, type `/clear`, then `/loopwright-flow` on Claude Code (`/compact` also works and keeps a summary), or start a new session and run the flow on Codex and Junie. In pi, type `/new`, then `/skill:loopwright-flow`. If you keep typing in the same session instead, the flow carries on and nothing is lost.
 
 A new session does not read the whole task file. It reads a starting context: the next step, any question you have not answered, the goal, the current slice's criteria and open work items, the decisions that still apply, the latest review findings and the handoff note. Each subagent gets the part its role may see; a blind reviewer gets no findings and no implementer report. See [Starting context and saved texts](enforcement.md#starting-context-and-saved-texts).
 
@@ -186,7 +187,7 @@ After Plan, the main thread only dispatches subagents and passes on their result
 claude --model sonnet "/loopwright-flow"
 ```
 
-Start a new session this way rather than typing `/model` inside the old one: `/model` rewrites the whole conversation cache and can also change the default model for later sessions (observed, not documented). Subagents keep their configured models, and a role set to `inherit` follows the session model, so it also runs on the cheaper one. Leave Plan on the stronger model, where the decisions are made. loopwright never switches the model itself, and Codex and Junie get no such offer.
+Start a new session this way rather than typing `/model` inside the old one: `/model` rewrites the whole conversation cache and can also change the default model for later sessions (observed, not documented). Subagents keep their configured models, and a role set to `inherit` follows the session model, so it also runs on the cheaper one. Leave Plan on the stronger model, where the decisions are made. loopwright never switches the model itself, and Codex, Junie and pi get no such offer.
 
 ## Where loopwright stops and waits for you
 
@@ -194,6 +195,7 @@ Start a new session this way rather than typing `/model` inside the old one: `/m
 - The keep-or-stub question: when an answer, or something Plan proposes itself, goes beyond the goal, you choose whether to keep it in this task or save it as a stub to plan later.
 - Tester `Uncovered` or `Needs` items, and implementer `Deviations` (accept, have it fixed, or go back to Plan or Test; an accepted one and a go-back are recorded as decisions before the task goes on).
 - A blocked check that cannot run on the host either, in Test, Build or Review: make it runnable, or decide how to go on without it.
+- In a pi session, before the first helper agent: when nothing confirms that the helpers load loopwright's protections, you choose whether to go on with unprotected helpers. When the session has no tool that starts helpers, it stops and says how to install one.
 - A tester, implementer or reviewer that could not load its starting context: you see the reason and deal with the cause before it is started again.
 - A missing task file: a new session, or one after compaction, asks you to restore it instead of going on with the task.
 - Each undecided review finding, each blocking finding loopwright doubts is real (fix or dismiss), and the fix-round cap being reached (raise it, fix by hand, accept the findings left, or go back to Plan).

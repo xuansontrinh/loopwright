@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { expect } from 'vitest';
 import { blockReason, isolatedEnv, loadFixture, makeRepo, runLw } from './helpers.js';
 
@@ -27,15 +27,15 @@ export function run(
   return { code: r.status, stdout: r.stdout, stderr: r.stderr };
 }
 
-/** A repo with test/t.test.ts locked and its task at `stage`. */
-export function buildTask(stage = 'build'): string {
+/** A repo with the `locked` test and its task at `stage`. */
+export function buildTask(stage = 'build', locked = 'test/t.test.ts'): string {
   const repo = makeRepo();
   writeFileSync(join(repo, '.loopwright/tasks/t.md'), '# T\n\n## Goal\n\nShip it.\n');
   runLw(repo, ['start', 'tasks/t.md']);
   runLw(repo, ['stage', 'test']);
-  mkdirSync(join(repo, 'test'));
-  writeFileSync(join(repo, 'test/t.test.ts'), 'x');
-  expect(runLw(repo, ['lock', 'test/t.test.ts']).code).toBe(0);
+  mkdirSync(dirname(join(repo, locked)), { recursive: true });
+  writeFileSync(join(repo, locked), 'x');
+  expect(runLw(repo, ['lock', locked]).code).toBe(0);
   runLw(repo, ['stage', 'build']);
   if (stage !== 'build') runLw(repo, ['stage', stage]);
   return repo;

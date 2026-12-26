@@ -12,6 +12,8 @@ Before your first message to the user, read `{{LW_HOME}}/prompts/user-messages.m
 
 When the user insists on something a loopwright rule refuses, at any point, follow `{{LW_HOME}}/prompts/user-overrides.md`.
 
+In a pi session, read `{{LW_HOME}}/prompts/pi-sessions.md` first, unless you already did: the pi rules, for every step that depends on the tool.
+
 1. Run every loopwright command from the worktree root: `cd -P "./$(git rev-parse --show-cdup)"`.
 2. `node "{{LW_HOME}}/hooks/lw.mjs" dir` → `<lw>`. `null` inside a git repo → no task has started here yet; `lw.mjs park` creates `.loopwright/`, so continue. Not a git repo → tell the user loopwright must run inside a git repo, stop.
 3. `node "{{LW_HOME}}/hooks/lw.mjs" status`. It prints a task → that is A. If A's `stage` is `build` or `review`, or in any stage when it shows an `awaitingUser` (a question still open, or a running Codex review), run `node "{{LW_HOME}}/hooks/lw.mjs" await-user --aside "parking follow-up work"` before asking anything, and `node "{{LW_HOME}}/hooks/lw.mjs" resume` after the answers: the stop gate does not push you past the questions, and what A was waiting for is kept. Otherwise run neither. "no active task" → park without a link.
@@ -19,7 +21,7 @@ When the user insists on something a loopwright rule refuses, at any point, foll
 ## Steps
 
 1. Restate B for the user to edit: a title, a one-paragraph goal, and evidence as `path:line` leads from what you already saw. No scouting: do not read more code to fill this in.
-2. Ask one question, "Does this block the current task?", recommendation "no" (Claude: `AskUserQuestion`; Codex: numbered text). It needs an active task; with none, skip it.
+2. Ask one question, "Does this block the current task?", recommendation "no" (Claude: `AskUserQuestion`; Codex and pi: numbered text). It needs an active task; with none, skip it.
 3. Run `node "{{LW_HOME}}/hooks/lw.mjs" park "<title>"`, adding `--blocks` when the answer is yes and `--kind fix` when B is a bug. It prints `{stub, foundWhile, blocks}`.
 4. Write the agreed goal and the evidence into the stub (leave out the Evidence call when there are no leads: `section --set` refuses empty text), the text on stdin through a quoted heredoc (pick a delimiter that does not appear alone on a line in the text):
    ```bash

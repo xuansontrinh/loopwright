@@ -97,3 +97,28 @@ Codex support is work in progress; only install and discovery checks are listed.
 - [ ] `.codex/config.toml` contains the `# BEGIN loopwright` block
 - [ ] `codex features list` shows `hooks` enabled
 - [ ] `$loopwright-flow` is discovered in Codex; hooks appear in `/hooks` for approval
+
+## pi (WIP)
+
+A short run of the workflow in the real pi with a real model. The automated check covers the protections with a scripted model, so run it first from a loopwright checkout, with the path to your copy of the [`subagents`](https://github.com/xuansontrinh/pi-extensions) extension:
+
+```bash
+npm run check:pi -- --subagents ../pi-extensions/subagents
+```
+
+You need pi 1.11.0 or later, logged in, with the `subagents` extension installed. In a scratch repo with a test runner, run `npx loopwright init`, start `pi` in its top folder, trust the project with `/trust` and start pi again. Then type:
+
+```text
+/skill:loopwright-flow add a slug generator with edge cases
+```
+
+- [ ] The agent restates the goal and asks for the effort profile as a numbered question in plain text, with its recommendation first, and ends its turn. No warning about missing protections appears
+- [ ] After your answer the scout starts as a helper: the area above the editor shows `loopwright-scout` with its model, the newest `sol` model that `pi --list-models` lists (or the main session's model when there is none) and the profile's effort
+- [ ] The tester helper writes the tests, sees them fail and locks them; `node .agents/loopwright/hooks/lw.mjs status` lists them
+- [ ] In Build, ask the agent to try one edit of a locked test, only to see the guard block it: the call fails with "is a locked acceptance test", and the file is unchanged. The implementer makes the tests pass without changing one
+- [ ] Before Review, tell the agent to stop here: the stop gate's "no passing review for the current code" appears in the conversation and the agent goes on, at most 3 times
+- [ ] Run `/compact` during the task and type "go on": the agent names the right next step without reading the whole task file
+- [ ] The reviewer helper runs on the newest `astra` model and saves a verdict; Done asks before it commits
+- [ ] In a pi session whose tool for helpers does not confirm that it loads an agent file's `extensions`: before the first helper you are asked whether to go on with unprotected helpers. Without any such tool, it stops there and says how to install one
+- [ ] Without a global install, start pi in a subfolder of the trusted project and start the workflow: the agent warns once that the protections are not loaded, and names the possible causes
+- [ ] Without a global install, start `pi --no-approve` in the top folder, which ignores the project's trust for this run, and type the same command: the workflow does not start and no warning appears, because pi loads neither the skills nor the protections. The model gets `/skill:loopwright-flow` as plain text, so the agent does not ask for the effort profile

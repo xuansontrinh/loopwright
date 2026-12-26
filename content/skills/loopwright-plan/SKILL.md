@@ -14,6 +14,8 @@ When the user asks for a push, a PR or anything else that writes to the remote, 
 
 When the user insists on something a loopwright rule refuses, at any point, follow `{{LW_HOME}}/prompts/user-overrides.md`.
 
+In a pi session, read `{{LW_HOME}}/prompts/pi-sessions.md` first, unless you already did: the pi rules, for every step that depends on the tool.
+
 1. Run every loopwright command from the worktree root: `cd -P "./$(git rev-parse --show-cdup)"`.
 2. `node "{{LW_HOME}}/hooks/lw.mjs" dir` prints the `.loopwright` directory (`<lw>` below). `null` inside a git repo → no task has started here yet; `lw.mjs start` (section 3) creates `.loopwright/`, so continue with a new task. Not a git repo → tell the user loopwright must run inside a git repo, stop.
 3. `node "{{LW_HOME}}/hooks/lw.mjs" status`. "no active task" → this worktree is free; a new goal still goes through "Goal intake" below first (a related task in another worktree is not started again here), then continue with a new task. If it prints a task, run `node "{{LW_HOME}}/hooks/lw.mjs" context main` (the starting context: goal, settings, open questions, criteria, work items and decisions; `show <id>…` prints a left-out item) instead of reading the whole task file:
@@ -40,7 +42,7 @@ First step, before any question or message: if `node "{{LW_HOME}}/hooks/lw.mjs" 
   ```
   Add `--kind fix` for a fix. It prints `{worktree, branch, base, stub, installMissing}`. Planning happens in the new session, from the stub, not here.
 - `installMissing` true → the new worktree lacks the repo-mode install: say so and print `npx loopwright update` (run in that folder) before the start command.
-- Start command, by tool: Claude `cd <path> && claude "/loopwright-flow"`; Codex `cd <path> && codex '$loopwright-flow'`; Junie `cd <path>`, then start Junie and run `/loopwright-flow`. This session does not change directory; the user starts the new session.
+- Start command, by tool: Claude `cd <path> && claude "/loopwright-flow"`; Codex `cd <path> && codex '$loopwright-flow'`; Junie `cd <path>`, then start Junie and run `/loopwright-flow`; pi: see the pi rules. This session does not change directory; the user starts the new session.
 - A question of this worktree's task was open before the intake → once the start command is printed, ask it again with the options `lw.mjs context main` prints (a running Codex review has no question, and a question with a saved answer is not asked again).
 
 ## Parked stubs
@@ -57,7 +59,7 @@ Invoked without a goal (and no active task) → run `grep -lE "^([^ ]+ )?status:
 
 ## 2. Scout
 
-Only after the restatement is confirmed, and before writing any assumption, spawn the `loopwright-scout` subagent and wait for its result. Give it the goal text plus the confirmed restatement, or the spec path (a fix: the bug report text, and "Fix tasks: report the fix inputs"). On Claude Code pass `effort` = the output of `node "{{LW_HOME}}/hooks/lw.mjs" effort scout --profile <chosen profile>` on the first spawn (follow-up scouts below use plain `lw.mjs" effort scout`, which reads the header); if the spawn rejects `effort`, fall back to spawning without it (the agent file's effort applies).
+Only after the restatement is confirmed, and before writing any assumption, spawn the `loopwright-scout` subagent and wait for its result. Give it the goal text plus the confirmed restatement, or the spec path (a fix: the bug report text, and "Fix tasks: report the fix inputs"). On Claude Code pass `effort` = the output of `node "{{LW_HOME}}/hooks/lw.mjs" effort scout --profile <chosen profile>` on the first spawn (follow-up scouts below use plain `lw.mjs" effort scout`, which reads the header); if the spawn rejects `effort`, fall back to spawning without it (the agent file's effort applies). In pi follow the pi rules.
 Never ask the user a question the repo can answer. If the scout report leaves a repo fact open, look it up yourself or spawn the `loopwright-scout` subagent and wait for its result again with that one question.
 A blocked check in the scout report means that test's result is unknown, not evidence of the bug: tell the user so, run nothing on the host for it and ask no new question. A fix's repro test still has to be seen to fail in Test.
 
@@ -82,6 +84,7 @@ For each high-impact item, most impactful first: ask ONE question, wait for the 
 - Write every question for a reader who does not know the code, following the rules file: first say in one plain sentence what the feature does for its users and what will change.
 - Claude Code: use `AskUserQuestion` with 2–4 options, your recommendation first and marked "(recommended)".
 - Codex: numbered plain-text options, recommendation first. The first time, add: "Tip: `/plan` mode offers structured prompts."
+- pi: numbered plain-text options, recommendation first.
 Record the answer with `node "{{LW_HOME}}/hooks/lw.mjs" add decision --tag asked --resolves '<question>'`, the decision as the first stdin line, one short sentence that holds the whole rule, then a `reason: <why>` line per reason and a `rejected: <option, why>` line per rejected option (the tool numbers it and writes the icon). Write and label it, and every decision after it, as `{{LW_HOME}}/prompts/decision-labels.md` says; before the slices exist, only `--replaces` applies. An answer that raises a new high-impact question goes into the ledger and is asked the same way.
 
 Beyond the goal means something the restated goal neither asks for nor needs in order to work: a new feature, option, command or setting, or a second problem. (Not counted: docs and lists the repo's own rules require, and edge cases of the goal's own behavior.)
@@ -119,7 +122,7 @@ On explicit confirmation, run `node "{{LW_HOME}}/hooks/lw.mjs" set plan confirme
 On "confirm and continue in a fresh session", after the `plan: confirmed` step and the base-commit rerun above, in this order:
 1. Write the notes and any missing decision as step 1 of "Fresh session offer" in `loopwright-flow` says (`node "{{LW_HOME}}/hooks/lw.mjs" section "Notes for Done" --append`, then `add decision`).
 2. Run `node "{{LW_HOME}}/hooks/lw.mjs" stage test` (it updates the header), so the next session resumes at Test and not at this confirmation.
-3. Tell the user what to type, by tool: Claude Code "`/clear`, then `/loopwright-flow`" (`/compact` also works and keeps a summary). On Claude Code also say, in plain words following the rules file, that the remaining stages cost less on a cheaper model: instead of `/clear`, leave this session and run `claude --model sonnet "/loopwright-flow"` in the same folder; subagents keep their configured models, and a role whose model is `inherit` follows the session model, so it would run on the cheaper model too; Codex and Junie: start a new session and run the flow. End the turn. If the user's next message arrives in the same session, continue with `/loopwright-test` as usual.
+3. Tell the user what to type, by tool: Claude Code "`/clear`, then `/loopwright-flow`" (`/compact` also works and keeps a summary). On Claude Code also say, in plain words following the rules file, that the remaining stages cost less on a cheaper model: instead of `/clear`, leave this session and run `claude --model sonnet "/loopwright-flow"` in the same folder; subagents keep their configured models, and a role whose model is `inherit` follows the session model, so it would run on the cheaper model too; Codex and Junie: start a new session and run the flow; pi: see the pi rules. End the turn. If the user's next message arrives in the same session, continue with `/loopwright-test` as usual.
 
 ## Fix tasks
 
