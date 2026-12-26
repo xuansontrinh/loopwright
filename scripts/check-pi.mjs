@@ -91,6 +91,7 @@ function setUp(root, model, extension) {
     TMPDIR: temp,
     TEMP: temp,
     TMP: temp,
+    // https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/environment-variables.md (Pi Process Configuration)
     PI_OFFLINE: '1',
     NO_PROXY: '127.0.0.1',
     no_proxy: '127.0.0.1',
@@ -107,6 +108,7 @@ function setUp(root, model, extension) {
     models: ['main', 'helper'].map((id) => ({ id, contextWindow: CONTEXT_WINDOW })),
   };
   writeFileSync(join(agentDir, 'models.json'), JSON.stringify({ providers: { scripted: provider } }));
+  // https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/settings.md (Compaction)
   writeFileSync(join(agentDir, 'settings.json'), JSON.stringify({ compaction: { keepRecentTokens: 1 } }));
   node(root, env, [CLI, 'init', '--global', '--force']);
 

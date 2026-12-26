@@ -93,7 +93,7 @@ Run a single stage, or the whole loop with `flow`. In Codex, use `$` instead of 
 | Plain-words rules for messages to you | Supported | WIP: installed, not tested end-to-end | WIP: reads `.agents/skills` | WIP: reads `.agents/skills` |
 | Structured questions | `AskUserQuestion` | Plain-text fallback (numbered options) | Plain-text fallback | Plain-text fallback (numbered options) |
 | Codex as the reviewer instead of the Claude reviewer (falls back to Claude; see `crossAgentReview`) | Supported; untested on Windows, where a failure falls back to the Claude reviewer | Not applicable | Not supported | Not supported |
-| Cross-agent review (as the reviewer) | Supported, tested | WIP: untested | Not supported | Not supported |
+| Cross-agent review (an extra review through `claude -p`; see `crossAgentReview`) | Supported, tested | WIP: untested | WIP: untested | WIP: untested |
 | Global install | Supported, tested | WIP: installed, not tested end-to-end | WIP: `~/.junie/agents` | WIP: `~/.pi/agent` |
 
 Codex, Junie CLI and pi support is work in progress.

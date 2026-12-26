@@ -105,7 +105,7 @@ export async function runInstall(opts: CommandOptions, doneVerb: string, isInit 
     );
     if (opts.profile)
       log.info(
-        `Effort profile: ${opts.profile}. Claude Code can also set it per task at Plan; run \`npx loopwright update\` after changing it.`,
+        `Effort profile: ${opts.profile}. Claude Code and pi can also set it per task at Plan; run \`npx loopwright update\` after changing it.`,
       );
     for (const f of opts.experimental ?? []) {
       log.warn(`Experimental feature "${f}" is unstable and may change or break.`);
