@@ -100,6 +100,9 @@ export async function runInstall(opts: CommandOptions, doneVerb: string, isInit 
     if (targets.mode === 'repo' && opts.hook)
       log.info('Codex: trust this project and approve loopwright hooks via /hooks.');
     log.info('Junie (WIP/EAP): subagents installed to .junie/agents; skills are read from .agents/skills.');
+    log.info(
+      `pi (WIP): start the workflow with /skill:loopwright-flow. The helper agents need an extension that starts them, such as subagents from https://github.com/xuansontrinh/pi-extensions.${targets.mode === 'repo' ? " Start pi in the repo's top folder and trust the project." : ''}`,
+    );
     if (opts.profile)
       log.info(
         `Effort profile: ${opts.profile}. Claude Code can also set it per task at Plan; run \`npx loopwright update\` after changing it.`,

@@ -9,7 +9,7 @@ import { runInit } from './commands/init.js';
 import { runUpdate } from './commands/update.js';
 import { runUninstall } from './commands/uninstall.js';
 
-const HELP = `loopwright - agent workflow installer for Claude Code, Codex and Junie (WIP)
+const HELP = `loopwright - agent workflow installer for Claude Code, Codex (WIP), Junie (WIP) and pi (WIP)
 
 Usage:
   loopwright init        Install the workflow into the current repo (or globally)
@@ -19,7 +19,7 @@ Usage:
 
 Options:
   --global        Install into the user home instead of the current repo
-  --no-hook       Skip hook wiring
+  --no-hook       Skip hook wiring and the pi extension
   --no-symlink    Skip the .claude/skills symlink
   --experimental <names>
                   Enable unstable features (comma-separated, or 'all'): ${EXPERIMENTAL_FEATURES.join(', ')}.
@@ -27,7 +27,7 @@ Options:
                   update keeps the recorded list; --experimental '' turns all off
   --profile <name>
                   Effort profile for the subagents: ${PROFILE_NAMES.join(', ')} (default balanced).
-                  Per-task profiles are chosen at Plan on Claude Code; this is the install-time
+                  Per-task profiles are chosen at Plan on Claude Code and pi; this is the install-time
                   default (and the only setting for Junie). update keeps the recorded profile
   --dry-run       Show what would change without writing
   --force         Overwrite conflicting files without prompting

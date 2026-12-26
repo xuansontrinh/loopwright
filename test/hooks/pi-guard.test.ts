@@ -10,7 +10,10 @@ import { buildTask } from './stop-gate-helpers.js';
 
 const LOCKED = 'test/t.test.ts';
 const TOOLS = ['edit', 'write'];
-const reason = (path: string) => `loopwright: ${path} is a locked acceptance test. Ask the user before changing it.`;
+// The guard names files in lowercase on Windows, whose paths are case-insensitive.
+const named = (path: string) => (process.platform === 'win32' ? path.toLowerCase() : path);
+const reason = (path: string) =>
+  `loopwright: ${named(path)} is a locked acceptance test. Ask the user before changing it.`;
 
 // How pi 1.11 finds the file:
 // https://github.com/earendil-works/pi/blob/main/packages/coding-agent/src/utils/paths.ts (normalizePath, resolvePath)

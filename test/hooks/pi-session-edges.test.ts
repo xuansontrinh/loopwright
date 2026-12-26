@@ -57,12 +57,15 @@ it('a run that another extension keeps going does not use up a try of the stop g
   expect(pi.continuedWith[0]).toBe('');
 });
 
-it('edit looks no further than a file that stands where the typed path has a folder', async () => {
+it('edit looks no further than a file that stands where the typed path has a folder, except on Windows', async () => {
   const repo = buildTask('build', 'it\u2019s/t.test.ts');
   const pi = await startPi(repo);
   expect(await pi.toolCall('edit', "it's/t.test.ts")).toContain('locked acceptance test');
   writeFileSync(join(repo, "it's"), 'x');
-  expect(await pi.toolCall('edit', "it's/t.test.ts")).toBeNull();
+  const answer = await pi.toolCall('edit', "it's/t.test.ts");
+  // Windows reports a path below a file as absent, so pi goes on to the next spelling, the locked file.
+  if (process.platform === 'win32') expect(answer).toContain('locked acceptance test');
+  else expect(answer).toBeNull();
   expectNoTrouble(pi);
 });
 
